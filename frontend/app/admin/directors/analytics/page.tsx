@@ -72,6 +72,10 @@ function buildSummaryCsv(summary: any, topParts: any[] | undefined, rangeLabel: 
         ["Manual Stock Added (Units)", String(summary?.manual_stock_added_qty ?? 0)],
         ["Sales / Stock Out (Value)", kes(summary?.sales_value)],
         ["Sales / Stock Out (Units)", String(summary?.sales_qty ?? 0)],
+        ["Customer Returns (Value)", kes(summary?.returns_value)],
+        ["Customer Returns (Units)", String(summary?.returns_qty ?? 0)],
+        ["Damage Written Off (Value)", kes(summary?.damage_value)],
+        ["Damage Written Off (Units)", String(summary?.damage_qty ?? 0)],
         ["Purchases Received", kes(summary?.total_purchases_value)],
         ["Expenses", kes(summary?.total_expenses)],
         ["Net Stock Movement", kes(summary?.net_movement_value)],
@@ -427,11 +431,18 @@ export default function DirectorAnalyticsPage() {
                     sub="Recorded operating expenses"
                 />
                 <KpiCard
+                    label="Returns / Damage"
+                    value={summaryLoading ? null : `${kes(summary?.returns_value)} / ${kes(summary?.damage_value)}`}
+                    icon={<Receipt size={16} />}
+                    color="amber"
+                    sub={summaryLoading ? "" : `${summary?.returns_qty ?? 0} returned / ${summary?.damage_qty ?? 0} damaged units`}
+                />
+                <KpiCard
                     label="Net Stock Movement"
                     value={summaryLoading ? null : kes(summary?.net_movement_value)}
                     icon={netPositive ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
                     color={netPositive ? "green" : "red"}
-                    sub="Sales value − (goods received + manual stock added)"
+                    sub="Sales + damage − (goods received + manual + returns)"
                 />
                 <KpiCard
                     label="Parts Out of Stock"

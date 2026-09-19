@@ -83,6 +83,14 @@ class AnalyticsSummary(BaseModel):
     manual_stock_added_qty: int = 0
     sales_value: Decimal
     sales_qty: int
+    # Customer returns (stock back in) and damage write-offs (stock out) —
+    # previously silently excluded from every total on this page even though
+    # they change quantity_on_hand, which is why Net Stock Movement could
+    # disagree with what actually happened to the shelf.
+    returns_value: Decimal = Decimal("0")
+    returns_qty: int = 0
+    damage_value: Decimal = Decimal("0")
+    damage_qty: int = 0
     total_expenses: Decimal
     total_purchases_value: Decimal
     net_movement_value: Decimal

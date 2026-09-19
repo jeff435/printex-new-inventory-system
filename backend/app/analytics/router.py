@@ -171,6 +171,17 @@ async def get_summary(
     )
     manual_qty, manual_value = (await db.execute(manual_add_q)).one()
 
+    # Customer returns (stock comes BACK in) and damage write-offs (stock
+    # goes OUT) both change quantity_on_hand but were previously left out of
+    # every total on this page entirely — so a period with returns or damage
+    # showed a Net Stock Movement that didn't match what actually happened to
+    # the shelf. Counted the same way as goods-received/sales: qty is the
+    # absolute movement, value is that qty times the part's own price_kes.
+    returns_qty, returns_value = (await db.execute(
+        movement_qty_value(StockMovementReason.RETURN, True))).one()
+    damage_qty, damage_value = (await db.execute(
+        movement_qty_value(StockMovementReason.DAMAGE, False))).one()
+
     # Fall back to created_at only where the real event date was never
     # recorded. A received PO whose received_at is null used to vanish from
     # every date-filtered range entirely (a NULL fails both >= and <=), so the
@@ -202,13 +213,20 @@ async def get_summary(
     goods_received_value = _money(gr_value)
     manual_added_value = _money(manual_value)
     sales_value = _money(sale_value)
+    returns_value = _money(returns_value)
+    damage_value = _money(damage_value)
 
-    # Net movement = stock going out minus stock coming in, from any source
-    # (a received Purchase Order OR a manual "+" add on Inventory) — so a
-    # product added the manual way is no longer invisible to this figure.
-    # Computed from the already-converted figures so it can never disagree
-    # with the three cards it is derived from.
-    net_movement = (sales_value - goods_received_value - manual_added_value).quantize(_2DP)
+    # Net movement = stock going out minus stock coming in, from EVERY source
+    # that touches quantity_on_hand: a received Purchase Order, a manual "+"
+    # add, a customer return (in), and damage written off (out). Leaving
+    # returns/damage out — the old behaviour — meant this figure could not
+    # be reconciled against the real change in stock for any period that had
+    # either. Computed from the already-converted figures so it can never
+    # disagree with the cards it is derived from.
+    net_movement = (
+        sales_value + damage_value
+        - goods_received_value - manual_added_value - returns_value
+    ).quantize(_2DP)
 
     return AnalyticsSummary(
         period_start=start,
@@ -223,6 +241,10 @@ async def get_summary(
         manual_stock_added_qty=manual_qty or 0,
         sales_value=sales_value,
         sales_qty=sale_qty or 0,
+        returns_value=returns_value,
+        returns_qty=returns_qty or 0,
+        damage_value=damage_value,
+        damage_qty=damage_qty or 0,
         # Already Numeric(12,2) in whole shillings — normalised, not divided.
         total_expenses=_whole(total_expenses),
         total_purchases_value=_whole(total_purchases_value),

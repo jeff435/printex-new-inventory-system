@@ -36,3 +36,6 @@ backend/media/
 .env.vercel-check
 .env.verify
 .env.*.local
+
+# local database backups (contain password hashes)
+backups/

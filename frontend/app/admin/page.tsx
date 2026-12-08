@@ -136,7 +136,7 @@ export default function AdminOverviewPage() {
     }
 
     return (
-        <div className="mx-auto max-w-[1400px] space-y-5">
+        <div className="mx-auto max-w-[1800px] space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight text-[#14151a]">

@@ -46,7 +46,7 @@ export default function AdminSecretariesPage() {
     const isDirector = user?.role === "director";
 
     return (
-        <div className="space-y-4 max-w-2xl">
+        <div className="space-y-4 max-w-5xl">
             <div className="flex items-center justify-between">
                 <div>
                     <h1 className="text-xl font-bold text-gray-900">Secretaries</h1>

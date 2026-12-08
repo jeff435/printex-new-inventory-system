@@ -174,7 +174,7 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
 
             {/* Main */}
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden print:overflow-visible">
-                <header className="flex h-[72px] shrink-0 items-center gap-3 px-4 md:px-7 print:hidden">
+                <header className="flex h-[72px] shrink-0 items-center gap-3 px-4 md:px-7 xl:px-10 print:hidden">
                     <button className="rounded-xl bg-white p-2.5 shadow-sm md:hidden" onClick={() => setDrawerOpen(true)} aria-label="Open menu">
                         <Menu size={18} />
                     </button>
@@ -197,7 +197,7 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
                         </div>
                     </div>
                 </header>
-                <main className="flex-1 overflow-y-auto px-4 pb-8 pt-1 md:px-7 print:overflow-visible print:p-0">{children}</main>
+                <main className="flex-1 overflow-y-auto px-4 pb-8 pt-1 md:px-7 xl:px-10 print:overflow-visible print:p-0">{children}</main>
             </div>
             <AdminAIWidget />
         </div>

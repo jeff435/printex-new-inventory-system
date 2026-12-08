@@ -77,6 +77,13 @@ html {
   background: #eceef4;
 }
 
+/* Scale the whole interface with the screen. Everything sized in rem (text,
+   padding, cards, icons set in Tailwind units) grows on big monitors instead of
+   staying tiny in a sea of empty space; phones and laptops keep the 16px base. */
+@media (min-width: 1536px) { html { font-size: 17px; } }
+@media (min-width: 1800px) { html { font-size: 18.5px; } }
+@media (min-width: 2300px) { html { font-size: 21px; } }
+
 /* Soft tonal wash behind the whole storefront — purely ambient now (the
    liquid-glass cards below no longer need content behind them to read as
    glass), kept for the faint depth it adds across empty page areas. */

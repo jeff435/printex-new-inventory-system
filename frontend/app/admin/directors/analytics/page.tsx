@@ -293,7 +293,7 @@ export default function DirectorAnalyticsPage() {
     const netPositive = Number(summary?.net_movement_value ?? 0) >= 0;
 
     return (
-        <div className="space-y-6 pb-12 max-w-7xl mx-auto">
+        <div className="space-y-6 pb-12 max-w-[1800px] mx-auto">
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-gray-100 print:shadow-none print:border-0 print:p-0">
                 <div>

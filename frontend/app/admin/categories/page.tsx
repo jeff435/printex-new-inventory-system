@@ -51,7 +51,7 @@ export default function AdminCategoriesPage() {
     const topLevel = cats.filter((c: any) => !c.parent_id);
 
     return (
-        <div className="space-y-4 max-w-2xl">
+        <div className="space-y-4 max-w-5xl">
             <div className="flex items-center justify-between">
                 <h1 className="text-xl font-bold text-gray-900">Categories</h1>
                 <button onClick={() => setShowForm(!showForm)} className="glass-btn text-sm">

@@ -209,7 +209,7 @@ function ProductFormContent() {
     }
 
     return (
-        <div className="max-w-2xl space-y-5">
+        <div className="max-w-4xl space-y-5">
             <div className="flex items-center gap-3">
                 <button onClick={() => router.back()} className="glass-icon-btn w-9 h-9"><ArrowLeft size={15} /></button>
                 <h1 className="text-xl font-bold text-gray-900">{isEditing ? "Edit Product" : "Add New Product"}</h1>

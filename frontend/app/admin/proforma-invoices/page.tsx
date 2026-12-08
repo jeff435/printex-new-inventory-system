@@ -612,7 +612,7 @@ export default function ProformaInvoicesPage() {
     const saving = createMutation.isPending || updateMutation.isPending;
 
     return (
-        <div className="space-y-4 max-w-5xl">
+        <div className="space-y-4 max-w-[1500px]">
             <div className="flex items-center justify-between flex-wrap gap-3">
                 <div className="min-w-0 flex-1 basis-72">
                     <h1 className="text-xl font-bold text-gray-900">Proforma Invoices</h1>

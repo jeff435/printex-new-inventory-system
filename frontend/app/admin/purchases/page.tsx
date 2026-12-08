@@ -25,7 +25,7 @@ export default function PurchasesPage() {
     const [tab, setTab] = useState<Tab>("purchases");
 
     return (
-        <div className="space-y-4 max-w-4xl">
+        <div className="space-y-4 max-w-[1500px]">
             <div>
                 <h1 className="text-xl font-bold text-gray-900">Purchases &amp; Expenses</h1>
                 <p className="text-sm text-gray-500 mt-0.5">

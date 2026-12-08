@@ -101,7 +101,13 @@ async def admin_chat(
     session_id = payload.session_id or str(uuid.uuid4())
     # A provider with no key/endpoint configured would just fail. Fall back to the
     # offline assistant (real data, no key needed) so the chat always answers.
+    unavailable_note = ""
     if provider != "mock" and not provider_available(provider):
+        label = {"gemini": "Gemini", "groq": "Groq", "xai": "xAI Grok", "ollama": "The local model"}.get(provider, provider)
+        key = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY", "xai": "XAI_API_KEY"}.get(provider)
+        unavailable_note = (f"({label} isn't set up on this server"
+                            + (f" — add {key} in the backend's environment settings (Render → Environment) and redeploy" if key else "")
+                            + ", so I answered from your system's data.)\n\n")
         provider = "mock"
 
     history = await redis_get(_session_key(session_id))
@@ -157,7 +163,7 @@ async def admin_chat(
             raise HTTPException(status_code=502, detail=f"admin_ai_error: {exc}") from exc
 
     await redis_set(_session_key(session_id), history, ttl=SESSION_TTL)
-    return AdminChatResponse(reply=reply_text, session_id=session_id, provider=provider)
+    return AdminChatResponse(reply=unavailable_note + reply_text, session_id=session_id, provider=provider)
 
 
 async def _run_admin_chat_loop(history: list[dict], db: AsyncSession, provider: str, user_id: str) -> str:

@@ -248,6 +248,17 @@ export const analyticsApi = {
     api.get("/analytics/stock-value/pdf", { responseType: "blob" }),
   stockMovements: (params?: Record<string, unknown>) =>
     api.get("/analytics/stock-movements", { params }),
+  // Role-aware stock lists + colour-coded exports (secretaries get no prices).
+  stockReport: (params?: Record<string, unknown>) =>
+    api.get("/analytics/stock-report", { params }),
+  stockReportExcelBlob: (params?: Record<string, unknown>) =>
+    api.get("/analytics/stock-report/excel", { params, responseType: "blob" }),
+  stockReportPdfBlob: (params?: Record<string, unknown>) =>
+    api.get("/analytics/stock-report/pdf", { params, responseType: "blob" }),
+  movementTrend: (params?: Record<string, unknown>) =>
+    api.get("/analytics/movement-trend", { params }),
+  recentActivity: (params?: Record<string, unknown>) =>
+    api.get("/analytics/recent-activity", { params }),
   stockStatusPdfBlob: (params?: Record<string, unknown>) =>
     api.get("/analytics/stock-status/pdf", { params, responseType: "blob" }),
   stockStatusExcelBlob: (params?: Record<string, unknown>) =>

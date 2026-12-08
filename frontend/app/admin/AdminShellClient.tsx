@@ -22,7 +22,7 @@ const NAV: NavItem[] = [
     { href: "/admin/products", label: "Parts catalogue", icon: Package, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/inventory", label: "Inventory", icon: Warehouse, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/proforma-invoices", label: "Proforma Invoices", icon: FileText, roles: ["super_admin", "director", "secretary"] },
-    { href: "/admin/stock-analytics", label: "Analytics", icon: PieChart, roles: ["super_admin", "director"] },
+    { href: "/admin/stock-analytics", label: "Analytics", icon: PieChart, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/purchases", label: "Purchases & Expenses", icon: Receipt, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/orders", label: "Orders", icon: ClipboardList, roles: ["super_admin", "director"] },
     { href: "/admin/categories", label: "Categories", icon: Tags, roles: ["super_admin", "director", "secretary"] },

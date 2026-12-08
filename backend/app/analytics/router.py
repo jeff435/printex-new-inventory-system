@@ -15,6 +15,7 @@ from app.products.models import (
 )
 from app.purchases.models import Purchase, PurchaseStatus, Expense
 from app.proforma.models import ProformaInvoice, ProformaInvoiceItem, ProformaStatus
+from app.analytics import stock_report
 from app.analytics.schemas import (
     StockMovementOut, TopPartRow, GoodsReceivedRow, CategoryValueRow, AnalyticsSummary,
     StockStatusPart, StockStatusCategory, StockStatusReport, CustomerPurchaseRow,
@@ -766,6 +767,100 @@ async def export_stock_status_excel(
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# ── Stock report (Analytics page lists + exports) ────────────────────────────
+# Open to every staff role. Prices / stock value are included only for
+# director and super admin; a secretary's rows and files never carry money.
+def _can_see_prices(user: User) -> bool:
+    return user.role in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR)
+
+
+def _clean_filter(status: str) -> str:
+    return status if status in stock_report.FILTERS else "all"
+
+
+@router.get("/stock-report")
+async def get_stock_report(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_secretary),
+    status: str = Query("all", description="all | attention | low | out | in"),
+    branch_id: Optional[str] = Query(None),
+):
+    show_price = _can_see_prices(current_user)
+    rows = await stock_report.build_rows(db, show_price, branch_id or None)
+    flt = _clean_filter(status)
+    return {
+        "generated_at": datetime.now(timezone.utc), "show_price": show_price, "filter": flt,
+        "counts": stock_report.counts(rows),
+        "items": [r for r in rows if stock_report.matches(r["status"], flt)],
+    }
+
+
+@router.get("/stock-report/excel")
+async def export_stock_report_excel(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_secretary),
+    status: str = Query("all"),
+    branch_id: Optional[str] = Query(None),
+):
+    show_price = _can_see_prices(current_user)
+    flt = _clean_filter(status)
+    rows = [r for r in await stock_report.build_rows(db, show_price, branch_id or None) if stock_report.matches(r["status"], flt)]
+    data = stock_report.render_stock_report_excel(rows, flt, show_price, current_user.full_name or "")
+    name = f"printex-stock-{flt}-{datetime.now(timezone.utc).date()}.xlsx"
+    return Response(
+        content=data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+@router.get("/stock-report/pdf")
+async def export_stock_report_pdf(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_secretary),
+    status: str = Query("all"),
+    branch_id: Optional[str] = Query(None),
+):
+    show_price = _can_see_prices(current_user)
+    flt = _clean_filter(status)
+    rows = [r for r in await stock_report.build_rows(db, show_price, branch_id or None) if stock_report.matches(r["status"], flt)]
+    data = stock_report.render_stock_report_pdf(rows, flt, show_price)
+    name = f"printex-stock-{flt}-{datetime.now(timezone.utc).date()}.pdf"
+    return Response(content=data, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{name}"'})
+
+
+@router.get("/movement-trend")
+async def get_movement_trend(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_secretary),
+    range: str = Query("ytd", description="24h | 1m | 2m | 3m | 6m | 1y | ytd"),
+    branch_id: Optional[str] = Query(None),
+):
+    """Units received vs removed per hour/day/week/month. Quantities only — no money."""
+    return await stock_report.movement_trend(db, range if range in stock_report.RANGES else "ytd", branch_id or None)
+
+
+@router.get("/recent-activity")
+async def get_recent_activity(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_secretary),
+    limit: int = Query(6, ge=1, le=30),
+    branch_id: Optional[str] = Query(None),
+):
+    q = (select(StockMovement, Product)
+         .join(Product, Product.id == StockMovement.product_id)
+         .order_by(StockMovement.created_at.desc()).limit(limit))
+    if branch_id:
+        q = q.where(StockMovement.branch_id == branch_id)
+    out = []
+    for m, p in (await db.execute(q)).all():
+        out.append({
+            "id": m.id, "name": p.name, "part_number": p.part_number, "sku": p.sku, "thumbnail_url": p.thumbnail_url,
+            "quantity_delta": m.quantity_delta, "reason": m.reason.value if hasattr(m.reason, "value") else str(m.reason),
+            "created_at": m.created_at,
+        })
+    return out
 
 
 @router.get("/customer-purchases", response_model=List[CustomerPurchaseRow])

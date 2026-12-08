@@ -22,19 +22,19 @@ export default function AdminCategoriesPage() {
 
     const createMutation = useMutation({
         mutationFn: (payload: Record<string, unknown>) => api.post("/categories", payload),
-        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["admin-categories"] }); toast.success("Category created"); setShowForm(false); setForm({ name: "", slug: "", parent_id: "" }); },
+        onSuccess: () => { refreshCategories(); toast.success("Category created"); setShowForm(false); setForm({ name: "", slug: "", parent_id: "" }); },
         onError: (err: any) => toast.error((err.response?.data?.detail || err.response?.data?.message) || "Failed"),
     });
 
     const updateMutation = useMutation({
         mutationFn: ({ id, payload }: { id: string; payload: Record<string, unknown> }) => api.patch(`/categories/${id}`, payload),
-        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["admin-categories"] }); toast.success("Updated"); setEditingId(null); },
+        onSuccess: () => { refreshCategories(); toast.success("Updated"); setEditingId(null); },
         onError: (err: any) => toast.error((err.response?.data?.detail || err.response?.data?.message) || "Failed"),
     });
 
     const deleteMutation = useMutation({
         mutationFn: (id: string) => api.delete(`/categories/${id}`),
-        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["admin-categories"] }); toast.success("Deleted"); setConfirmDelete(null); },
+        onSuccess: () => { refreshCategories(); toast.success("Deleted"); setConfirmDelete(null); },
         onError: (err: any) => toast.error((err.response?.data?.detail || err.response?.data?.message) || "Cannot delete — category may have products"),
     });
 
@@ -44,6 +44,9 @@ export default function AdminCategoriesPage() {
     // just-added category would appear at the bottom for a moment and then
     // jump. localeCompare so "Ä" sorts next to "A" rather than after "Z",
     // and numeric so "Column 10" follows "Column 9" instead of "Column 1".
+    function refreshCategories() {
+        for (const key of ["admin-categories", "admin-categories-chips", "categories"]) queryClient.invalidateQueries({ queryKey: [key] });
+    }
     const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
     const cats = [...(categories || [])].sort((a: any, b: any) =>
         collator.compare(a.name ?? "", b.name ?? "")

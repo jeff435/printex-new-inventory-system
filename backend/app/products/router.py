@@ -157,9 +157,10 @@ async def list_categories(db: AsyncSession = Depends(get_db)):
         # the sequence entirely to the query planner — a newly created
         # category could surface anywhere in the list, and the order could
         # even change between two loads of the same page. Name is the tie-
-        # break that makes the result deterministic; sort_order is kept first
-        # so an explicit, non-zero ordering can still be set deliberately.
-        .order_by(Category.sort_order, func.lower(Category.name))
+        # break that makes the result deterministic. sort_order is deliberately
+        # NOT used: the seed gave categories 0..5 in register-letter order, which
+        # showed them out of A-Z. The list is A-Z by name, always.
+        .order_by(func.lower(Category.name), Category.name)
     )
     return result.scalars().all()
 

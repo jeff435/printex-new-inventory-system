@@ -286,7 +286,8 @@ function ProductsInner() {
     });
     const categories: any[] = useMemo(() => {
         const raw = Array.isArray(cats) ? cats : cats?.items ?? [];
-        return raw.filter((c: any) => c && c.name);
+        // Always A-Z by name, including a category that was just added.
+        return raw.filter((c: any) => c && c.name).sort((a: any, b: any) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
     }, [cats]);
 
     const { data, isLoading, isError, error, isFetching } = useQuery({

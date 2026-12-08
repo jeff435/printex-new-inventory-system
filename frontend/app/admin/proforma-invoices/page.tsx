@@ -390,7 +390,7 @@ export default function ProformaInvoicesPage() {
     const isSecretary = user?.role === "secretary";
     const canSeeAll = user?.role === "super_admin" || user?.role === "director";
 
-    const { data, isLoading } = useQuery({
+    const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
         queryKey: ["proforma-invoices", statusFilter],
         queryFn: () =>
             proformaApi.list(statusFilter === "all" ? undefined : { status: statusFilter }).then((r) => r.data),
@@ -612,9 +612,9 @@ export default function ProformaInvoicesPage() {
     const saving = createMutation.isPending || updateMutation.isPending;
 
     return (
-        <div className="space-y-4 max-w-4xl">
+        <div className="space-y-4 max-w-5xl">
             <div className="flex items-center justify-between flex-wrap gap-3">
-                <div>
+                <div className="min-w-0 flex-1 basis-72">
                     <h1 className="text-xl font-bold text-gray-900">Proforma Invoices</h1>
                     <p className="text-sm text-gray-500 mt-0.5">
                         {canSeeAll
@@ -622,8 +622,8 @@ export default function ProformaInvoicesPage() {
                             : "Quotes you've raised for customers."}
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
-                    <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={`${inp} w-auto`}>
+                <div className="flex flex-wrap items-center gap-2">
+                    <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={`${inp} !w-44 shrink-0`}>
                         <option value="all">All statuses</option>
                         {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
@@ -792,7 +792,20 @@ export default function ProformaInvoicesPage() {
             )}
 
             {isLoading ? (
-                <p className="text-sm text-gray-400">Loading...</p>
+                <div className="space-y-2" aria-busy="true">
+                    {[0, 1, 2].map((i) => <div key={i} className="admin-card h-[68px] animate-pulse bg-white/70" />)}
+                    <p className="text-xs text-gray-400">Loading your proforma invoices — the server can take a few seconds…</p>
+                </div>
+            ) : isError ? (
+                <div className="admin-card p-6 text-center">
+                    <p className="text-sm font-semibold text-gray-900">Couldn&apos;t load proforma invoices</p>
+                    <p className="mx-auto mt-1 max-w-md text-xs text-gray-500">
+                        {(error as any)?.response?.data?.message || (error as any)?.message || "The server didn't answer."}
+                    </p>
+                    <button onClick={() => refetch()} disabled={isFetching} className="glass-btn mt-3 text-sm disabled:opacity-50">
+                        {isFetching ? "Retrying…" : "Try again"}
+                    </button>
+                </div>
             ) : invoices.length === 0 ? (
                 <div className="admin-card p-8 text-center text-gray-400">
                     <FileText size={28} className="mx-auto mb-2 opacity-40" />

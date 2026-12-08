@@ -109,7 +109,7 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
             {/* Desktop icon rail — hidden when printing so only page content prints */}
             <aside className="hidden w-[88px] shrink-0 flex-col items-center bg-white py-5 md:flex print:hidden">
                 <Logo />
-                <nav className="mt-6 flex w-full flex-1 flex-col items-center gap-2 overflow-y-auto px-3 pb-2" aria-label="Main">
+                <nav className="mt-6 flex w-full flex-1 flex-col items-center gap-2 overflow-y-auto overflow-x-hidden px-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Main">
                     {visibleNav.map(({ href, label, icon: Icon }) => {
                         const active = isActive(href);
                         return (
@@ -117,15 +117,13 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
                                 key={href}
                                 href={href}
                                 aria-label={label}
+                                title={label}
                                 aria-current={active ? "page" : undefined}
                                 className={`group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-all ${active
                                     ? "bg-[#14151a] text-white shadow-lg shadow-black/20"
                                     : "text-[#6b7078] hover:bg-[#f1f2f4] hover:text-[#14151a]"}`}
                             >
                                 <Icon size={19} strokeWidth={active ? 2.2 : 1.8} />
-                                <span className="pointer-events-none absolute left-[58px] z-50 whitespace-nowrap rounded-lg bg-[#14151a] px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
-                                    {label}
-                                </span>
                             </Link>
                         );
                     })}

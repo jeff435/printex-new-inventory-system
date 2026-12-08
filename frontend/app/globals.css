@@ -180,6 +180,8 @@ button {
     var(--glass-shadow-ambient),
     var(--glass-shadow-contact);
   overflow: hidden;
+  flex-shrink: 0;       /* never squeezed by a flex row — it used to clip its own label */
+  white-space: nowrap;
   transition: all .18s ease;
 }
 

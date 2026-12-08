@@ -1595,12 +1595,12 @@
   ]
  },
  "PTX-C021": {
-  "thumbnail_url": "/parts/photos/sucker.jpg",
+  "thumbnail_url": "/parts/photos/spindle.jpg",
   "images": [
    {
-    "url": "/parts/photos/sucker.jpg",
-    "alt": "Feeder Sucker Rod — representative photo (Public domain, Couch-scratching-cats)",
-    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+    "url": "/parts/photos/spindle.jpg",
+    "alt": "Feeder Sucker Rod — representative photo (CC BY-SA 3.0, Photographer is Johnalden at en.wikipedia)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Close_up_on_threaded_rod.jpg"
    },
    {
     "url": "/parts/ptx-c021-render.svg",
@@ -1611,12 +1611,11 @@
     "alt": "Feeder Sucker Rod — technical view"
    }
   ],
-  "description": "Feeder Sucker Rod — rubber sucker / suction cup for offset printing presses. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "description": "Feeder Sucker Rod — spindle / adjusting rod for offset printing presses. Threaded shaft used to adjust positions on the feeder, delivery and register systems. This register line has no manufacturer part number — match by size/description and photo before ordering.",
+  "short_description": "Spindle / adjusting rod",
   "tags": [
-   "feeder",
-   "sucker",
-   "wear part"
+   "adjustment",
+   "spindle"
   ]
  },
  "PTX-C022": {
@@ -3081,12 +3080,12 @@
   ]
  },
  "PTX-F010": {
-  "thumbnail_url": "/parts/photos/sucker.jpg",
+  "thumbnail_url": "/parts/photos/spring.jpg",
   "images": [
    {
-    "url": "/parts/photos/sucker.jpg",
-    "alt": "SM74 Sucker Spring — representative photo (Public domain, Couch-scratching-cats)",
-    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+    "url": "/parts/photos/spring.jpg",
+    "alt": "SM74 Sucker Spring — representative photo (CC BY-SA 3.0, User:Renard~enwiki)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG"
    },
    {
     "url": "/parts/ptx-f010-render.svg",
@@ -3097,13 +3096,12 @@
     "alt": "SM74 Sucker Spring — technical view"
    }
   ],
-  "description": "SM74 Sucker Spring — rubber sucker / suction cup for offset printing presses. Used on / listed for: SM74. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "description": "SM74 Sucker Spring — press spring for offset printing presses. Used on / listed for: SM74. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. This register line has no manufacturer part number — match by size/description and photo before ordering.",
+  "short_description": "Press spring",
   "tags": [
-   "feeder",
+   "linkage",
    "sm74",
-   "sucker",
-   "wear part"
+   "spring"
   ]
  },
  "PTX-F011": {
@@ -3155,12 +3153,12 @@
   ]
  },
  "PTX-F013": {
-  "thumbnail_url": "/parts/photos/sucker.jpg",
+  "thumbnail_url": "/parts/photos/spring.jpg",
   "images": [
    {
-    "url": "/parts/photos/sucker.jpg",
-    "alt": "SM52 Lifting Sucker Spring — representative photo (Public domain, Couch-scratching-cats)",
-    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+    "url": "/parts/photos/spring.jpg",
+    "alt": "SM52 Lifting Sucker Spring — representative photo (CC BY-SA 3.0, User:Renard~enwiki)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG"
    },
    {
     "url": "/parts/ptx-f013-render.svg",
@@ -3171,13 +3169,12 @@
     "alt": "SM52 Lifting Sucker Spring — technical view"
    }
   ],
-  "description": "SM52 Lifting Sucker Spring — rubber sucker / suction cup for offset printing presses. Used on / listed for: SM52. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "description": "SM52 Lifting Sucker Spring — press spring for offset printing presses. Used on / listed for: SM52. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. This register line has no manufacturer part number — match by size/description and photo before ordering.",
+  "short_description": "Press spring",
   "tags": [
-   "feeder",
+   "linkage",
    "sm52",
-   "sucker",
-   "wear part"
+   "spring"
   ]
  },
  "PTX-F014": {

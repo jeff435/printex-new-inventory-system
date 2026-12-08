@@ -140,6 +140,34 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "find_part_images",
+            "description": "Search the internet for photos of a part. Pass the part's name and/or part number as the query (part number first is most precise). Returns candidate photos with their link, source page and licence. Show the user the candidates and let them choose before attaching one with set_part_image.",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "e.g. '66.028.405 rubber sucker Heidelberg'"}},
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "set_part_image",
+            "description": "Attach a photo to a catalogue part: downloads the image link, saves it and makes it the part's main picture (the old pictures stay as extra gallery views). Use an image URL returned by find_part_images or given by the user. 'part' is the SKU, part number, or exact name.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "part": {"type": "string", "description": "SKU, part number or exact part name"},
+                    "image_url": {"type": "string"},
+                    "source_page": {"type": "string", "description": "Web page the photo came from (kept as the credit link)"},
+                },
+                "required": ["part", "image_url"],
+            },
+        },
+    },
 ]
 
 
@@ -501,6 +529,54 @@ async def get_memories(db: AsyncSession, user_id: str, limit: int = 20) -> list[
     return [row[0] for row in result.all()]
 
 
+
+async def _resolve_part(db: AsyncSession, ref: str):
+    """SKU, part number (dots/dashes ignored) or name -> (product, None) or (None, [candidates])."""
+    import re
+    ref = (ref or "").strip()
+    if not ref:
+        return None, []
+    norm = lambda v: re.sub(r"[^a-z0-9]", "", (v or "").lower())  # noqa: E731
+    rows = (await db.execute(select(Product))).scalars().all()
+    for p in rows:
+        if ref.lower() in ((p.id or "").lower(), (p.sku or "").lower()):
+            return p, None
+    n = norm(ref)
+    exact = [p for p in rows if n and (norm(p.part_number) == n or norm(p.name) == n)]
+    if len(exact) == 1:
+        return exact[0], None
+    pool = exact or [p for p in rows if n and (n in norm(p.name) or n in norm(p.part_number))]
+    if len(pool) == 1:
+        return pool[0], None
+    return None, pool[:8]
+
+
+async def find_part_images(query: str) -> dict:
+    from app.admin_ai.images import find_images
+    return await find_images(query)
+
+
+async def set_part_image(db: AsyncSession, part: str, image_url: str, source_page: str = "") -> dict:
+    from app.admin_ai.images import ImageFetchError, fetch_image_bytes, store_image
+    prod, options = await _resolve_part(db, part)
+    if not prod:
+        if options:
+            return {"error": "More than one part matches — tell me which one.",
+                    "matches": [{"name": o.name, "sku": o.sku, "part_number": o.part_number} for o in options]}
+        return {"error": f"I couldn't find a part matching '{part}'."}
+    try:
+        stored = store_image(await fetch_image_bytes(image_url))
+    except ImageFetchError as exc:
+        return {"error": str(exc)}
+    entry = {"url": stored, "alt": f"{prod.name} {prod.part_number or ''}".strip(),
+             "credit_url": source_page or image_url, "source": "web"}
+    old = [i for i in (prod.images or []) if (i.get("url") if isinstance(i, dict) else i) != stored]
+    prod.images = [entry] + old
+    prod.thumbnail_url = stored
+    await db.commit()
+    return {"updated": True, "part": prod.name, "sku": prod.sku, "part_number": prod.part_number, "image": stored,
+            "open": f"/admin/products?open={prod.id}"}
+
 TOOL_IMPLEMENTATIONS = {
     "get_dashboard_stats": get_dashboard_stats,
     "get_invoices_summary": get_invoices_summary,
@@ -512,4 +588,6 @@ TOOL_IMPLEMENTATIONS = {
     "search_alibaba": search_alibaba,
     "search_google": search_google,
     "save_memory": save_memory,
+    "find_part_images": find_part_images,
+    "set_part_image": set_part_image,
 }

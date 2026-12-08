@@ -39,3 +39,6 @@ backend/media/
 
 # local database backups (contain password hashes)
 backups/
+
+# staff photos waiting to be imported
+backend/part_photos_inbox/

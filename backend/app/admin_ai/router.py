@@ -28,7 +28,7 @@ from app.database import get_db
 from app.core.deps import require_staff
 from app.core.redis import redis_get, redis_set
 from app.auth.models import User
-from app.admin_ai.providers import create_completion, provider_status
+from app.admin_ai.providers import create_completion, provider_status, provider_available
 from app.admin_ai.tools import TOOL_SCHEMAS, TOOL_IMPLEMENTATIONS, add_product, get_memories
 from app.admin_ai.mock_engine import run_mock
 
@@ -56,7 +56,10 @@ SYSTEM_PROMPT_BASE = (
     "prices only from tool results, never from memory. If a search tool comes back saying live search "
     "isn't connected, do NOT apologize or refuse — answer confidently from your own knowledge instead, "
     "exactly as that tool result instructs. Keep answers short and direct; this is a busy staff member, "
-    "not a casual chat."
+    "not a casual chat. "
+    "PHOTOS: when asked to find or add a picture for a part, call find_part_images (query = part number then "
+    "name), show the user the candidates, and only call set_part_image once they choose one (or give a link). "
+    "After attaching, say which part now has the new photo."
 )
 
 
@@ -96,6 +99,10 @@ async def admin_chat(
 ):
     provider = payload.provider if payload.provider in ("groq", "xai", "gemini", "ollama", "mock") else "groq"
     session_id = payload.session_id or str(uuid.uuid4())
+    # A provider with no key/endpoint configured would just fail. Fall back to the
+    # offline assistant (real data, no key needed) so the chat always answers.
+    if provider != "mock" and not provider_available(provider):
+        provider = "mock"
 
     history = await redis_get(_session_key(session_id))
     if not history:

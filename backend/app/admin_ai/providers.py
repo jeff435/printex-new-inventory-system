@@ -31,7 +31,7 @@ XAI_BASE_URL = "https://api.x.ai/v1"
 # free tier is generally the most generous of the three paid options here,
 # worth trying first if cost is the concern.
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = "gemini-2.0-flash"
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 
 # Ollama runs a real open-source model directly on your own machine — free,
@@ -161,3 +161,8 @@ async def create_completion(provider: str, messages: list[dict], tools: list[dic
             for tc in (msg.tool_calls or [])
         ] if msg.tool_calls else None,
     }
+
+
+def provider_available(name: str) -> bool:
+    """True if this provider can actually be called right now."""
+    return bool(provider_status().get(name, {}).get("available"))

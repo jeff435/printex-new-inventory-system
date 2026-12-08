@@ -36,6 +36,8 @@ PHOTO_FALLBACK = {"diaphragm": "bellows", "cam": "bearing"}
 # ── part-type detection ──────────────────────────────────────────────────────
 RULES = [
     ("sponge", r"sponge"),
+    ("spring", r"sucker spring"),          # a spring for the sucker, not the sucker itself
+    ("spindle", r"sucker rod"),
     ("sucker", r"sucker|block cups|cup suckers|cap sucker"),
     ("bellows", r"bellows"),
     ("diaphragm", r"diaphragm clips"),  # clip first

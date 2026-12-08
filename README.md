@@ -216,3 +216,10 @@ now handled by the stock-movement ledger instead of purchase orders.
 Removed: the hardcoded `amountKsh / 130.0` exchange rate in the old
 `formatPrice`, replaced by the two independent currency fields above.
 # printex-new-inventory-system
+
+## Assistant, photos and stock analytics
+
+- **Turn on the AI (free):** get a key at https://aistudio.google.com/apikey, put `GEMINI_API_KEY=...` in `backend/.env` (and in Render's Environment tab for the live site), then restart the backend. Until then the assistant runs in *offline mode* using your live data — part search, stock, invoices, stats, adding parts.
+- **Part photos from the internet:** ask the assistant *"find photo of 66.028.405"*, then *"use photo 2 for 66.028.405"* (or *"use image https://… for SM74 Bellows"*). Without keys it searches openly licensed sources (Wikimedia Commons, Openverse). For supplier/marketplace photos of exact part numbers add `GOOGLE_SEARCH_API_KEY` and `GOOGLE_SEARCH_CX` (a Programmable Search Engine with *Image search* on). Only keep photos you have the right to use — the source page is saved as the credit link.
+- **Your own photos in bulk:** drop files named by part number (`66.028.405.jpg`) into `backend/part_photos_inbox/`, then run `docker exec printex-backend python -m app.scripts.import_part_photos` (add `--dry-run` to preview).
+- **Stock Analytics** (admin and director): sidebar → *Stock Analytics* — stock movement, stock value, category split, last activity and a part-stock table.

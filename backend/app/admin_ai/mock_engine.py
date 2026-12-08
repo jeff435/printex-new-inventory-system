@@ -15,6 +15,7 @@ import re
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin_ai import tools as t
+from app.core.redis import redis_get, redis_set
 
 HELP_TEXT = (
     "Ask me in plain words, for example:\n"
@@ -77,6 +78,71 @@ _SEARCH_PREFIX = re.compile(
 )
 
 
+_IMG_KEY = "admin_ai_imgs:{}"
+
+
+def _format_images(data: dict, label: str) -> str:
+    c = data.get("candidates") or []
+    if not c:
+        return data.get("note") or f"I couldn't find photos for {label}."
+    lines = [f"Photos found for {label}:"]
+    for i, x in enumerate(c, 1):
+        lines.append(f"\n{i}. {x['title'] or 'Photo'} — {x['source']} · {x['license']}")
+        lines.append(f"![photo {i}]({x['thumbnail']})")
+        if x.get("page"):
+            lines.append(f"Source: {x['page']}")
+    lines.append(f"\nTo attach one, say \"use photo 2 for {label}\". Only keep photos you have the right to use.")
+    if data.get("note"):
+        lines.append(data["note"])
+    return "\n".join(lines)
+
+
+def _fmt_set(res: dict) -> str:
+    if res.get("error"):
+        extra = ""
+        if res.get("matches"):
+            extra = "\n" + "\n".join(f"• {m['name']} ({m['sku']}{' · ' + m['part_number'] if m['part_number'] else ''})" for m in res["matches"])
+        return f"Couldn't attach that: {res['error']}{extra}"
+    return (f"Done — {res['part']} ({res['part_number'] or res['sku']}) now uses that photo as its main picture.\n"
+            f"![new photo]({res['image']})\nOpen it: {res['open']}")
+
+
+async def _image_commands(raw: str, db, user_id):
+    """find photo / use photo N / use image URL — returns a reply or None."""
+    key = _IMG_KEY.format(user_id or "anon")
+
+    m = re.search(r"\b(?:set|use|attach|add|put)\s+(?:this\s+)?(?:image|photo|picture|pic)\s+(https?://\S+)\s+(?:for|to|on)\s+(.+)", raw, re.I)
+    if m:
+        return _fmt_set(await t.set_part_image(db, part=m.group(2).strip(" .?!\"'"), image_url=m.group(1)))
+
+    m = re.search(r"\b(?:set|use|attach|add|put|choose|pick)\s+(?:image|photo|picture|pic|option|number|no\.?|#)?\s*#?(\d{1,2})\b(?:\s+(?:for|to|on)\s+(.+))?", raw, re.I)
+    if m and re.search(r"photo|image|picture|pic|option|number|#|\bno\b", raw, re.I):
+        state = await redis_get(key) or {}
+        cands = state.get("candidates") or []
+        n = int(m.group(1))
+        part = (m.group(2) or state.get("part") or "").strip(" .?!\"'")
+        if not cands:
+            return "I don't have a photo list yet — ask me to \"find photo of <part>\" first."
+        if n < 1 or n > len(cands):
+            return f"Pick a number between 1 and {len(cands)}."
+        if not part:
+            return "Which part is it for? Say \"use photo %d for <part name or number>\"." % n
+        c = cands[n - 1]
+        return _fmt_set(await t.set_part_image(db, part=part, image_url=c["url"], source_page=c.get("page", "")))
+
+    m = re.search(r"\b(?:find|search|get|look\s*for|show|fetch)\s+(?:me\s+)?(?:an?\s+|the\s+|some\s+)?(?:image|photo|picture|pic)s?\s*(?:of|for)?\s+(.+)", raw, re.I)
+    if m:
+        ref = m.group(1).strip(" .?!\"'")
+        prod, _opts = await t._resolve_part(db, ref)
+        from app.admin_ai.images import clean_part_query
+        q = clean_part_query(prod.name, prod.part_number) if prod else ref
+        data = await t.find_part_images(q)
+        label = (prod.part_number or prod.sku) if prod else ref
+        await redis_set(key, {"candidates": data.get("candidates", []), "part": label}, ttl=3600)
+        return _format_images(data, label)
+    return None
+
+
 async def run_mock(message: str, db: AsyncSession, user_id: str | None = None) -> str:
     raw = message.strip()
     msg = raw.lower()
@@ -95,6 +161,11 @@ async def run_mock(message: str, db: AsyncSession, user_id: str | None = None) -
         content = m.group(1).strip()
         await t.save_memory(db, user_id=user_id, content=content)
         return f"Got it, I'll remember: \"{content}\". It's saved, and a real AI model will use it in future conversations."
+
+    # ── photos: find on the web / attach to a part ─────────────────────────
+    img_reply = await _image_commands(raw, db, user_id)
+    if img_reply is not None:
+        return img_reply
 
     # ── stock alerts ────────────────────────────────────────────────────────
     if re.search(r"out of stock|ran out|run out|sold out|zero stock", msg):

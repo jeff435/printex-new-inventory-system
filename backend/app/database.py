@@ -10,12 +10,15 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-# Supabase's pooler (Supavisor/pgbouncer, "*.pooler.supabase.com" or port 6543)
-# runs in transaction mode, which cannot hold asyncpg's server-side prepared
-# statements — leaving the cache on gives "prepared statement ... does not
-# exist" errors under load. Turning it off is harmless on a direct connection.
+# Supabase's TRANSACTION-mode pooler (port 6543, pgbouncer) cannot hold asyncpg's
+# server-side prepared statements — leaving the cache on gives "prepared
+# statement ... does not exist" errors under load. Turning it off costs an extra
+# network round trip per query, so it is switched off ONLY for that mode.
+# The SESSION-mode pooler (port 5432 on *.pooler.supabase.com) and a direct
+# connection both support prepared statements, and keeping the cache on there
+# roughly halves the round trips on every query — prefer one of those URLs.
 _connect_args: dict = {}
-if "pooler.supabase.com" in settings.DATABASE_URL or ":6543/" in settings.DATABASE_URL:
+if ":6543/" in settings.DATABASE_URL or "pgbouncer=true" in settings.DATABASE_URL:
     _connect_args = {"statement_cache_size": 0, "prepared_statement_cache_size": 0}
 
 # Async engine
@@ -32,8 +35,11 @@ engine = create_async_engine(
     settings.DATABASE_URL,
     echo=False,
     pool_pre_ping=False,
-    pool_recycle=240,
-    pool_size=10,
+    pool_recycle=900,
+    # LIFO: reuse the most recently used (already warmed-up) connection instead
+    # of cycling through all of them, so requests rarely pay for a cold one.
+    pool_use_lifo=True,
+    pool_size=8,
     max_overflow=20,
     connect_args=_connect_args,
 )
@@ -157,3 +163,22 @@ async def apply_sql_migrations():
             await raw_connection.driver_connection.execute(sql)
 
     logger.info("✅ %d migration file(s) applied (idempotent — re-run is a no-op)", len(sql_files))
+
+
+async def warm_pool(n: int = 6) -> None:
+    """Open and exercise n connections at once. A fresh connection to a remote
+    database costs several round trips to set up, and the driver then spends
+    more learning the table/enum column types the first time each is used on
+    it. Doing that ahead of time (and again every few minutes, see main.py)
+    means users never pay for it."""
+    from sqlalchemy import select
+    from app.auth.models import User
+    from app.products.models import Product, InventoryItem, StockMovement
+    from app.proforma.models import ProformaInvoice
+    from app.purchases.models import Purchase, Expense
+
+    async def one():
+        async with ReadSessionLocal() as s:
+            for model in (User, Product, InventoryItem, StockMovement, ProformaInvoice, Purchase, Expense):
+                await s.execute(select(model).limit(1))
+    await asyncio.gather(*(one() for _ in range(n)), return_exceptions=True)

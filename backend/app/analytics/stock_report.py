@@ -78,6 +78,7 @@ async def build_rows(db: AsyncSession, show_price: bool, branch_id: Optional[str
         avail = max(0, qty - reserved)
         status = "out_of_stock" if avail <= 0 else ("low_stock" if avail <= rp else "in_stock")
         price = _money(p.price_kes) if show_price and p.price_kes else None
+        cost = _money(p.buying_price_usd) if show_price and p.buying_price_usd else None
         rows.append({
             "product_id": p.id, "name": p.name, "part_number": p.part_number, "sku": p.sku,
             "category": p.category.name if p.category else "Uncategorised",
@@ -85,6 +86,8 @@ async def build_rows(db: AsyncSession, show_price: bool, branch_id: Optional[str
             "quantity_on_hand": qty, "reorder_point": rp, "status": status,
             "price_kes": float(price) if price is not None else None,
             "stock_value_kes": float(price * qty) if price is not None else None,
+            "buying_price_usd": float(cost) if cost is not None else None,
+            "stock_cost_usd": float(cost * qty) if cost is not None else None,
         })
     rows.sort(key=lambda r: (STATUS_ORDER[r["status"]], r["category"].lower(), r["name"].lower()))
     return rows
@@ -96,6 +99,10 @@ def counts(rows: list[dict]) -> dict:
         c[r["status"]] += 1
         c["units"] += r["quantity_on_hand"]
     c["attention"] = c["low_stock"] + c["out_of_stock"]
+    # Money totals exist only when prices were included (never for a secretary).
+    if any(r.get("stock_value_kes") is not None or r.get("stock_cost_usd") is not None for r in rows):
+        c["value_kes"] = round(sum(r.get("stock_value_kes") or 0 for r in rows), 2)
+        c["cost_usd"] = round(sum(r.get("stock_cost_usd") or 0 for r in rows), 2)
     return c
 
 

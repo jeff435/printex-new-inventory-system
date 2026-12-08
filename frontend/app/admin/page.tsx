@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
     Area, AreaChart, Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import {
-    AlertTriangle, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileText, FileSpreadsheet, Loader2, PackageX, SlidersHorizontal,
+    AlertTriangle, ArrowUpRight, Download, FileText, FileSpreadsheet, Loader2, PackageX, SlidersHorizontal,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { analyticsApi } from "@/lib/api";
@@ -14,6 +14,7 @@ import { downloadBlob } from "@/lib/file-export";
 import { useAuthStore } from "@/stores";
 import PartThumb from "@/components/admin/PartThumb";
 import OverviewSections from "@/components/admin/OverviewSections";
+import SwipeFigure, { type Slide } from "@/components/admin/SwipeFigure";
 
 // ── formatting ──────────────────────────────────────────────────────────────
 // Every money figure from /analytics/dashboard is already whole shillings /
@@ -64,74 +65,6 @@ function useGreeting(): string {
         };
     }, []);
     return g;
-}
-
-// ── swipeable headline figure (dark card) ───────────────────────────────────
-type Slide = { label: string; value: string; badge?: string; sub: string; trend?: { delta: number; text: string } };
-function SwipeFigure({ slides, loading }: { slides: Slide[]; loading: boolean }) {
-    const [i, setI] = useState(0);
-    const start = useRef<{ x: number; y: number } | null>(null);
-    const n = slides.length;
-    const go = (k: number) => setI(((k % n) + n) % n);
-    const onDown = (e: React.PointerEvent) => { start.current = { x: e.clientX, y: e.clientY }; };
-    const onUp = (e: React.PointerEvent) => {
-        const s = start.current; start.current = null;
-        if (!s) return;
-        const dx = e.clientX - s.x, dy = e.clientY - s.y;
-        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(i + (dx < 0 ? 1 : -1));
-    };
-    return (
-        <div
-            data-testid="swipe-figure"
-            className="select-none outline-none"
-            style={{ touchAction: "pan-y" }}
-            tabIndex={0}
-            onPointerDown={onDown}
-            onPointerUp={onUp}
-            onPointerCancel={() => { start.current = null; }}
-            onKeyDown={(e) => { if (e.key === "ArrowLeft") go(i - 1); if (e.key === "ArrowRight") go(i + 1); }}
-        >
-            <div className="overflow-hidden">
-                <div className="flex transition-transform duration-300 ease-out" style={{ transform: `translateX(-${i * 100}%)` }}>
-                    {slides.map((sl, k) => (
-                        <div key={k} className="w-full shrink-0" aria-hidden={k !== i}>
-                            <div className="flex items-start justify-between text-sm text-white/80">
-                                <span>{sl.label}</span>
-                                <SlidersHorizontal size={14} className="opacity-60" />
-                            </div>
-                            {loading ? <Skeleton className="mt-3 h-10 w-40 !bg-white/10" /> : (
-                                <p className="mt-2 text-[34px] font-semibold leading-none tracking-tight">
-                                    {sl.value}
-                                    {sl.badge && <span className="ml-2 align-middle text-[11px] font-medium text-emerald-400">{sl.badge}</span>}
-                                </p>
-                            )}
-                            <p className="mt-1.5 text-[11px] text-white/60">{sl.sub}</p>
-                            {sl.trend && !loading && (
-                                <p className={`mt-1 text-[11px] font-semibold ${sl.trend.delta > 0 ? "text-emerald-400" : sl.trend.delta < 0 ? "text-red-400" : "text-white/50"}`}>
-                                    {sl.trend.delta > 0 ? "▲" : sl.trend.delta < 0 ? "▼" : "–"} {sl.trend.text}
-                                </p>
-                            )}
-                        </div>
-                    ))}
-                </div>
-            </div>
-            {n > 1 && (
-                <div className="mt-2 flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                        {slides.map((_, k) => (
-                            <button key={k} type="button" aria-label={`Show ${slides[k].label}`} onClick={() => go(k)}
-                                className={`h-1.5 rounded-full transition-all ${k === i ? "w-5 bg-white" : "w-1.5 bg-white/35"}`} />
-                        ))}
-                        <span className="ml-2 text-[10px] text-white/45">swipe</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                        <button type="button" aria-label="Previous" onClick={() => go(i - 1)} className="rounded-full p-1 text-white/60 hover:bg-white/10 hover:text-white"><ChevronLeft size={14} /></button>
-                        <button type="button" aria-label="Next" onClick={() => go(i + 1)} className="rounded-full p-1 text-white/60 hover:bg-white/10 hover:text-white"><ChevronRight size={14} /></button>
-                    </div>
-                </div>
-            )}
-        </div>
-    );
 }
 
 function CardShell({ children, className = "" }: { children: React.ReactNode; className?: string }) {

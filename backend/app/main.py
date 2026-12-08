@@ -82,6 +82,16 @@ async def _retry_database_setup():
         delay = min(delay * 2, 300)
 
 
+async def _keep_pool_warm():
+    """Keeps a few database connections open and exercised, so a request never
+    has to wait for a brand-new connection to a remote database (several round
+    trips) — and the hosting platform's idle timeout never closes them all."""
+    from app.database import warm_pool
+    while True:
+        await warm_pool(6)
+        await asyncio.sleep(180)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     print("🚀 Starting Printex Engineers API...")
@@ -98,8 +108,10 @@ async def lifespan(app: FastAPI):
     if not await _database_setup():
         retry_task = asyncio.create_task(_retry_database_setup())
     await get_redis()
+    warm_task = asyncio.create_task(_keep_pool_warm())
     print("✅ Ready")
     yield
+    warm_task.cancel()
     if retry_task:
         retry_task.cancel()
     await redis_close()
@@ -152,6 +164,10 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Browsers ask permission (a "preflight" request) before every API call from
+    # another origin. Letting them remember the answer for 2 hours removes one
+    # whole round trip from most calls.
+    max_age=7200,
 )
 
 # ── Exception handlers ────────────────────────────────────────────────────────

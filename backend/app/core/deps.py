@@ -1,4 +1,5 @@
-from fastapi import Depends, Header
+import time
+from fastapi import Depends, Header, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -12,7 +13,16 @@ from app.auth.models import User, UserRole, UserStatus
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+# Short-lived memory of who a token belongs to, used for READ requests only.
+# Looking the user up costs a database round trip on every single call; for a
+# GET, remembering the answer for 20 s is safe (a suspended account is cut off
+# within that window; every write still checks the database).
+_USER_TTL = 20.0
+_USER_CACHE: dict = {}
+
+
 async def get_current_user(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(
         bearer_scheme),
     db: AsyncSession = Depends(get_db),
@@ -24,18 +34,34 @@ async def get_current_user(
     if not payload:
         raise UnauthorizedError("Invalid or expired token")
 
-    result = await db.execute(select(User).where(User.id == payload["sub"]))
+    uid = payload["sub"]
+    cacheable = request.method in ("GET", "HEAD")
+    if cacheable:
+        hit = _USER_CACHE.get(uid)
+        if hit and hit[0] > time.monotonic():
+            return hit[1]
+    else:
+        _USER_CACHE.pop(uid, None)  # a write: forget, so the next read sees any change
+
+    result = await db.execute(select(User).where(User.id == uid))
     user = result.scalar_one_or_none()
 
     if not user:
         raise UnauthorizedError("User not found")
     if user.status != UserStatus.ACTIVE:
+        _USER_CACHE.pop(uid, None)
         raise UnauthorizedError("Account is suspended or inactive")
 
+    if cacheable:
+        db.expunge(user)  # detached, fully loaded copy that outlives this request
+        if len(_USER_CACHE) > 500:
+            _USER_CACHE.clear()
+        _USER_CACHE[uid] = (time.monotonic() + _USER_TTL, user)
     return user
 
 
 async def get_current_user_optional(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(
         bearer_scheme),
     db: AsyncSession = Depends(get_db),
@@ -44,7 +70,7 @@ async def get_current_user_optional(
     if not credentials:
         return None
     try:
-        return await get_current_user(credentials, db)
+        return await get_current_user(request, credentials, db)
     except Exception:
         return None
 

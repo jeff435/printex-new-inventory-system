@@ -21,6 +21,7 @@ import { analyticsApi } from "@/lib/api";
 import { downloadBlob, printPdfBlob } from "@/lib/file-export";
 import { useAdminBranchStore } from "@/stores";
 import PartThumb from "@/components/admin/PartThumb";
+import SwipeFigure, { type Slide } from "@/components/admin/SwipeFigure";
 
 const INK = "#14151a";
 const LAV = "#d8d3f5";
@@ -51,6 +52,7 @@ const REASON: Record<string, string> = {
 const nf = new Intl.NumberFormat("en-KE");
 const compact = new Intl.NumberFormat("en-KE", { notation: "compact", maximumFractionDigits: 1 });
 const kes = (n: unknown) => `KSh ${nf.format(Math.round(Number(n ?? 0)))}`;
+const usdFull = (n: unknown) => `$${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Math.round(Number(n ?? 0)))}`;
 const kesC = (n: unknown) => `KSh ${compact.format(Number(n ?? 0))}`;
 const matches = (s: Status, f: Filter) => f === "all" || (f === "attention" && s !== "in_stock") || (f === "low" && s === "low_stock") || (f === "out" && s === "out_of_stock") || (f === "in" && s === "in_stock");
 
@@ -203,7 +205,21 @@ export default function StockAnalyticsPage() {
     const filterCounts: Record<Filter, number> = { all: c.total, attention: c.attention, low: c.low_stock, out: c.out_of_stock, in: c.in_stock };
     const loading = report.isLoading;
     const pct = (n: number) => (c.total ? Math.round((n / c.total) * 100) : 0);
-    const valueKes = items.reduce((s, p) => s + Number(p.stock_value_kes ?? 0), 0);
+    // The server adds the rows up (counts.value_kes / cost_usd); the local sum is only a fallback.
+    const valueKes = Number(c.value_kes ?? items.reduce((s, p) => s + Number(p.stock_value_kes ?? 0), 0));
+    const costUsd = Number(c.cost_usd ?? items.reduce((s, p) => s + Number(p.stock_cost_usd ?? 0), 0));
+    const blackSlides: Slide[] = [
+        { label: "Total parts", value: nf.format(c.total), badge: `${nf.format(c.in_stock)} in stock`, sub: `${nf.format(c.units)} units on hand` },
+        showPrice
+            ? { label: "Total stock value", value: kes(valueKes), sub: `${nf.format(c.units)} units · ${usdFull(costUsd)} at buying cost` }
+            : { label: "Units on hand", value: nf.format(c.units), sub: `across ${nf.format(c.total)} parts` },
+    ];
+    const purpleSlides: Slide[] = showPrice
+        ? [
+            { label: "Stock value (selling price, KES)", value: kesC(valueKes), sub: `${kes(valueKes)} for ${nf.format(c.units)} units` },
+            { label: "Stock cost (buying price, USD)", value: usdFull(costUsd), sub: `${nf.format(c.units)} units · ${kes(valueKes)} at selling price` },
+        ]
+        : [{ label: "Units on hand", value: nf.format(c.units), sub: `across ${nf.format(c.total)} parts` }];
 
     const buckets: any[] = trend.data?.buckets ?? [];
     const hasMoves = buckets.some((b) => b.received || b.out);
@@ -339,13 +355,7 @@ export default function StockAnalyticsPage() {
                 {/* ── Right column ───────────────────────────────────── */}
                 <div className="grid gap-4 sm:grid-cols-3 xl:col-span-4 xl:grid-cols-1">
                     <Card className="bg-[#14151a] text-white">
-                        <button onClick={() => setPanel("all")} className="block w-full text-left" aria-label="Show all parts">
-                            <p className="text-sm text-white/70">Total parts</p>
-                            {loading ? <Skel className="mt-2 h-10 w-32 !bg-white/10" /> : (
-                                <p className="mt-1 text-[32px] font-semibold leading-none">{nf.format(c.total)}</p>
-                            )}
-                            <p className="mt-1 text-xs text-white/50">{nf.format(c.units)} units on hand</p>
-                        </button>
+                        <SwipeFigure testId="sa-black-swipe" loading={loading} slides={blackSlides} onActivate={() => setPanel("all")} />
                         <div className="mt-3 space-y-1">
                             {statusRows.map(({ key, filter, n }) => (
                                 <button key={key} onClick={() => setPanel(filter)} disabled={loading}
@@ -368,13 +378,7 @@ export default function StockAnalyticsPage() {
                     </Card>
 
                     <Card className="text-white" style={{ background: "linear-gradient(150deg,#7287da 0%,#9a8be0 55%,#c0a6e4 100%)" }}>
-                        <button onClick={() => setPanel("all")} className="block w-full text-left">
-                            <p className="text-sm text-white/85">{showPrice ? "Stock value" : "Units on hand"}</p>
-                            {loading ? <Skel className="mt-2 h-10 w-40 !bg-white/20" /> : (
-                                <p className="mt-1 text-[30px] font-semibold leading-none">{showPrice ? kesC(valueKes) : nf.format(c.units)}</p>
-                            )}
-                            <p className="mt-1 text-xs text-white/80">{showPrice ? `${kes(valueKes)} at selling price` : `across ${nf.format(c.total)} parts`}</p>
-                        </button>
+                        <SwipeFigure testId="sa-purple-swipe" loading={loading} slides={purpleSlides} onActivate={() => setPanel("all")} />
                         {miniBars}
                     </Card>
 

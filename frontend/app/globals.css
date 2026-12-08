@@ -687,3 +687,53 @@ textarea.input-light::placeholder {
     min-height: auto;
   }
 }
+/* Purchases & Expenses — soft "Bright" look: rounder, borderless cards. */
+.theme-bright .admin-card {
+  border-radius: 20px;
+  border-color: transparent;
+  box-shadow: 0 1px 2px rgba(20, 21, 26, 0.04), 0 8px 24px rgba(20, 21, 26, 0.05);
+}
+
+/* Proforma Invoices — dark "Outcrowd" canvas. Scoped so modals (rendered
+   outside the wrapper) stay light and nothing else in the app changes. */
+.theme-dark {
+  background: #0f1015;
+  color: #e8eaf0;
+}
+.theme-dark .admin-card {
+  background: #1a1c24;
+  border-color: #272a35;
+  border-radius: 20px;
+  box-shadow: none;
+  color: #e8eaf0;
+}
+.theme-dark .text-gray-900, .theme-dark .text-gray-800 { color: #f3f4f8; }
+.theme-dark .text-gray-700, .theme-dark .text-gray-600 { color: #c3c7d3; }
+.theme-dark .text-gray-500, .theme-dark .text-gray-400 { color: #8b90a0; }
+.theme-dark .border-gray-100, .theme-dark .border-gray-200, .theme-dark .border-gray-50 { border-color: #2a2d38; }
+.theme-dark .bg-white, .theme-dark .bg-gray-50 { background-color: #232631; }
+.theme-dark .bg-white\/70 { background-color: #232631; }
+.theme-dark input:not([type="radio"]):not([type="checkbox"]),
+.theme-dark select,
+.theme-dark textarea {
+  background-color: #232631;
+  border-color: #2f3340;
+  color: #f3f4f8;
+}
+.theme-dark input::placeholder, .theme-dark textarea::placeholder { color: #6f7485; }
+.theme-dark input[type="date"] { color-scheme: dark; }
+.theme-dark select option { background: #232631; color: #f3f4f8; }
+.theme-dark .hover\:bg-gray-50:hover, .theme-dark .hover\:bg-blue-50:hover, .theme-dark .hover\:bg-green-50:hover { background-color: #2a2d38; }
+.theme-dark .text-green-700 { color: #86efac; }
+.theme-dark .text-blue-600 { color: #7db4ff; }
+.theme-dark .bg-gray-100 { background-color: #2c303c; }
+.theme-dark .bg-blue-100 { background-color: rgba(96,165,250,.18); }
+.theme-dark .bg-green-100 { background-color: rgba(74,222,128,.16); }
+.theme-dark .bg-yellow-100 { background-color: rgba(250,204,21,.16); }
+.theme-dark .bg-purple-100 { background-color: rgba(167,139,250,.18); }
+.theme-dark .bg-red-100 { background-color: rgba(248,113,113,.16); }
+.theme-dark .text-blue-700 { color: #93c5fd; }
+.theme-dark .text-yellow-700 { color: #fde047; }
+.theme-dark .text-purple-700 { color: #c4b5fd; }
+.theme-dark .text-red-700 { color: #fca5a5; }
+.theme-dark .text-gray-600.bg-gray-100 { color: #c3c7d3; }

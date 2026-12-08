@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { purchasesApi, suppliersApi, expensesApi, productsApi, api } from "@/lib/api";
+import { purchasesApi, suppliersApi, expensesApi, productsApi, analyticsApi, api } from "@/lib/api";
 import { useAuthStore } from "@/stores";
 import toast from "react-hot-toast";
 import { Plus, X, Truck, Receipt, Building2, CheckCircle, XCircle, Search, ChevronUp, ChevronDown, Printer, FileSpreadsheet, Download, Loader2, Pencil, Trash2, TrendingUp } from "lucide-react";
@@ -20,12 +20,195 @@ const EXPENSE_CATEGORIES = ["rent", "utilities", "transport", "salaries", "offic
 
 type Tab = "purchases" | "expenses" | "suppliers";
 
+const TAB_HELP: Record<Tab, string> = {
+    purchases: "Record what you're buying from a supplier. It is saved as a Draft first and does not touch stock until you click the tick on delivery — that is what adds the quantity to Inventory.",
+    expenses: "Running costs that aren't stock — rent, transport, salaries, utilities. These don't touch inventory; they only feed the cost totals in Director Analytics.",
+    suppliers: "The companies you buy parts from — add one here first, then pick it when creating a purchase.",
+};
+
+const CAT_COLORS = ["#2563eb", "#7c3aed", "#f59e0b", "#10b981", "#ec4899", "#06b6d4", "#94a3b8"];
+
+function short(v: number) {
+    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+    if (v >= 1_000) return `${(v / 1_000).toFixed(v >= 10_000 ? 0 : 1)}k`;
+    return String(Math.round(v));
+}
+
+function Overview({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
+    const { data: purchases } = useQuery({ queryKey: ["purchases"], queryFn: () => purchasesApi.list().then((r) => r.data) });
+    const { data: expenses } = useQuery({ queryKey: ["expenses"], queryFn: () => expensesApi.list().then((r) => r.data) });
+    const { data: report } = useQuery({
+        queryKey: ["po-count"],
+        queryFn: () => analyticsApi.stockReport({ status: "all" }).then((r) => r.data),
+        staleTime: 60_000,
+    });
+
+    const buys: any[] = (purchases ?? []).filter((p: any) => p.status !== "cancelled");
+    const exps: any[] = expenses ?? [];
+    const sum = (a: any[], f: (x: any) => number) => a.reduce((t, x) => t + f(x), 0);
+    const buyTotal = sum(buys, (p) => Number(p.total_amount) || 0);
+    const expTotal = sum(exps, (e) => Number(e.amount) || 0);
+
+    // Last six months, purchases vs expenses.
+    const now = new Date();
+    const months = Array.from({ length: 6 }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
+        return { key: `${d.getFullYear()}-${d.getMonth()}`, label: d.toLocaleString(undefined, { month: "short" }), purchases: 0, expenses: 0 };
+    });
+    const bucket = (iso: string) => { const d = new Date(iso); return months.find((m) => m.key === `${d.getFullYear()}-${d.getMonth()}`); };
+    buys.forEach((p) => { const b = bucket(p.created_at); if (b) b.purchases += Number(p.total_amount) || 0; });
+    exps.forEach((e) => { const b = bucket(e.created_at); if (b) b.expenses += Number(e.amount) || 0; });
+
+    const byStatus = ["received", "draft", "cancelled"].map((st) => {
+        const rows = (purchases ?? []).filter((p: any) => p.status === st);
+        return { st, count: rows.length, total: sum(rows, (p) => Number(p.total_amount) || 0) };
+    });
+
+    const byCat: Record<string, number> = {};
+    exps.forEach((e) => { byCat[e.category] = (byCat[e.category] || 0) + (Number(e.amount) || 0); });
+    const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+    const catMax = Math.max(1, ...cats.map((c) => c[1]));
+
+    const need = (report?.items ?? report?.rows ?? []).filter((r: any) => r.status && r.status !== "in_stock");
+    const totalParts = (report?.items ?? report?.rows ?? []).length;
+    const needPct = totalParts ? Math.round((need.length / totalParts) * 100) : 0;
+
+    const spend = [
+        { label: "Received purchases", value: byStatus[0].total, color: "#2563eb" },
+        { label: "Draft purchases", value: byStatus[1].total, color: "#f59e0b" },
+        { label: "Expenses", value: expTotal, color: "#10b981" },
+    ];
+    const spendTotal = Math.max(1, sum(spend, (x) => x.value));
+
+    return (
+        <div className="space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div className="admin-card p-5 lg:col-span-2">
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
+                        <h2 className="text-lg font-bold text-gray-900">Financial analytics</h2>
+                        <div className="flex gap-1 rounded-full bg-gray-100 p-1">
+                            {([["purchases", "Purchases"], ["expenses", "Expenses"], ["suppliers", "Suppliers"]] as [Tab, string][]).map(([k, l]) => (
+                                <button key={k} onClick={() => setTab(k)}
+                                    className={`px-3.5 py-1 rounded-full text-xs font-semibold transition ${tab === k ? "bg-gray-900 text-white shadow" : "text-gray-500 hover:text-gray-800"}`}>
+                                    {l}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="flex items-end gap-8 mt-4 flex-wrap">
+                        <div>
+                            <p className="text-xs text-gray-500">Purchases</p>
+                            <p className="text-2xl font-bold text-gray-900">{money(buyTotal)}</p>
+                        </div>
+                        <div>
+                            <p className="text-xs text-gray-500">Expenses</p>
+                            <p className="text-2xl font-bold text-gray-900">{money(expTotal)}</p>
+                        </div>
+                        <div className="ml-auto flex items-center gap-3 text-xs text-gray-500">
+                            <span className="flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-full bg-blue-600" />Purchases</span>
+                            <span className="flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-full bg-emerald-400" />Expenses</span>
+                        </div>
+                    </div>
+                    <div className="h-48 mt-2">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={months} barGap={4} margin={{ top: 10, right: 0, left: 0, bottom: 0 }}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eef0f4" />
+                                <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+                                <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} tickFormatter={short} width={40} />
+                                <Tooltip cursor={{ fill: "#f4f6fb" }} formatter={(v: any, n: any) => [money(v), n === "purchases" ? "Purchases" : "Expenses"]}
+                                    contentStyle={{ background: "#0f172a", color: "#fff", borderRadius: 12, border: "none", fontSize: 12 }} />
+                                <Bar dataKey="purchases" fill="#2563eb" radius={[8, 8, 8, 8]} maxBarSize={22} />
+                                <Bar dataKey="expenses" fill="#34d399" radius={[8, 8, 8, 8]} maxBarSize={22} />
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
+                </div>
+
+                <div className="rounded-[20px] bg-gray-900 text-white p-5 flex flex-col">
+                    <p className="text-xs text-gray-400">Parts to purchase</p>
+                    <p className="text-4xl font-bold mt-1">{need.length}</p>
+                    <p className="text-xs text-gray-400 mt-1">out of stock or low on stock</p>
+                    <div className="mt-5">
+                        <div className="flex justify-between text-xs text-gray-400 mb-1.5"><span>Share of parts</span><span>{needPct}%</span></div>
+                        <div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full rounded-full bg-lime-300" style={{ width: `${needPct}%` }} /></div>
+                    </div>
+                    <div className="mt-5 space-y-2 text-xs">
+                        {need.slice(0, 3).map((r: any) => (
+                            <div key={r.product_id ?? r.id} className="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2">
+                                <span className="truncate">{r.name}</span>
+                                <span className={`font-semibold ${r.status === "out_of_stock" ? "text-red-300" : "text-amber-300"}`}>{r.status === "out_of_stock" ? "Out" : "Low"}</span>
+                            </div>
+                        ))}
+                        {need.length === 0 && <p className="text-gray-400">Everything is in stock.</p>}
+                    </div>
+                    <Link href="/admin/purchase-orders" className="mt-auto pt-5">
+                        <span className="block text-center rounded-full bg-lime-300 text-gray-900 text-sm font-semibold py-2.5 hover:bg-lime-200 transition">View purchase order</span>
+                    </Link>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div className="admin-card p-5">
+                    <h3 className="text-sm font-bold text-gray-900 mb-3">Accounts</h3>
+                    <div className="space-y-2.5">
+                        {byStatus.map((b) => (
+                            <div key={b.st} className="flex items-center gap-3">
+                                <span className={`w-9 h-9 rounded-xl flex items-center justify-center ${b.st === "received" ? "bg-emerald-50 text-emerald-600" : b.st === "cancelled" ? "bg-red-50 text-red-500" : "bg-amber-50 text-amber-600"}`}>
+                                    {b.st === "received" ? <CheckCircle size={16} /> : b.st === "cancelled" ? <XCircle size={16} /> : <Truck size={16} />}
+                                </span>
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-semibold text-gray-900 capitalize">{b.st}</p>
+                                    <p className="text-xs text-gray-500">{b.count} purchase{b.count === 1 ? "" : "s"}</p>
+                                </div>
+                                <p className="text-sm font-semibold text-gray-900">{money(b.total)}</p>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="admin-card p-5">
+                    <h3 className="text-sm font-bold text-gray-900 mb-3">Expenses</h3>
+                    {cats.length === 0 ? <p className="text-xs text-gray-400">No expenses logged yet.</p> : (
+                        <div className="space-y-3">
+                            {cats.slice(0, 4).map(([c, v], i) => (
+                                <div key={c}>
+                                    <div className="flex justify-between text-xs mb-1">
+                                        <span className="capitalize text-gray-700 font-medium">{c.replace("_", " ")}</span>
+                                        <span className="text-gray-500">{money(v)}</span>
+                                    </div>
+                                    <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                                        <div className="h-full rounded-full" style={{ width: `${(v / catMax) * 100}%`, background: CAT_COLORS[i % CAT_COLORS.length] }} />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                <div className="admin-card p-5">
+                    <h3 className="text-sm font-bold text-gray-900 mb-3">Spending</h3>
+                    <div className="flex h-3 rounded-full overflow-hidden bg-gray-100 gap-0.5">
+                        {spend.map((x) => x.value > 0 && <div key={x.label} style={{ width: `${(x.value / spendTotal) * 100}%`, background: x.color }} />)}
+                    </div>
+                    <div className="mt-4 space-y-2">
+                        {spend.map((x) => (
+                            <div key={x.label} className="flex items-center justify-between text-xs">
+                                <span className="flex items-center gap-2 text-gray-600"><i className="w-2.5 h-2.5 rounded-full" style={{ background: x.color }} />{x.label}</span>
+                                <span className="font-semibold text-gray-900">{Math.round((x.value / spendTotal) * 100)}%</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 export default function PurchasesPage() {
-    const queryClient = useQueryClient();
     const [tab, setTab] = useState<Tab>("purchases");
 
     return (
-        <div className="space-y-4 max-w-[1500px]">
+        <div className="theme-bright space-y-4 max-w-[1500px]">
             <div>
                 <h1 className="text-xl font-bold text-gray-900">Purchases &amp; Expenses</h1>
                 <p className="text-sm text-gray-500 mt-0.5">
@@ -33,52 +216,9 @@ export default function PurchasesPage() {
                 </p>
             </div>
 
-            <div className="admin-card p-4 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                <div className="flex gap-2.5">
-                    <Truck size={16} className="text-blue-600 flex-shrink-0 mt-0.5" />
-                    <div>
-                        <p className="font-semibold text-gray-800">Purchases</p>
-                        <p className="text-gray-500 mt-0.5">
-                            Record what you're buying from a supplier — pick the parts and quantities. It's saved as a <b>Draft</b> first and does <b>not</b> touch stock yet. Click the ✓ on a draft once the delivery actually arrives — that's the step that adds the quantity to Inventory and shows up as "Goods Received" in Director Analytics.
-                        </p>
-                    </div>
-                </div>
-                <div className="flex gap-2.5">
-                    <Receipt size={16} className="text-amber-600 flex-shrink-0 mt-0.5" />
-                    <div>
-                        <p className="font-semibold text-gray-800">Expenses</p>
-                        <p className="text-gray-500 mt-0.5">
-                            Running costs that aren't stock — rent, transport, salaries, utilities. These don't touch inventory at all; they only feed the cost totals in Director Analytics.
-                        </p>
-                    </div>
-                </div>
-                <div className="flex gap-2.5">
-                    <Building2 size={16} className="text-teal-600 flex-shrink-0 mt-0.5" />
-                    <div>
-                        <p className="font-semibold text-gray-800">Suppliers</p>
-                        <p className="text-gray-500 mt-0.5">
-                            The list of companies you buy parts from — add one here first, then pick it when creating a purchase order.
-                        </p>
-                    </div>
-                </div>
-            </div>
+            <Overview tab={tab} setTab={setTab} />
 
-            <div className="flex gap-1 border-b border-gray-200">
-                {([
-                    ["purchases", "Purchases", Truck],
-                    ["expenses", "Expenses", Receipt],
-                    ["suppliers", "Suppliers", Building2],
-                ] as [Tab, string, React.ElementType][]).map(([key, label, Icon]) => (
-                    <button
-                        key={key}
-                        onClick={() => setTab(key)}
-                        className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 -mb-px ${tab === key ? "border-blue-600 text-blue-600" : "border-transparent text-gray-500 hover:text-gray-800"
-                            }`}
-                    >
-                        <Icon size={14} /> {label}
-                    </button>
-                ))}
-            </div>
+            <p className="text-xs text-gray-500 px-1">{TAB_HELP[tab]}</p>
 
             {tab === "purchases" && <PurchasesTab />}
             {tab === "expenses" && <ExpensesTab />}

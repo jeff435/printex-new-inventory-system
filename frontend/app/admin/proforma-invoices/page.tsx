@@ -10,6 +10,7 @@ import {
     Plus, X, FileText, Trash2, ChevronDown, ChevronUp,
     Search, Download, Printer, FileSpreadsheet, Pencil,
 } from "lucide-react";
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, PieChart, Pie } from "recharts";
 
 const inp = "w-full px-3 py-2 text-sm bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400 text-gray-800 placeholder:text-gray-400";
 
@@ -42,6 +43,101 @@ const STATUS_COLORS: Record<string, string> = {
     void: "bg-red-100 text-red-700",
 };
 const STATUS_OPTIONS = ["draft", "sent", "accepted", "expired", "converted", "void"];
+
+const STATUS_HEX: Record<string, string> = {
+    draft: "#94a3b8", sent: "#60a5fa", accepted: "#4ade80", expired: "#facc15", converted: "#a78bfa", void: "#f87171",
+};
+
+function shortKes(v: number) {
+    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+    if (v >= 1_000) return `${(v / 1_000).toFixed(v >= 10_000 ? 0 : 1)}k`;
+    return String(Math.round(v));
+}
+
+// Top-of-page summary: quoted value per month this year, how many invoices
+// are in each status, and the headline totals. Everything is derived from
+// the invoices that already exist — nothing new is stored.
+function ProformaOverview({ invoices }: { invoices: any[] }) {
+    const year = new Date().getFullYear();
+    const live = invoices.filter((i) => i.status !== "void");
+    const months = Array.from({ length: 12 }, (_, m) => ({
+        label: new Date(year, m, 1).toLocaleString(undefined, { month: "short" }),
+        value: 0,
+    }));
+    live.forEach((i) => {
+        const d = new Date(i.created_at);
+        if (!isNaN(d.getTime()) && d.getFullYear() === year) months[d.getMonth()].value += (Number(i.total_kes) || 0) / 100;
+    });
+    const maxVal = Math.max(...months.map((m) => m.value), 0);
+    const yearTotal = months.reduce((t, m) => t + m.value, 0);
+
+    const counts = STATUS_OPTIONS.map((st) => ({ name: st, value: invoices.filter((i) => i.status === st).length })).filter((c) => c.value > 0);
+    const wonCents = invoices.filter((i) => i.status === "accepted" || i.status === "converted").reduce((t, i) => t + (Number(i.total_kes) || 0), 0);
+
+    return (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="admin-card p-5 lg:col-span-2">
+                <div className="flex items-start justify-between gap-3">
+                    <div>
+                        <p className="text-sm font-semibold text-gray-900">Quoted value</p>
+                        <p className="text-xs text-gray-500">Proforma invoices raised each month in {year}</p>
+                    </div>
+                    <div className="text-right">
+                        <p className="text-xl font-bold text-gray-900">{kes(Math.round(yearTotal * 100))}</p>
+                        <p className="text-xs text-gray-500">{live.length} invoice{live.length === 1 ? "" : "s"}</p>
+                    </div>
+                </div>
+                <div className="h-44 mt-3">
+                    <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={months} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                            <XAxis dataKey="label" stroke="#8b90a0" fontSize={11} tickLine={false} axisLine={false} />
+                            <YAxis stroke="#8b90a0" fontSize={11} tickLine={false} axisLine={false} tickFormatter={shortKes} width={38} />
+                            <Tooltip cursor={{ fill: "rgba(255,255,255,0.05)" }} formatter={(v: any) => [kes(Math.round(Number(v) * 100)), "Quoted"]}
+                                contentStyle={{ background: "#0b0c10", color: "#fff", borderRadius: 12, border: "1px solid #2a2d38", fontSize: 12 }} />
+                            <Bar dataKey="value" radius={[8, 8, 8, 8]} maxBarSize={26}>
+                                {months.map((m, i) => <Cell key={i} fill={m.value > 0 && m.value === maxVal ? "#c4f24b" : "#3a3e4c"} />)}
+                            </Bar>
+                        </BarChart>
+                    </ResponsiveContainer>
+                </div>
+            </div>
+
+            <div className="admin-card p-5">
+                <p className="text-sm font-semibold text-gray-900">Invoices by status</p>
+                <div className="flex items-center gap-4 mt-3">
+                    <div className="w-28 h-28 relative flex-shrink-0">
+                        {counts.length > 0 ? (
+                            <ResponsiveContainer width="100%" height="100%">
+                                <PieChart>
+                                    <Pie data={counts} dataKey="value" innerRadius={34} outerRadius={52} paddingAngle={3} stroke="none">
+                                        {counts.map((c) => <Cell key={c.name} fill={STATUS_HEX[c.name]} />)}
+                                    </Pie>
+                                </PieChart>
+                            </ResponsiveContainer>
+                        ) : <div className="w-full h-full rounded-full border-[10px] border-[#2a2d38]" />}
+                        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                            <span className="text-lg font-bold text-gray-900 leading-none">{invoices.length}</span>
+                            <span className="text-[10px] text-gray-500">total</span>
+                        </div>
+                    </div>
+                    <div className="flex-1 space-y-1.5 text-xs">
+                        {counts.length === 0 && <p className="text-gray-500">No invoices yet.</p>}
+                        {counts.map((c) => (
+                            <div key={c.name} className="flex items-center justify-between">
+                                <span className="flex items-center gap-2 text-gray-600 capitalize"><i className="w-2 h-2 rounded-full" style={{ background: STATUS_HEX[c.name] }} />{c.name}</span>
+                                <span className="font-semibold text-gray-900">{c.value}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+                <div className="mt-4 pt-3 border-t border-gray-100 text-xs flex justify-between">
+                    <span className="text-gray-500">Accepted / converted</span>
+                    <span className="font-semibold text-lime-300">{kes(wonCents)}</span>
+                </div>
+            </div>
+        </div>
+    );
+}
 
 function kes(cents: number) {
     return `KSh ${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -396,6 +492,13 @@ export default function ProformaInvoicesPage() {
             proformaApi.list(statusFilter === "all" ? undefined : { status: statusFilter }).then((r) => r.data),
     });
 
+    // Unfiltered list for the summary at the top, so it doesn't change when
+    // the status filter does. Same key as the list when the filter is "all".
+    const { data: allInvoices } = useQuery({
+        queryKey: ["proforma-invoices", "all"],
+        queryFn: () => proformaApi.list().then((r) => r.data),
+    });
+
     const resetForm = () => {
         setForm({ customer_name: "", customer_phone: "", customer_email: "", customer_address: "", notes: "", valid_until: "", discount_pct: "0" });
         setItems([emptyItem()]);
@@ -612,7 +715,8 @@ export default function ProformaInvoicesPage() {
     const saving = createMutation.isPending || updateMutation.isPending;
 
     return (
-        <div className="space-y-4 max-w-[1500px]">
+        <div className="max-w-[1500px]">
+          <div className="theme-dark rounded-[28px] p-4 sm:p-6 space-y-4">
             <div className="flex items-center justify-between flex-wrap gap-3">
                 <div className="min-w-0 flex-1 basis-72">
                     <h1 className="text-xl font-bold text-gray-900">Proforma Invoices</h1>
@@ -636,6 +740,8 @@ export default function ProformaInvoicesPage() {
                     </button>
                 </div>
             </div>
+
+            <ProformaOverview invoices={allInvoices ?? []} />
 
             {showForm && (
                 <div className="admin-card p-4 space-y-4">
@@ -920,6 +1026,7 @@ export default function ProformaInvoicesPage() {
                     })}
                 </div>
             )}
+          </div>
 
             <AddPartModal
                 open={addPartModalOpen}

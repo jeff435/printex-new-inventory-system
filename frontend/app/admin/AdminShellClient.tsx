@@ -9,7 +9,7 @@ import Link from "next/link";
 import { PieChart,
     LayoutDashboard, ClipboardList, Package, Tags,
     Warehouse, Users, GitBranch, LogOut, Menu, X,
-    UserCog, Contact, FileText, Settings, Receipt, BarChart3, Search,
+    UserCog, Contact, FileText, Settings, Receipt, BarChart3, Search, ShoppingCart,
 } from "lucide-react";
 
 // Printex is a staff-only inventory system for exactly three roles.
@@ -23,6 +23,7 @@ const NAV: NavItem[] = [
     { href: "/admin/inventory", label: "Inventory", icon: Warehouse, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/proforma-invoices", label: "Proforma Invoices", icon: FileText, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/stock-analytics", label: "Analytics", icon: PieChart, roles: ["super_admin", "director", "secretary"] },
+    { href: "/admin/purchase-orders", label: "Purchase order", icon: ShoppingCart, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/purchases", label: "Purchases & Expenses", icon: Receipt, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/orders", label: "Orders", icon: ClipboardList, roles: ["super_admin", "director"] },
     { href: "/admin/categories", label: "Categories", icon: Tags, roles: ["super_admin", "director", "secretary"] },
@@ -192,9 +193,14 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
                         <InstallAppButton />
                         <div className="hidden lg:block"><BranchSelector /></div>
                         <div className="flex items-center gap-2.5 rounded-2xl bg-white py-1.5 pl-1.5 pr-3 shadow-[0_1px_2px_rgba(20,21,26,.05)]">
-                            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#14151a] text-sm font-bold text-white">
-                                {user?.full_name?.[0] ?? "A"}
-                            </span>
+                            {user?.avatar_url ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={user.avatar_url} alt="" className="h-8 w-8 rounded-xl object-cover" />
+                            ) : (
+                                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#14151a] text-sm font-bold text-white">
+                                    {user?.full_name?.[0] ?? "A"}
+                                </span>
+                            )}
                             <span className="hidden min-w-0 leading-tight sm:block">
                                 <span className="block max-w-[120px] truncate text-[13px] font-semibold text-[#14151a]">{user?.full_name}</span>
                                 <span className="block text-[11px] text-[#ff3d00]">{roleLabel}</span>

@@ -6,6 +6,7 @@ interface User {
   full_name: string;
   phone: string | null;
   email: string | null;
+  avatar_url?: string | null;
   role: string;
   is_phone_verified: boolean;
   is_email_verified: boolean;

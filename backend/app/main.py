@@ -45,11 +45,27 @@ async def lifespan(app: FastAPI):
     # apply_sql_migrations() in app/database.py for why this used to be a
     # manual, easy-to-forget step that left new features (proforma invoices,
     # purchases/suppliers/expenses) silently 500ing on any non-dev deploy.
-    await apply_sql_migrations()
+    # If the database can't be reached (paused Supabase project, wrong
+    # DATABASE_URL, ...) don't crash-loop the whole service: stay up so /health
+    # answers and the Render log says exactly what to fix. Requests that need
+    # the database will return errors until the connection string is corrected.
+    db_ok = True
+    try:
+        await apply_sql_migrations()
+    except Exception as exc:  # noqa: BLE001
+        db_ok = False
+        print(
+            "❌ DATABASE UNREACHABLE — API is up but every data request will fail. "
+            "Check DATABASE_URL on the host (Supabase project paused/deleted, or "
+            "the pooler user/host/region does not match). "
+            f"Reason: {type(exc).__name__}: {exc}"
+        )
     # Give every part its artwork + description if it has none yet. Fill-blanks
     # only, so real photos and hand-written text are never overwritten, and a
     # failure here must never stop the API from booting.
     try:
+        if not db_ok:
+            raise RuntimeError("database unreachable")
         from app.scripts.apply_part_media import apply_part_media
         n = await apply_part_media()
         if n:

@@ -8,6 +8,14 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
+# Supabase's pooler (Supavisor/pgbouncer, "*.pooler.supabase.com" or port 6543)
+# runs in transaction mode, which cannot hold asyncpg's server-side prepared
+# statements — leaving the cache on gives "prepared statement ... does not
+# exist" errors under load. Turning it off is harmless on a direct connection.
+_connect_args: dict = {}
+if "pooler.supabase.com" in settings.DATABASE_URL or ":6543/" in settings.DATABASE_URL:
+    _connect_args = {"statement_cache_size": 0, "prepared_statement_cache_size": 0}
+
 # Async engine
 engine = create_async_engine(
     settings.DATABASE_URL,
@@ -15,6 +23,7 @@ engine = create_async_engine(
     pool_pre_ping=True,
     pool_size=10,
     max_overflow=20,
+    connect_args=_connect_args,
 )
 
 # Session factory

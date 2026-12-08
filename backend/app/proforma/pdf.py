@@ -98,7 +98,10 @@ def render_proforma_pdf(inv) -> bytes:
     story.append(Spacer(1, 8))
 
     # ── Letterhead: company block (left) / invoice no + date (right) ──────
-    created_at = inv.created_at.strftime("%d/%m/%Y") if getattr(inv, "created_at", None) else "—"
+    # The calendar-picked invoice date wins; older invoices fall back to the
+    # day they were created.
+    _shown = getattr(inv, "invoice_date", None) or getattr(inv, "created_at", None)
+    created_at = _shown.strftime("%d/%m/%Y") if _shown else "—"
     company_block = [Paragraph(COMPANY_NAME, company_style)] + [
         Paragraph(line, addr_style) for line in COMPANY_ADDRESS_LINES
     ]

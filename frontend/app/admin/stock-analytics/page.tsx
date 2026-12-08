@@ -379,7 +379,7 @@ export default function StockAnalyticsPage() {
                     </Card>
 
                     <button onClick={() => setPanel("attention")} disabled={loading}
-                        className="rounded-[26px] p-5 text-left text-[#14151a] transition hover:shadow-lg"
+                        className="attn-card rounded-[26px] p-5 text-left text-[#14151a] transition hover:shadow-lg"
                         style={{ background: "linear-gradient(160deg,#fbe9df 0%,#f6d6c6 100%)" }} aria-label="Show parts needing attention">
                         <span className="flex items-center justify-between">
                             <span className="text-sm text-[#14151a]/70">Parts needing attention</span>

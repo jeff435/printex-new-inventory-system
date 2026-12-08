@@ -614,6 +614,15 @@ function ExpensesTab() {
         onError: (err: any) => toast.error(err.response?.data?.message || "Failed to log expense"),
     });
 
+    // Restocking statement: orders whose goods have come back and been cleared
+    // into stock. Shown for information only — their cost is already counted
+    // under Purchases, so it is NOT added to the expense totals a second time.
+    const { data: allPurchases } = useQuery({
+        queryKey: ["purchases"],
+        queryFn: () => purchasesApi.list().then((r) => r.data),
+    });
+    const restocked = (allPurchases ?? []).filter((p: any) => p.status === "received").slice(0, 8);
+
     const handleCreate = () => {
         if (!form.description.trim() || !form.amount) { toast.error("Description and amount are required"); return; }
         createMutation.mutate({ category: form.category, description: form.description, amount: parseFloat(form.amount) });
@@ -621,6 +630,25 @@ function ExpensesTab() {
 
     return (
         <div className="space-y-4">
+            {restocked.length > 0 && (
+                <div className="admin-card p-4">
+                    <p className="text-sm font-semibold text-gray-900">Restocking — goods received &amp; cleared</p>
+                    <p className="text-xs text-gray-500 mt-0.5">The system knows these orders arrived and were added to stock. Their cost is already counted under Purchases.</p>
+                    <ul className="mt-2 divide-y divide-gray-100">
+                        {restocked.map((p: any) => (
+                            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                                <span className="text-gray-700">
+                                    <b className="text-gray-900">{p.purchase_number}</b> from {p.supplier_name ?? "supplier"} — {p.items?.length ?? 0} part{(p.items?.length ?? 0) === 1 ? "" : "s"} received &amp; cleared
+                                </span>
+                                <span className="text-xs text-gray-500">
+                                    {p.received_at ? new Date(p.received_at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : ""}
+                                    {Number(p.total_amount) > 0 ? ` · ${money(p.total_amount)}` : ""}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
             <div className="flex justify-end">
                 <button onClick={() => setShowForm(!showForm)} className="glass-btn text-sm">
                     {showForm ? <X size={15} /> : <Plus size={15} />}

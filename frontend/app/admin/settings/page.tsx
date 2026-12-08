@@ -9,7 +9,8 @@ import Link from "next/link";
 import { useAuthStore } from "@/stores";
 import { api, uploadsApi } from "@/lib/api";
 import toast from "react-hot-toast";
-import { Eye, EyeOff, Loader2, Plus, Settings as Cog, Tags, Users, GitBranch } from "lucide-react";
+import { Eye, EyeOff, Loader2, Plus, Settings as Cog, Tags, Users, GitBranch, Sun, Moon, Monitor, Check } from "lucide-react";
+import { useTheme, type ThemeChoice } from "@/lib/theme";
 
 const field = "w-full rounded-lg border border-[#e3e5e8] bg-white px-3.5 py-2.5 text-sm text-[#14151a] outline-none placeholder:text-[#a0a4ab] focus:border-[#14151a] focus:ring-2 focus:ring-[#14151a]/10 disabled:bg-[#f7f7f8] disabled:text-[#b4b8be]";
 const label = "mb-1.5 block text-[13px] font-medium text-[#14151a]";
@@ -36,6 +37,7 @@ function PasswordField({ id, value, onChange, placeholder }: { id: string; value
 export default function AdminSettingsPage() {
     const { user, setUser } = useAuthStore();
     const fileRef = useRef<HTMLInputElement>(null);
+    const theme = useTheme();
 
     const parts = (user?.full_name ?? "").trim().split(/\s+/);
     const [first, setFirst] = useState(parts[0] ?? "");
@@ -266,6 +268,42 @@ export default function AdminSettingsPage() {
                                     </div>
                                 )}
                             </div>
+                        </section>
+
+                        {/* Appearance */}
+                        <section>
+                            <h2 className="border-b border-[#eceef0] pb-3 text-[17px] font-semibold text-[#14151a]">Appearance</h2>
+                            <p className="mt-3 text-[13px] text-[#6b7078]">
+                                Choose how the system looks. <b>System</b> follows your device and switches by itself between light and dark.
+                            </p>
+                            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                                {([
+                                    ["light", "Light", Sun, "Bright and clean"],
+                                    ["dark", "Dark", Moon, "Easy on the eyes at night"],
+                                    ["system", "System", Monitor, "Match my device"],
+                                ] as [ThemeChoice, string, React.ElementType, string][]).map(([key, name, Icon, hint]) => {
+                                    const on = theme.choice === key;
+                                    return (
+                                        <button
+                                            key={key}
+                                            type="button"
+                                            onClick={() => { theme.setChoice(key); toast.success(`${name} theme on`); }}
+                                            aria-pressed={on}
+                                            className={`relative flex items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition ${on ? "border-[#ff3d00] bg-[#ff3d00]/5" : "border-[#e3e5e8] hover:bg-[#f4f5f6]"}`}
+                                        >
+                                            <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${on ? "bg-[#ff3d00] text-white" : "bg-[#f1f2f4] text-[#6b7078]"}`}><Icon size={17} /></span>
+                                            <span className="min-w-0">
+                                                <span className="block text-sm font-semibold text-[#14151a]">{name}</span>
+                                                <span className="block truncate text-xs text-[#6b7078]">{hint}</span>
+                                            </span>
+                                            {on && <Check size={16} className="absolute right-3 top-3 text-[#ff3d00]" />}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {theme.choice === "system" && (
+                                <p className="mt-2 text-xs text-[#6b7078]">Your device is currently set to <b>{theme.resolved}</b>.</p>
+                            )}
                         </section>
                     </div>
                 </div>

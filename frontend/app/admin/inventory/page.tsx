@@ -1,11 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { useAdminBranchStore } from "@/stores";
+import { useAdminBranchStore, useAuthStore } from "@/stores";
 import toast from "react-hot-toast";
 import PartThumb from "@/components/admin/PartThumb";
-import { Search, Plus, Minus, Printer, FileSpreadsheet, Loader2, AlertTriangle, PackageX } from "lucide-react";
+import { Search, Plus, Minus, Printer, FileSpreadsheet, Loader2, AlertTriangle, PackageX, Check } from "lucide-react";
 
 type StockStatus = "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
 
@@ -34,9 +34,80 @@ function downloadBlob(blob: Blob, filename: string) {
     window.URL.revokeObjectURL(url);
 }
 
+/**
+ * "On hand" you can simply type over. Change 6 to 10 and it saves by itself —
+ * a moment after you stop typing, when you press Enter, or when you move to
+ * another part. The change is stored as an adjustment (new − old), so the
+ * stock ledger still shows who set it and by how much.
+ */
+function OnHandCell({ item, branchId }: { item: any; branchId: string }) {
+    const queryClient = useQueryClient();
+    const current: number = item.quantity_on_hand;
+    const [draft, setDraft] = useState(String(current));
+    const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
+    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const dirty = useRef(false);
+
+    // Follow the server (other people's changes, the 15s refresh) unless the
+    // person is in the middle of typing.
+    useEffect(() => { if (!dirty.current) setDraft(String(current)); }, [current]);
+    useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+    const save = async (text: string) => {
+        if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+        const target = parseInt(text, 10);
+        if (text.trim() === "" || isNaN(target) || target < 0) {
+            dirty.current = false; setDraft(String(current)); return;
+        }
+        const delta = target - current;
+        if (delta === 0) { dirty.current = false; setState("idle"); return; }
+        setState("saving");
+        try {
+            await api.post(`/inventory/adjust/${item.product_id}/${branchId}`, null, { params: { delta, note: "Set from inventory page" } });
+            dirty.current = false;
+            setState("saved");
+            queryClient.invalidateQueries({ queryKey: ["admin-inventory"] });
+            setTimeout(() => setState("idle"), 1800);
+        } catch (err: any) {
+            dirty.current = false;
+            setDraft(String(current));
+            setState("idle");
+            toast.error((err.response?.data?.detail || err.response?.data?.message) || "Couldn't save the stock");
+        }
+    };
+
+    return (
+        <div className="inline-flex items-center justify-center gap-1.5">
+            <input
+                type="number" min="0" inputMode="numeric"
+                aria-label={`On hand for ${item.product?.name ?? "part"}`}
+                value={draft}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => {
+                    dirty.current = true;
+                    setDraft(e.target.value);
+                    setState("idle");
+                    if (timer.current) clearTimeout(timer.current);
+                    const v = e.target.value;
+                    timer.current = setTimeout(() => save(v), 1100);
+                }}
+                onBlur={() => { if (dirty.current) save(draft); }}
+                onKeyDown={(e) => { if (e.key === "Enter") { (e.target as HTMLInputElement).blur(); } }}
+                className="w-20 rounded-xl border border-gray-200 bg-white px-2 py-1.5 text-center text-sm font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-400 print:border-0"
+            />
+            <span className="w-4 print:hidden">
+                {state === "saving" && <Loader2 size={13} className="animate-spin text-gray-400" />}
+                {state === "saved" && <Check size={14} className="text-green-600" />}
+            </span>
+        </div>
+    );
+}
+
 export default function AdminInventoryPage() {
     const queryClient = useQueryClient();
     const { selectedBranchId } = useAdminBranchStore();
+    const role = useAuthStore((s) => s.user?.role);
+    const showUsd = role === "super_admin" || role === "director";
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState("all");
     // Links such as the dashboard's "Low" / "Out" buttons arrive as ?status=LOW_STOCK.
@@ -94,8 +165,8 @@ export default function AdminInventoryPage() {
     });
 
     const items = data?.items ?? [];
-    const lowStockCount = items.filter((i: any) => i.stock_status === "LOW_STOCK").length;
-    const outOfStockCount = items.filter((i: any) => i.stock_status === "OUT_OF_STOCK").length;
+    const lowStockCount = items.filter((i: any) => String(i.stock_status).toUpperCase() === "LOW_STOCK").length;
+    const outOfStockCount = items.filter((i: any) => String(i.stock_status).toUpperCase() === "OUT_OF_STOCK").length;
 
     const handlePrint = () => window.print();
 
@@ -219,6 +290,8 @@ export default function AdminInventoryPage() {
                             <thead>
                                 <tr className="border-b border-gray-100 bg-gray-50/80">
                                     <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Product</th>
+                                    <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Price (KES)</th>
+                                    {showUsd && <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Buying (USD)</th>}
                                     <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">On Hand</th>
                                     <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Reserved</th>
                                     <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Available</th>
@@ -229,7 +302,7 @@ export default function AdminInventoryPage() {
                             <tbody className="divide-y divide-gray-100">
                                 {items.map((item: any) => {
                                     const available = Math.max(0, item.quantity_on_hand - item.quantity_reserved);
-                                    const status = item.stock_status as StockStatus;
+                                    const status = String(item.stock_status).toUpperCase() as StockStatus;
                                     return (
                                         <tr key={item.id} className="hover:bg-blue-50/40 transition-colors">
                                             <td className="px-4 py-3">
@@ -243,7 +316,17 @@ export default function AdminInventoryPage() {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3 text-center font-bold text-gray-900">{item.quantity_on_hand}</td>
+                                            <td className="px-4 py-3 text-right whitespace-nowrap text-gray-700">
+                                                {item.product?.price_kes ? `KSh ${(item.product.price_kes / 100).toLocaleString("en-KE", { maximumFractionDigits: 2 })}` : <span className="text-gray-400">—</span>}
+                                            </td>
+                                            {showUsd && (
+                                                <td className="px-4 py-3 text-right whitespace-nowrap text-gray-700">
+                                                    {item.product?.buying_price_usd != null ? `$${(item.product.buying_price_usd / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : <span className="text-gray-400">—</span>}
+                                                </td>
+                                            )}
+                                            <td className="px-4 py-3 text-center font-bold text-gray-900">
+                                                <OnHandCell item={item} branchId={item.branch_id} />
+                                            </td>
                                             <td className="px-4 py-3 text-center text-gray-500">{item.quantity_reserved}</td>
                                             <td className="px-4 py-3 text-center font-bold text-gray-900">{available}</td>
                                             <td className="px-4 py-3 text-center">

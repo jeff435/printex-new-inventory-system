@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from sqlalchemy.orm import selectinload
 from typing import Optional, List
 import uuid
@@ -16,9 +16,10 @@ from app.purchases.models import Supplier, Purchase, PurchaseItem, PurchaseStatu
 from app.purchases.schemas import (
     SupplierCreate, SupplierUpdate, SupplierOut, SupplierTaggedPart,
     SupplierPurchaseHistoryRow, SupplierSpendSummary,
-    PurchaseCreate, PurchaseOut,
+    PurchaseCreate, PurchaseOut, PurchaseReceive, TagPartsRequest, TagPartsResult, DirectReceiptCreate,
     ExpenseCreate, ExpenseOut,
 )
+from app.purchases import goods_received as gr
 from app.purchases.pdf import render_purchase_order_pdf
 from app.purchases.excel_export import render_purchase_order_excel
 from app.purchases.parts_list_export import (
@@ -145,6 +146,98 @@ async def get_supplier_tagged_parts(
         )
         for p, price_usd in result.all()
     ]
+
+
+@suppliers_router.post("/{supplier_id}/tag-parts", response_model=TagPartsResult)
+async def tag_parts_to_supplier(
+    supplier_id: str,
+    body: TagPartsRequest,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    """Remember which parts this supplier buys for us. Parts are matched by
+    catalogue code (part number or SKU, case-insensitive) and/or product id.
+    Anything already tagged is left as is; codes that match nothing come back
+    in `not_found` so the person can fix a typo."""
+    supplier = await db.get(Supplier, supplier_id)
+    if not supplier:
+        raise NotFoundError("Supplier")
+
+    found: dict[str, Product] = {}
+    not_found: list[str] = []
+
+    codes = []
+    for raw in body.codes:
+        for piece in raw.replace(";", ",").replace("\n", ",").split(","):
+            c = piece.strip()
+            if c and c.lower() not in [x.lower() for x in codes]:
+                codes.append(c)
+
+    for code in codes:
+        res = await db.execute(
+            select(Product).where(
+                or_(func.lower(Product.part_number) == code.lower(), func.lower(Product.sku) == code.lower())
+            )
+        )
+        matches = res.scalars().all()
+        if not matches:
+            not_found.append(code)
+        for p in matches:
+            found[p.id] = p
+
+    if body.product_ids:
+        res = await db.execute(select(Product).where(Product.id.in_(body.product_ids)))
+        for p in res.scalars().all():
+            found[p.id] = p
+
+    existing = set((await db.execute(
+        select(ProductSupplier.product_id).where(ProductSupplier.supplier_id == supplier_id)
+    )).scalars().all())
+
+    tagged, already = [], []
+    for p in sorted(found.values(), key=lambda x: (x.name or "").lower()):
+        row = SupplierTaggedPart(product_id=p.id, name=p.name, sku=p.sku, part_number=p.part_number, price_usd=None)
+        if p.id in existing:
+            already.append(row)
+        else:
+            db.add(ProductSupplier(id=str(uuid.uuid4()), product_id=p.id, supplier_id=supplier_id))
+            tagged.append(row)
+    await db.commit()
+    return TagPartsResult(tagged=tagged, already_tagged=already, not_found=not_found)
+
+
+@suppliers_router.delete("/{supplier_id}/tagged-parts/{product_id}", status_code=204)
+async def untag_part_from_supplier(
+    supplier_id: str,
+    product_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    """Stop remembering this part for the supplier (does not touch any
+    purchase history)."""
+    await db.execute(
+        ProductSupplier.__table__.delete().where(
+            ProductSupplier.supplier_id == supplier_id,
+            ProductSupplier.product_id == product_id,
+        )
+    )
+    await db.commit()
+
+
+@suppliers_router.get("/tagged-parts/all")
+async def all_supplier_tags(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    """Every (supplier, part) tag in one call, as {product_id: [supplier_id]}
+    — what the Purchase order page uses to group low-stock parts by supplier."""
+    result = await db.execute(
+        select(ProductSupplier.product_id, ProductSupplier.supplier_id)
+    )
+    out: dict[str, list[str]] = {}
+    for pid, sid in result.all():
+        out.setdefault(pid, []).append(sid)
+    return out
 
 
 async def _get_supplier_and_tagged_parts(supplier_id: str, db: AsyncSession):
@@ -319,6 +412,101 @@ def _gen_purchase_number() -> str:
     return f"PO-{shortuuid.ShortUUID().random(length=8).upper()}"
 
 
+# ── Goods received (the record of stock coming IN) ─────────────────────────
+# Declared before the "/{purchase_id}" routes below so "goods-received" is
+# never mistaken for a purchase id.
+
+def _period_label(days: int) -> str:
+    return "All time" if not days or days <= 0 else f"Last {days} day{'s' if days != 1 else ''}"
+
+
+@router.get("/goods-received")
+async def list_goods_received(
+    days: int = Query(30, ge=0),
+    branch_id: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    return await gr.fetch_rows(db, days, branch_id)
+
+
+@router.get("/goods-received/pdf")
+async def goods_received_pdf(
+    days: int = Query(30, ge=0),
+    branch_id: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    rows = await gr.fetch_rows(db, days, branch_id)
+    return Response(
+        content=gr.render_pdf(rows, _period_label(days)), media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="goods_received.pdf"'},
+    )
+
+
+@router.get("/goods-received/excel")
+async def goods_received_excel(
+    days: int = Query(30, ge=0),
+    branch_id: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_staff),
+):
+    rows = await gr.fetch_rows(db, days, branch_id)
+    return Response(
+        content=gr.render_excel(rows, _period_label(days)),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="goods_received.xlsx"'},
+    )
+
+
+@router.post("/goods-received", status_code=201)
+async def receive_goods_directly(
+    body: DirectReceiptCreate,
+    current_user: User = Depends(require_staff),
+    db: AsyncSession = Depends(get_db),
+):
+    """Book a part into stock without a purchase order — search the part,
+    type how many came in. Adds to the branch's stock and writes the same
+    GOODS_RECEIVED ledger row a purchase-order receipt does, so it shows in
+    the goods-received record and in every analytics total."""
+    product = await db.get(Product, body.product_id)
+    if not product:
+        raise NotFoundError("Part")
+
+    inv = (await db.execute(
+        select(InventoryItem).where(
+            InventoryItem.product_id == body.product_id,
+            InventoryItem.branch_id == body.branch_id,
+        )
+    )).scalar_one_or_none()
+    if not inv:
+        inv = InventoryItem(
+            id=str(uuid.uuid4()), product_id=body.product_id, branch_id=body.branch_id,
+            quantity_on_hand=0, quantity_reserved=0,
+        )
+        db.add(inv)
+        await db.flush()
+    inv.quantity_on_hand += body.quantity
+    inv.update_stock_status()
+
+    reference = "Direct receipt"
+    if body.supplier_id:
+        sup = await db.get(Supplier, body.supplier_id)
+        if sup:
+            reference = f"Direct receipt — {sup.name}"
+    db.add(StockMovement(
+        product_id=body.product_id, branch_id=body.branch_id,
+        quantity_delta=body.quantity, quantity_after=inv.quantity_on_hand,
+        reason=StockMovementReason.GOODS_RECEIVED, reference=reference,
+        note=body.note, user_id=current_user.id,
+    ))
+    await db.commit()
+    return {
+        "product_id": product.id, "name": product.name, "part_number": product.part_number,
+        "added": body.quantity, "quantity_on_hand": inv.quantity_on_hand,
+    }
+
+
 @router.get("", response_model=List[PurchaseOut])
 async def list_purchases(
     db: AsyncSession = Depends(get_db),
@@ -438,6 +626,7 @@ async def create_purchase(
 @router.post("/{purchase_id}/receive", response_model=PurchaseOut)
 async def receive_purchase(
     purchase_id: str,
+    body: Optional[PurchaseReceive] = None,
     current_user: User = Depends(require_staff),
     db: AsyncSession = Depends(get_db),
 ):
@@ -454,7 +643,41 @@ async def receive_purchase(
         raise ValidationError(
             f"Purchase is already {purchase.status.value}, cannot receive again")
 
-    for item in purchase.items:
+    # Which lines actually arrived. No body (or no item_ids) = the whole
+    # order. A subset = receive those, and carry the rest to a new draft.
+    all_items = list(purchase.items)
+    if body and body.item_ids is not None:
+        chosen = set(body.item_ids)
+        received_items = [i for i in all_items if i.id in chosen]
+        if not received_items:
+            raise ValidationError("Tick at least one part that has arrived")
+    else:
+        received_items = all_items
+    left_over = [i for i in all_items if i not in received_items]
+
+    if left_over:
+        balance = Purchase(
+            id=str(uuid.uuid4()),
+            purchase_number=_gen_purchase_number(),
+            supplier_id=purchase.supplier_id,
+            branch_id=purchase.branch_id,
+            status=PurchaseStatus.DRAFT,
+            total_amount=sum(i.subtotal for i in left_over),
+            notes=f"Balance of {purchase.purchase_number} — not delivered yet",
+            created_by_id=current_user.id,
+        )
+        db.add(balance)
+        await db.flush()
+        for i in left_over:
+            db.add(PurchaseItem(
+                id=str(uuid.uuid4()), purchase_id=balance.id, product_id=i.product_id,
+                quantity=i.quantity, unit_cost=i.unit_cost, subtotal=i.subtotal,
+            ))
+        for i in left_over:
+            await db.delete(i)
+        purchase.total_amount = sum(i.subtotal for i in received_items)
+
+    for item in received_items:
         inv_result = await db.execute(
             select(InventoryItem).where(
                 InventoryItem.product_id == item.product_id,
@@ -489,6 +712,7 @@ async def receive_purchase(
     purchase.status = PurchaseStatus.RECEIVED
     purchase.received_at = datetime.now(timezone.utc)
     await db.commit()
+    db.expire_all()  # lines moved to a balance order must not linger in the response
 
     result = await db.execute(
         select(Purchase).where(Purchase.id == purchase_id)

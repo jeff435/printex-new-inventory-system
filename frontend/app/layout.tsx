@@ -7,6 +7,7 @@ import ConditionalShell from "@/components/ConditionalShell";
 import CookieConsentBanner from "@/components/CookieConsentBanner";
 import AnalyticsScripts from "@/components/AnalyticsScripts";
 import ChatWidget from "@/components/chat/ChatWidget";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const fraunces = Fraunces({
@@ -79,8 +80,12 @@ const localBusinessSchema = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script
+          // eslint-disable-next-line react/no-danger
+          dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }}
+        />
         <script
           type="application/ld+json"
           // eslint-disable-next-line react/no-danger

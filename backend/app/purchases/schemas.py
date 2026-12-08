@@ -90,6 +90,35 @@ class PurchaseCreate(BaseModel):
     items: List[PurchaseItemCreate] = Field(..., min_length=1)
 
 
+class DirectReceiptCreate(BaseModel):
+    """Book a part into stock without a purchase order."""
+    product_id: str
+    branch_id: str
+    quantity: int = Field(..., gt=0)
+    supplier_id: Optional[str] = None
+    note: Optional[str] = None
+
+
+class PurchaseReceive(BaseModel):
+    """Optional body for receiving a purchase. When `item_ids` lists only some
+    of the lines, just those are received; the rest move to a new draft
+    purchase (a balance order) so nothing that hasn't arrived is lost."""
+    item_ids: Optional[List[str]] = None
+
+
+class TagPartsRequest(BaseModel):
+    """Parts to tag to a supplier, by catalogue code (part number or SKU)
+    and/or by product id (when picked from the inventory search)."""
+    codes: List[str] = []
+    product_ids: List[str] = []
+
+
+class TagPartsResult(BaseModel):
+    tagged: List["SupplierTaggedPart"] = []
+    already_tagged: List["SupplierTaggedPart"] = []
+    not_found: List[str] = []
+
+
 class PurchaseOut(BaseModel):
     id: str
     purchase_number: str

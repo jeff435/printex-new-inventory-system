@@ -2,6 +2,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useAuthStore } from "@/stores";
+import { useTheme } from "@/lib/theme";
 import BranchSelector from "@/components/admin/BranchSelector";
 import AdminAIWidget from "@/components/admin/AdminAIWidget";
 import InstallAppButton from "@/components/InstallAppButton";
@@ -74,6 +75,7 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
     const router = useRouter();
     const pathname = usePathname();
     const [drawerOpen, setDrawerOpen] = useState(false);
+    useTheme(); // applies the saved Light / Dark / System choice and follows the device when on System
 
     useEffect(() => {
         if (!_hasHydrated) return;
@@ -111,7 +113,7 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
     );
 
     return (
-        <div className="flex h-screen overflow-hidden bg-[#f1f1f3] print:h-auto print:overflow-visible print:bg-white">
+        <div className="admin-root flex h-screen overflow-hidden bg-[#f1f1f3] print:h-auto print:overflow-visible print:bg-white">
             {/* Desktop icon rail — hidden when printing so only page content prints */}
             <aside className="hidden w-[88px] shrink-0 flex-col items-center bg-white py-5 md:flex print:hidden">
                 <Logo />

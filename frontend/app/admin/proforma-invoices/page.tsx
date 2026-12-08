@@ -6,9 +6,10 @@ import { downloadBlob, openPdfBlob, printPdfBlob } from "@/lib/file-export";
 import { useAuthStore, usePendingPiStore, useAdminBranchStore } from "@/stores";
 import toast from "react-hot-toast";
 import PartThumb from "@/components/admin/PartThumb";
+import { useTheme } from "@/lib/theme";
 import {
     Plus, X, FileText, Trash2, ChevronDown, ChevronUp,
-    Search, Download, Printer, FileSpreadsheet, Pencil,
+    Search, Download, Printer, FileSpreadsheet, Pencil, CalendarDays, Archive,
 } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, PieChart, Pie } from "recharts";
 
@@ -58,6 +59,7 @@ function shortKes(v: number) {
 // are in each status, and the headline totals. Everything is derived from
 // the invoices that already exist — nothing new is stored.
 function ProformaOverview({ invoices }: { invoices: any[] }) {
+    const dark = useTheme().resolved === "dark";
     const year = new Date().getFullYear();
     const live = invoices.filter((i) => i.status !== "void");
     const months = Array.from({ length: 12 }, (_, m) => ({
@@ -65,7 +67,7 @@ function ProformaOverview({ invoices }: { invoices: any[] }) {
         value: 0,
     }));
     live.forEach((i) => {
-        const d = new Date(i.created_at);
+        const d = new Date(i.invoice_date ? `${i.invoice_date}T00:00:00` : i.created_at);
         if (!isNaN(d.getTime()) && d.getFullYear() === year) months[d.getMonth()].value += (Number(i.total_kes) || 0) / 100;
     });
     const maxVal = Math.max(...months.map((m) => m.value), 0);
@@ -93,9 +95,9 @@ function ProformaOverview({ invoices }: { invoices: any[] }) {
                             <XAxis dataKey="label" stroke="#8b90a0" fontSize={11} tickLine={false} axisLine={false} />
                             <YAxis stroke="#8b90a0" fontSize={11} tickLine={false} axisLine={false} tickFormatter={shortKes} width={38} />
                             <Tooltip cursor={{ fill: "rgba(255,255,255,0.05)" }} formatter={(v: any) => [kes(Math.round(Number(v) * 100)), "Quoted"]}
-                                contentStyle={{ background: "#0b0c10", color: "#fff", borderRadius: 12, border: "1px solid #2a2d38", fontSize: 12 }} />
+                                contentStyle={{ background: "#0b0c10", color: "#fff", borderRadius: 12, border: "none", fontSize: 12 }} />
                             <Bar dataKey="value" radius={[8, 8, 8, 8]} maxBarSize={26}>
-                                {months.map((m, i) => <Cell key={i} fill={m.value > 0 && m.value === maxVal ? "#c4f24b" : "#3a3e4c"} />)}
+                                {months.map((m, i) => <Cell key={i} fill={m.value > 0 && m.value === maxVal ? "#c4f24b" : dark ? "#3a3e4c" : "#dfe3ec"} />)}
                             </Bar>
                         </BarChart>
                     </ResponsiveContainer>
@@ -114,7 +116,7 @@ function ProformaOverview({ invoices }: { invoices: any[] }) {
                                     </Pie>
                                 </PieChart>
                             </ResponsiveContainer>
-                        ) : <div className="w-full h-full rounded-full border-[10px] border-[#2a2d38]" />}
+                        ) : <div className="w-full h-full rounded-full border-[10px] border-gray-200 dark:border-[#2a2d38]" />}
                         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                             <span className="text-lg font-bold text-gray-900 leading-none">{invoices.length}</span>
                             <span className="text-[10px] text-gray-500">total</span>
@@ -132,11 +134,24 @@ function ProformaOverview({ invoices }: { invoices: any[] }) {
                 </div>
                 <div className="mt-4 pt-3 border-t border-gray-100 text-xs flex justify-between">
                     <span className="text-gray-500">Accepted / converted</span>
-                    <span className="font-semibold text-lime-300">{kes(wonCents)}</span>
+                    <span className="font-semibold text-emerald-600">{kes(wonCents)}</span>
                 </div>
             </div>
         </div>
     );
+}
+
+const todayISO = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** "Thu, 1 Oct 2026" — weekday included so the date reads at a glance. */
+function niceDate(iso?: string | null) {
+    if (!iso) return "";
+    const d = new Date(iso.length <= 10 ? `${iso}T00:00:00` : iso);
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
 function kes(cents: number) {
@@ -453,7 +468,7 @@ export default function ProformaInvoicesPage() {
 
     const [form, setForm] = useState({
         customer_name: "", customer_phone: "", customer_email: "", customer_address: "",
-        notes: "", valid_until: "", discount_pct: "0",
+        notes: "", valid_until: "", invoice_date: todayISO(), discount_pct: "0",
     });
     const [items, setItems] = useState<Item[]>([emptyItem()]);
 
@@ -500,7 +515,7 @@ export default function ProformaInvoicesPage() {
     });
 
     const resetForm = () => {
-        setForm({ customer_name: "", customer_phone: "", customer_email: "", customer_address: "", notes: "", valid_until: "", discount_pct: "0" });
+        setForm({ customer_name: "", customer_phone: "", customer_email: "", customer_address: "", notes: "", valid_until: "", invoice_date: todayISO(), discount_pct: "0" });
         setItems([emptyItem()]);
         setEditingId(null);
     };
@@ -640,6 +655,7 @@ export default function ProformaInvoicesPage() {
             branch_id: selectedBranchId || null,
             notes: form.notes || null,
             valid_until: form.valid_until || null,
+            invoice_date: form.invoice_date || null,
             discount_pct: discountPct,
             items: cleanItems,
         };
@@ -662,6 +678,7 @@ export default function ProformaInvoicesPage() {
             customer_address: inv.customer_address || "",
             notes: inv.notes || "",
             valid_until: inv.valid_until || "",
+            invoice_date: inv.invoice_date || (inv.created_at ? String(inv.created_at).slice(0, 10) : todayISO()),
             discount_pct: String(inv.discount_pct ?? "0"),
         });
         setItems(
@@ -711,12 +728,26 @@ export default function ProformaInvoicesPage() {
         }
     };
 
+    const [registerBusy, setRegisterBusy] = useState<"" | "pdf" | "excel">("");
+    const handleRegister = async (kind: "pdf" | "excel") => {
+        setRegisterBusy(kind);
+        try {
+            const params = statusFilter === "all" ? undefined : { status: statusFilter };
+            if (kind === "pdf") openPdfBlob(await proformaApi.registerPdfBlob(params));
+            else downloadBlob(await proformaApi.registerExcelBlob(params), "proforma_register.xlsx");
+        } catch {
+            toast.error("Couldn't export the register");
+        } finally {
+            setRegisterBusy("");
+        }
+    };
+
     const invoices = data || [];
     const saving = createMutation.isPending || updateMutation.isPending;
 
     return (
         <div className="max-w-[1500px]">
-          <div className="theme-dark rounded-[28px] p-4 sm:p-6 space-y-4">
+          <div className="space-y-4">
             <div className="flex items-center justify-between flex-wrap gap-3">
                 <div className="min-w-0 flex-1 basis-72">
                     <h1 className="text-xl font-bold text-gray-900">Proforma Invoices</h1>
@@ -731,6 +762,14 @@ export default function ProformaInvoicesPage() {
                         <option value="all">All statuses</option>
                         {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
+                    <button onClick={() => handleRegister("pdf")} disabled={registerBusy !== ""} title="Download or print the register of invoices — a hard copy for filing"
+                        className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                        <Archive size={13} /> Register PDF
+                    </button>
+                    <button onClick={() => handleRegister("excel")} disabled={registerBusy !== ""} title="Excel copy of the register — a soft copy for tracking"
+                        className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                        <FileSpreadsheet size={13} /> Register Excel
+                    </button>
                     <button
                         onClick={() => { if (showForm) resetForm(); setShowForm(!showForm); }}
                         className="glass-btn text-sm whitespace-nowrap"
@@ -748,6 +787,17 @@ export default function ProformaInvoicesPage() {
                     <h2 className="font-semibold text-gray-900 text-sm">
                         {editingId ? "Edit draft proforma invoice" : "New proforma invoice"}
                     </h2>
+
+                    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5">
+                        <CalendarDays size={16} className="text-blue-600 flex-shrink-0" />
+                        <label htmlFor="pi-date" className="text-xs font-semibold text-gray-600">Invoice date</label>
+                        <input id="pi-date" type="date" value={form.invoice_date}
+                            onChange={(e) => setForm({ ...form, invoice_date: e.target.value })}
+                            className={`${inp} !w-44`} />
+                        <span className="text-sm font-semibold text-gray-900">{niceDate(form.invoice_date) || "Pick a date"}</span>
+                        <button type="button" onClick={() => setForm({ ...form, invoice_date: todayISO() })}
+                            className="ml-auto text-xs font-semibold text-blue-600 hover:underline">Today</button>
+                    </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <input placeholder="Customer name *" value={form.customer_name}
@@ -937,7 +987,7 @@ export default function ProformaInvoicesPage() {
                                             </span>
                                         </div>
                                         <p className="text-xs text-gray-500 mt-0.5 truncate">
-                                            {inv.customer_name} · {kes(inv.total_kes)}
+                                            {niceDate(inv.invoice_date || inv.created_at)} · {inv.customer_name} · {kes(inv.total_kes)}
                                             {canSeeAll && inv.created_by_name ? ` · by ${inv.created_by_name}` : ""}
                                         </p>
                                     </div>
@@ -947,6 +997,7 @@ export default function ProformaInvoicesPage() {
                                 {expanded && (
                                     <div className="mt-3 pt-3 border-t border-gray-100 space-y-3">
                                         <div className="text-xs text-gray-500 space-y-1">
+                                            <p>Invoice date: <span className="font-medium text-gray-700">{niceDate(inv.invoice_date || inv.created_at)}</span></p>
                                             {inv.customer_phone && <p>Phone: {inv.customer_phone}</p>}
                                             {inv.customer_email && <p>Email: {inv.customer_email}</p>}
                                             {inv.customer_address && <p>Address: {inv.customer_address}</p>}

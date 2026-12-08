@@ -18,6 +18,7 @@ from app.proforma.schemas import (
 )
 from app.proforma.pdf import render_proforma_pdf
 from app.proforma.excel_export import render_proforma_excel
+from app.proforma.register import render_register_excel, render_register_pdf
 from app.products.models import Product, InventoryItem, StockMovement, StockMovementReason
 
 router = APIRouter(prefix="/proforma-invoices", tags=["Proforma Invoices"])
@@ -110,6 +111,7 @@ def _serialize(inv: ProformaInvoice) -> ProformaInvoiceOut:
         status=inv.status.value if hasattr(inv.status, "value") else inv.status,
         notes=inv.notes,
         valid_until=inv.valid_until,
+        invoice_date=inv.invoice_date.isoformat() if getattr(inv, "invoice_date", None) else None,
         subtotal_kes=inv.subtotal_kes,
         discount_pct=inv.discount_pct,
         discount_kes=inv.discount_kes,
@@ -271,6 +273,7 @@ async def create_proforma_invoice(
         branch_id=body.branch_id,
         notes=body.notes,
         valid_until=body.valid_until,
+        invoice_date=body.invoice_date,
         subtotal_kes=subtotal,
         discount_pct=body.discount_pct,
         discount_kes=discount_kes,
@@ -309,6 +312,47 @@ async def list_proforma_invoices(
 
     result = await db.execute(query)
     return [_serialize(inv) for inv in result.scalars().all()]
+
+
+async def _register_invoices(db, current_user, status_filter):
+    query = _load_query()
+    if current_user.role not in _FULL_VISIBILITY_ROLES:
+        query = query.where(ProformaInvoice.created_by_id == current_user.id)
+    if status_filter:
+        if status_filter not in VALID_STATUSES:
+            raise ValidationError(f"Invalid status: {status_filter}")
+        query = query.where(ProformaInvoice.status == status_filter)
+    result = await db.execute(query.order_by(ProformaInvoice.created_at.desc()))
+    return result.scalars().all()
+
+
+@router.get("/register/excel")
+async def export_register_excel(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_secretary),
+):
+    """One-line-per-invoice register (soft copy for tracking / filing)."""
+    invoices = await _register_invoices(db, current_user, status_filter)
+    return Response(
+        content=render_register_excel(invoices),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="proforma_register.xlsx"'},
+    )
+
+
+@router.get("/register/pdf")
+async def export_register_pdf(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_secretary),
+):
+    """Printable register (hard copy)."""
+    invoices = await _register_invoices(db, current_user, status_filter)
+    return Response(
+        content=render_register_pdf(invoices), media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="proforma_register.pdf"'},
+    )
 
 
 @router.get("/{pi_id}", response_model=ProformaInvoiceOut)
@@ -350,6 +394,8 @@ async def update_proforma_invoice(
         inv.notes = body.notes
     if body.valid_until is not None:
         inv.valid_until = body.valid_until
+    if body.invoice_date is not None:
+        inv.invoice_date = body.invoice_date
 
     discount_pct = body.discount_pct if body.discount_pct is not None else inv.discount_pct
 

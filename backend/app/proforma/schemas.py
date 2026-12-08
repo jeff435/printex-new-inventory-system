@@ -1,6 +1,7 @@
 from pydantic import BaseModel, field_validator
 from typing import Optional, List
 from decimal import Decimal
+from datetime import date
 
 
 class ProformaItemCreate(BaseModel):
@@ -36,6 +37,7 @@ class ProformaInvoiceCreate(BaseModel):
     branch_id: Optional[str] = None
     notes: Optional[str] = None
     valid_until: Optional[str] = None  # ISO date, e.g. "2026-09-01"
+    invoice_date: Optional[date] = None  # date shown on the invoice; defaults to the creation date
 
     # Percentage (0-100) discount taken off the subtotal before VAT. NOT a
     # KES amount — the server derives the KES figure from this and the
@@ -74,6 +76,7 @@ class ProformaInvoiceUpdate(BaseModel):
     branch_id: Optional[str] = None
     notes: Optional[str] = None
     valid_until: Optional[str] = None
+    invoice_date: Optional[date] = None
     discount_pct: Optional[Decimal] = None
     items: Optional[List[ProformaItemCreate]] = None
 
@@ -119,6 +122,7 @@ class ProformaInvoiceOut(BaseModel):
     status: str
     notes: Optional[str]
     valid_until: Optional[str]
+    invoice_date: Optional[str] = None
     subtotal_kes: int
     discount_pct: Decimal
     discount_kes: int

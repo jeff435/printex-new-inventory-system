@@ -218,6 +218,11 @@ export const proformaApi = {
     api.get(`/proforma-invoices/${id}/pdf`, { responseType: "blob" }),
   excelBlob: (id: string) =>
     api.get(`/proforma-invoices/${id}/export/excel`, { responseType: "blob" }),
+  // One-line-per-invoice register — hard copy (PDF) / soft copy (Excel).
+  registerPdfBlob: (params?: Record<string, unknown>) =>
+    api.get("/proforma-invoices/register/pdf", { params, responseType: "blob" }),
+  registerExcelBlob: (params?: Record<string, unknown>) =>
+    api.get("/proforma-invoices/register/excel", { params, responseType: "blob" }),
 };
 
 // ── Analytics (director / admin full view, secretary: stock-status only) ──
@@ -279,7 +284,14 @@ export const purchasesApi = {
   list: (params?: Record<string, unknown>) => api.get("/purchases", { params }),
   get: (id: string) => api.get(`/purchases/${id}`),
   create: (data: unknown) => api.post("/purchases", data),
-  receive: (id: string) => api.post(`/purchases/${id}/receive`),
+  // itemIds = only these lines arrived; the rest become a new draft (balance) order.
+  receive: (id: string, itemIds?: string[]) =>
+    api.post(`/purchases/${id}/receive`, itemIds ? { item_ids: itemIds } : undefined),
+  goodsReceived: (params?: Record<string, unknown>) => api.get("/purchases/goods-received", { params }),
+  goodsReceivedPdfBlob: (params?: Record<string, unknown>) => api.get("/purchases/goods-received/pdf", { params, responseType: "blob" }),
+  goodsReceivedExcelBlob: (params?: Record<string, unknown>) => api.get("/purchases/goods-received/excel", { params, responseType: "blob" }),
+  receiveDirect: (data: { product_id: string; branch_id: string; quantity: number; supplier_id?: string; note?: string }) =>
+    api.post("/purchases/goods-received", data),
   cancel: (id: string) => api.post(`/purchases/${id}/cancel`),
   pdfBlob: (id: string) => api.get(`/purchases/${id}/pdf`, { responseType: "blob" }),
   excelBlob: (id: string) => api.get(`/purchases/${id}/export/excel`, { responseType: "blob" }),
@@ -291,6 +303,9 @@ export const suppliersApi = {
   update: (id: string, data: unknown) => api.patch(`/suppliers/${id}`, data),
   remove: (id: string) => api.delete(`/suppliers/${id}`),
   taggedParts: (id: string) => api.get(`/suppliers/${id}/tagged-parts`),
+  tagParts: (id: string, data: { codes?: string[]; product_ids?: string[] }) => api.post(`/suppliers/${id}/tag-parts`, data),
+  untagPart: (id: string, productId: string) => api.delete(`/suppliers/${id}/tagged-parts/${productId}`),
+  allTags: () => api.get<Record<string, string[]>>("/suppliers/tagged-parts/all"),
   taggedPartsPdfBlob: (id: string) => api.get(`/suppliers/${id}/tagged-parts/pdf`, { responseType: "blob" }),
   taggedPartsExcelBlob: (id: string) => api.get(`/suppliers/${id}/tagged-parts/export/excel`, { responseType: "blob" }),
   purchaseHistory: (id: string) => api.get(`/suppliers/${id}/purchase-history`),

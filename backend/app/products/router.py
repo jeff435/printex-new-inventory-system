@@ -657,7 +657,7 @@ async def delete_product(
 @inventory_router.get("", response_model=dict)
 async def list_inventory(
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_staff),
+    current_user: User = Depends(require_staff),
     branch_id: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
     stock_status: Optional[str] = Query(None),
@@ -686,8 +686,14 @@ async def list_inventory(
     result = await db.execute(query.order_by(InventoryItem.stock_status).offset(offset).limit(limit))
     items = result.scalars().all()
 
+    out = [InventoryOut.model_validate(i) for i in items]
+    if current_user.role == UserRole.SECRETARY:
+        # Buying (USD) prices are for the admin and director only.
+        for o in out:
+            if o.product:
+                o.product.buying_price_usd = None
     return {
-        "items": [InventoryOut.model_validate(i) for i in items],
+        "items": out,
         "total": total,
         "page": page,
         "limit": limit,

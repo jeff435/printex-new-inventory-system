@@ -58,6 +58,13 @@ async def _database_setup() -> bool:
             print(f"🖼️  Filled media/description on {n} parts")
     except Exception as exc:  # noqa: BLE001
         print(f"⚠️  part media skipped: {exc}")
+    try:
+        from app.scripts.import_price_list import import_price_list
+        n = await import_price_list()
+        if n:
+            print(f"💲 Price list: added/filled {n} parts (KES + USD)")
+    except Exception as exc:  # noqa: BLE001
+        print(f"⚠️  price list import skipped: {exc}")
     return True
 
 

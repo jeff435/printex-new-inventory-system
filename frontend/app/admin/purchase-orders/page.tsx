@@ -8,6 +8,10 @@
  * expense at the bottom.
  */
 import { useMemo, useState } from "react";
+import OrderBuilder from "./OrderBuilder";
+import Orders from "./Orders";
+import GoodsReceived from "./GoodsReceived";
+import SupplierCodes from "./SupplierCodes";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, FileSpreadsheet, FileText, Loader2, Plus, Printer, Search, Download } from "lucide-react";
@@ -58,6 +62,8 @@ export default function PurchaseOrderPage() {
     const [busy, setBusy] = useState<"" | "xlsx" | "pdf" | "print">("");
     const [menu, setMenu] = useState(false);
     const [form, setForm] = useState({ category: "other", description: "", amount: "" });
+    const [supplierId, setSupplierId] = useState("");
+    const [branchId, setBranchId] = useState(branch ?? "");
 
     const report = useQuery({
         queryKey: ["po-report", branch],
@@ -127,9 +133,9 @@ export default function PurchaseOrderPage() {
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Link href="/admin/purchases" className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-[#14151a] ring-1 ring-[#e6e8eb] hover:ring-[#14151a]/30">
+                    <a href="#build-order" className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-[#14151a] ring-1 ring-[#e6e8eb] hover:ring-[#14151a]/30">
                         Raise a purchase order <ArrowRight size={14} />
-                    </Link>
+                    </a>
                     <div className="relative">
                         <button onClick={() => setMenu((v) => !v)} disabled={!!busy || loading}
                             className="flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-[#14151a] shadow-[0_1px_2px_rgba(20,21,26,.08)] disabled:opacity-60">
@@ -148,6 +154,20 @@ export default function PurchaseOrderPage() {
                     </div>
                 </div>
             </div>
+
+            {/* How it works */}
+            <ol className="grid gap-2 px-1 text-sm sm:grid-cols-3">
+                {[
+                    ["1", "Build the order", "Pick a supplier, then tick the low / out-of-stock parts (or search any part)."],
+                    ["2", "Download & send", "Save it as PDF or Excel, or print it, and send it to the supplier."],
+                    ["3", "Tick goods back", "When parts arrive, tick them and press Receive. Stock updates by itself."],
+                ].map(([n, t, d]) => (
+                    <li key={n} className="flex gap-3 rounded-2xl bg-white p-3.5 shadow-[0_1px_2px_rgba(20,21,26,.05)]">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#ff3d00] text-xs font-bold text-white">{n}</span>
+                        <span><span className="block font-semibold text-[#14151a]">{t}</span><span className="block text-xs leading-relaxed text-[#6b7078]">{d}</span></span>
+                    </li>
+                ))}
+            </ol>
 
             {report.isError && <Card className="text-sm text-red-600">Couldn&apos;t load the stock list. Check your connection and try again.</Card>}
 
@@ -270,6 +290,13 @@ export default function PurchaseOrderPage() {
                         </div>
                     </Card>
                 </div>
+            </div>
+
+            <div id="build-order" className="scroll-mt-4 space-y-4">
+                <OrderBuilder supplierId={supplierId} setSupplierId={setSupplierId} branchId={branchId} setBranchId={setBranchId} need={need} />
+                <Orders />
+                <GoodsReceived branchId={branchId} supplierId={supplierId} />
+                <SupplierCodes supplierId={supplierId} setSupplierId={setSupplierId} />
             </div>
 
             {/* Simple expense entry */}

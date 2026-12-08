@@ -694,46 +694,143 @@ textarea.input-light::placeholder {
   box-shadow: 0 1px 2px rgba(20, 21, 26, 0.04), 0 8px 24px rgba(20, 21, 26, 0.05);
 }
 
-/* Proforma Invoices — dark "Outcrowd" canvas. Scoped so modals (rendered
-   outside the wrapper) stay light and nothing else in the app changes. */
-.theme-dark {
-  background: #0f1015;
-  color: #e8eaf0;
-}
-.theme-dark .admin-card {
+/* ── Dark mode (admin area only) ─────────────────────────────────────────
+   Chosen in Settings → Appearance (Light / Dark / System). lib/theme.ts puts
+   a `dark` class on <html>; everything below is scoped to .admin-root so the
+   public storefront is untouched. The admin screens are written with Tailwind
+   utility classes and a few fixed hex colours, so dark mode re-maps those
+   rather than needing every page to know about themes. */
+html.dark .admin-root { color-scheme: dark; color: #e8eaf0; }
+html.dark .admin-root.bg-\[\#f1f1f3\], html.dark .admin-root .bg-\[\#f1f1f3\] { background-color: #0d0e13; }
+html.dark .admin-root .admin-card {
   background: #1a1c24;
   border-color: #272a35;
-  border-radius: 20px;
   box-shadow: none;
   color: #e8eaf0;
 }
-.theme-dark .text-gray-900, .theme-dark .text-gray-800 { color: #f3f4f8; }
-.theme-dark .text-gray-700, .theme-dark .text-gray-600 { color: #c3c7d3; }
-.theme-dark .text-gray-500, .theme-dark .text-gray-400 { color: #8b90a0; }
-.theme-dark .border-gray-100, .theme-dark .border-gray-200, .theme-dark .border-gray-50 { border-color: #2a2d38; }
-.theme-dark .bg-white, .theme-dark .bg-gray-50 { background-color: #232631; }
-.theme-dark .bg-white\/70 { background-color: #232631; }
-.theme-dark input:not([type="radio"]):not([type="checkbox"]),
-.theme-dark select,
-.theme-dark textarea {
+html.dark .admin-root .bg-white,
+html.dark .admin-root .bg-gray-50,
+html.dark .admin-root .bg-\[\#fafafa\],
+html.dark .admin-root .bg-slate-50 { background-color: #1a1c24; }
+html.dark .admin-root .bg-white\/70,
+html.dark .admin-root .bg-white\/80,
+html.dark .admin-root .bg-white\/90 { background-color: #1a1c24; }
+html.dark .admin-root .bg-gray-100,
+html.dark .admin-root .bg-slate-100,
+html.dark .admin-root .bg-\[\#f1f2f4\] { background-color: #2a2d38; }
+html.dark .admin-root .bg-gray-200 { background-color: #343847; }
+html.dark .admin-root .hover\:bg-gray-50:hover,
+html.dark .admin-root .hover\:bg-gray-100:hover,
+html.dark .admin-root .hover\:bg-\[\#f1f2f4\]:hover,
+html.dark .admin-root .hover\:bg-blue-50:hover,
+html.dark .admin-root .hover\:bg-green-50:hover { background-color: #2a2d38; }
+
+html.dark .admin-root .text-gray-900,
+html.dark .admin-root .text-gray-800,
+html.dark .admin-root .text-\[\#14151a\],
+html.dark .admin-root .text-slate-900,
+html.dark .admin-root .text-slate-800 { color: #f3f4f8; }
+html.dark .admin-root .text-gray-700,
+html.dark .admin-root .text-gray-600,
+html.dark .admin-root .text-\[\#4b5058\],
+html.dark .admin-root .text-slate-700,
+html.dark .admin-root .text-slate-600 { color: #c3c7d3; }
+html.dark .admin-root .text-gray-500,
+html.dark .admin-root .text-gray-400,
+html.dark .admin-root .text-\[\#6b7078\],
+html.dark .admin-root .text-\[\#9ca0a8\],
+html.dark .admin-root .text-slate-500,
+html.dark .admin-root .text-slate-400 { color: #8b90a0; }
+html.dark .admin-root .border-gray-100,
+html.dark .admin-root .border-gray-200,
+html.dark .admin-root .border-gray-50,
+html.dark .admin-root .border-gray-300,
+html.dark .admin-root .border-slate-200,
+html.dark .admin-root .divide-gray-100 > * + *,
+html.dark .admin-root .divide-gray-200 > * + * { border-color: #2a2d38; }
+
+html.dark .admin-root input:not([type="radio"]):not([type="checkbox"]),
+html.dark .admin-root select,
+html.dark .admin-root textarea,
+html.dark .admin-root .admin-card input:not([type="radio"]):not([type="checkbox"]),
+html.dark .admin-root .admin-card select,
+html.dark .admin-root .admin-card textarea {
   background-color: #232631;
   border-color: #2f3340;
-  color: #f3f4f8;
+  color: #f3f4f8 !important;
 }
-.theme-dark input::placeholder, .theme-dark textarea::placeholder { color: #6f7485; }
-.theme-dark input[type="date"] { color-scheme: dark; }
-.theme-dark select option { background: #232631; color: #f3f4f8; }
-.theme-dark .hover\:bg-gray-50:hover, .theme-dark .hover\:bg-blue-50:hover, .theme-dark .hover\:bg-green-50:hover { background-color: #2a2d38; }
-.theme-dark .text-green-700 { color: #86efac; }
-.theme-dark .text-blue-600 { color: #7db4ff; }
-.theme-dark .bg-gray-100 { background-color: #2c303c; }
-.theme-dark .bg-blue-100 { background-color: rgba(96,165,250,.18); }
-.theme-dark .bg-green-100 { background-color: rgba(74,222,128,.16); }
-.theme-dark .bg-yellow-100 { background-color: rgba(250,204,21,.16); }
-.theme-dark .bg-purple-100 { background-color: rgba(167,139,250,.18); }
-.theme-dark .bg-red-100 { background-color: rgba(248,113,113,.16); }
-.theme-dark .text-blue-700 { color: #93c5fd; }
-.theme-dark .text-yellow-700 { color: #fde047; }
-.theme-dark .text-purple-700 { color: #c4b5fd; }
-.theme-dark .text-red-700 { color: #fca5a5; }
-.theme-dark .text-gray-600.bg-gray-100 { color: #c3c7d3; }
+html.dark .admin-root input::placeholder,
+html.dark .admin-root textarea::placeholder,
+html.dark .admin-root .admin-card input::placeholder { color: #6f7485; }
+html.dark .admin-root select option { background: #232631; color: #f3f4f8; }
+html.dark .admin-root input:disabled { background-color: #1f222b; color: #8b90a0 !important; }
+
+/* Solid dark buttons would vanish on a dark page — lift them. */
+html.dark .admin-root .glass-btn { background: linear-gradient(180deg, #3b4052 0%, #2a2e3d 100%); border-color: rgba(255,255,255,.12); }
+html.dark .admin-root .bg-\[\#14151a\] { background-color: #ff3d00; }
+html.dark .admin-root .glass-btn-ghost,
+html.dark .admin-root .glass-icon-btn { background: #232631; border-color: #2f3340; color: #c3c7d3; box-shadow: none; }
+
+/* Tinted status chips keep their hue but lose the pastel glare. */
+html.dark .admin-root .bg-blue-50, html.dark .admin-root .bg-blue-100 { background-color: rgba(96,165,250,.16); }
+html.dark .admin-root .bg-green-50, html.dark .admin-root .bg-green-100,
+html.dark .admin-root .bg-emerald-50, html.dark .admin-root .bg-emerald-100 { background-color: rgba(74,222,128,.14); }
+html.dark .admin-root .bg-yellow-50, html.dark .admin-root .bg-yellow-100,
+html.dark .admin-root .bg-amber-50, html.dark .admin-root .bg-amber-100 { background-color: rgba(250,204,21,.14); }
+html.dark .admin-root .bg-red-50, html.dark .admin-root .bg-red-100 { background-color: rgba(248,113,113,.15); }
+html.dark .admin-root .bg-purple-50, html.dark .admin-root .bg-purple-100 { background-color: rgba(167,139,250,.16); }
+html.dark .admin-root .bg-orange-50, html.dark .admin-root .bg-orange-100 { background-color: rgba(251,146,60,.15); }
+html.dark .admin-root .text-blue-600, html.dark .admin-root .text-blue-700 { color: #93c5fd; }
+html.dark .admin-root .text-green-600, html.dark .admin-root .text-green-700,
+html.dark .admin-root .text-emerald-600, html.dark .admin-root .text-emerald-700 { color: #86efac; }
+html.dark .admin-root .text-yellow-700, html.dark .admin-root .text-amber-700, html.dark .admin-root .text-amber-600 { color: #fde047; }
+html.dark .admin-root .text-red-600, html.dark .admin-root .text-red-700, html.dark .admin-root .text-red-500 { color: #fca5a5; }
+html.dark .admin-root .text-purple-700 { color: #c4b5fd; }
+html.dark .admin-root .text-teal-600 { color: #5eead4; }
+html.dark .admin-root .shadow-sm, html.dark .admin-root .shadow-lg { box-shadow: none; }
+html.dark .admin-root .recharts-cartesian-grid line { stroke: #272a35; }
+html.dark .admin-root .recharts-text { fill: #8b90a0; }
+html.dark .admin-root ::-webkit-calendar-picker-indicator { filter: invert(.8); }
+
+/* The soft "Bright" Purchases look stays lighter-weight in dark too. */
+html.dark .theme-bright .admin-card { box-shadow: none; border-color: #272a35; }
+
+html.dark .admin-root .border-\[\#e3e5e8\],
+html.dark .admin-root .border-\[\#eceef0\] { border-color: #2a2d38; }
+html.dark .admin-root .bg-\[\#f7f7f8\],
+html.dark .admin-root .bg-\[\#f4f5f6\] { background-color: #232631; }
+html.dark .admin-root .hover\:bg-\[\#f4f5f6\]:hover { background-color: #2a2d38; }
+html.dark .admin-root .text-\[\#a0a4ab\] { color: #8b90a0; }
+html.dark .admin-root .border-\[\#e6e8eb\],
+html.dark .admin-root .border-\[\#eceef4\],
+html.dark .admin-root .divide-\[\#f1f2f6\] > * + * { border-color: #2a2d38; }
+html.dark .admin-root .bg-\[\#f1f2f6\] { background-color: #2a2d38; }
+html.dark .admin-root .hover\:bg-\[\#e6e8f0\]:hover,
+html.dark .admin-root .hover\:bg-\[\#f5f6f8\]:hover,
+html.dark .admin-root .hover\:bg-\[\#fafafc\]:hover { background-color: #2a2d38; }
+html.dark .admin-root .text-\[\#8b8f97\] { color: #8b90a0; }
+html.dark .admin-root .ring-\[\#e6e8eb\] { --tw-ring-color: #2a2d38; }
+html.dark .admin-root .text-\[\#b42318\] { color: #fca5a5; }
+html.dark .admin-root .text-\[\#8a6100\] { color: #fde047; }
+html.dark .admin-root .bg-\[\#ffe1e1\] { background-color: rgba(248,113,113,.18); }
+html.dark .admin-root .bg-\[\#fff3c4\] { background-color: rgba(250,204,21,.16); }
+
+html.dark .admin-root .bg-gray-50\/80,
+html.dark .admin-root .bg-gray-50\/60,
+html.dark .admin-root .bg-gray-50\/50 { background-color: #1f222b; }
+html.dark .admin-root .hover\:bg-blue-50\/40:hover { background-color: #232631; }
+
+/* Fixed ink colours set inline / on SVG marks would vanish on dark. */
+html.dark .admin-root [style*="#14151a"],
+html.dark .admin-root [style*="rgb(20, 21, 26)"] { color: #f3f4f8 !important; }
+html.dark .admin-root svg [fill="#14151a"] { fill: #cfd3de; }
+html.dark .admin-root svg [stroke="#14151a"] { stroke: #cfd3de; }
+html.dark .admin-root .bg-\[\#dcdde0\] { background-color: #2a2d38; }
+html.dark .admin-root .bg-\[\#e6e8ec\],
+html.dark .admin-root .bg-\[\#eceef4\],
+html.dark .admin-root .bg-\[\#eef0f2\] { background-color: #2a2d38; }
+html.dark .admin-root .border-\[\#eef0f2\] { border-color: #2a2d38; }
+html.dark .admin-root .bg-\[\#eceef0\],
+html.dark .admin-root .bg-\[\#fafafb\] { background-color: #232631; }
+
+html.dark .admin-root .attn-card { background: linear-gradient(160deg, #3a2a26 0%, #2c2120 100%) !important; }

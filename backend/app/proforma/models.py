@@ -1,7 +1,7 @@
 import enum
 import uuid
 from sqlalchemy import (
-    Column, String, Text, Integer, Numeric,
+    Column, String, Text, Integer, Numeric, Date,
     ForeignKey, Enum as SAEnum
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -49,6 +49,10 @@ class ProformaInvoice(Base):
     # ISO date string — kept as a simple string like OTPCode.expires_at
     # elsewhere in this codebase, rather than a typed date column.
     valid_until = Column(String(50), nullable=True)
+
+    # The date printed on the invoice, picked from a calendar. NULL = use the
+    # creation date (how every invoice behaved before this column existed).
+    invoice_date = Column(Date, nullable=True)
 
     # Integer minor units (KES cents), same convention as Product.price_kes.
     subtotal_kes = Column(Integer, nullable=False, default=0)

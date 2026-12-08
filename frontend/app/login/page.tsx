@@ -48,7 +48,14 @@ function LoginContent() {
       markLoginForCookieReminder();
       router.push("/admin");
     } catch (err: any) {
-      toast.error(err.response?.data?.message || "Invalid credentials");
+      const status = err.response?.status;
+      if (!err.response) {
+        toast.error("Can't reach the server. Check your connection and try again.");
+      } else if (status >= 500) {
+        toast.error("The server is having trouble (database unavailable). Your password is fine — please try again shortly or contact the administrator.");
+      } else {
+        toast.error(err.response?.data?.message || "Invalid credentials");
+      }
     } finally {
       setLoading(false);
     }

@@ -535,15 +535,35 @@ def blueprint_svg(kind, name, part_no, accent, seed, sku=""):
 </svg>"""
 
 
+def _spec_bits(name):
+    """Facts that can be read straight off the register name, so each part's
+    description says something specific to it (size, coils, colour, origin)."""
+    out = []
+    m = re.search(r"(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)(?:\s*[x×]\s*(\d+(?:\.\d+)?))?\s*mm", name, re.I)
+    if m:
+        dims = " × ".join(g for g in m.groups() if g)
+        out.append(f"Size: {dims} mm.")
+    m = re.search(r"(\d+)\s*coils?", name, re.I)
+    if m:
+        out.append(f"{m.group(1)} coils.")
+    m = re.search(r"(black|white|yellow|red|blue|green|grey|gray)", name, re.I)
+    if m:
+        out.append(f"Colour: {m.group(1).lower()}.")
+    if re.search(r"\(original\)", name, re.I):
+        out.append("Original (OEM-grade) item.")
+    return out
+
+
 def build_description(name, part_no, kind, col, machines):
     title, why, tags = TYPE_COPY[kind]
     if title.lower() in name.lower():
         bits = [f"{name} for offset printing presses."]
     else:
         bits = [f"{name} — {title[0].lower() + title[1:]} for offset printing presses."]
-    bits.append(why)
+    bits.extend(_spec_bits(name))
     if machines:
-        bits.append("Register notes mention: " + ", ".join(machines) + ".")
+        bits.append("Used on / listed for: " + ", ".join(machines) + ".")
+    bits.append(why)
     if part_no:
         bits.append(f"Quote part number {part_no} when ordering or comparing with a supplier's catalogue.")
     else:

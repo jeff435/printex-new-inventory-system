@@ -6,7 +6,7 @@ import BranchSelector from "@/components/admin/BranchSelector";
 import AdminAIWidget from "@/components/admin/AdminAIWidget";
 import InstallAppButton from "@/components/InstallAppButton";
 import Link from "next/link";
-import {
+import { PieChart,
     LayoutDashboard, ClipboardList, Package, Tags,
     Warehouse, Users, GitBranch, LogOut, Menu, X,
     UserCog, Contact, FileText, Settings, Receipt, BarChart3, Search,
@@ -23,6 +23,7 @@ const NAV: NavItem[] = [
     { href: "/admin/inventory", label: "Inventory", icon: Warehouse, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/proforma-invoices", label: "Proforma Invoices", icon: FileText, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/directors/analytics", label: "Director Analytics", icon: BarChart3, roles: ["super_admin", "director"] },
+    { href: "/admin/stock-analytics", label: "Stock Analytics", icon: PieChart, roles: ["super_admin", "director"] },
     { href: "/admin/purchases", label: "Purchases & Expenses", icon: Receipt, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/orders", label: "Orders", icon: ClipboardList, roles: ["super_admin", "director"] },
     { href: "/admin/categories", label: "Categories", icon: Tags, roles: ["super_admin", "director", "secretary"] },

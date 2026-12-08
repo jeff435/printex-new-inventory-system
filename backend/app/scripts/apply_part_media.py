@@ -50,12 +50,20 @@ async def apply_part_media(force: bool = False) -> int:
                 p.thumbnail_url = m["thumbnail_url"]
                 p.images = m["images"]
                 touched = True
-            if force or not (p.description or "").strip():
-                p.description = m["description"]
-                touched = True
-            if force or not (p.short_description or "").strip():
-                p.short_description = m["short_description"]
-                touched = True
+            # Our own generated wording is refreshed when the generator improves;
+            # text a person wrote (anything without our standard closing line) is
+            # never replaced unless --force is given.
+            cur = (p.description or "").strip()
+            gen = ("when ordering or comparing with a supplier's catalogue." in cur
+                   or "match by size/description and photo before ordering." in cur)
+            if force or not cur or gen:
+                if p.description != m["description"]:
+                    p.description = m["description"]
+                    touched = True
+            if force or not (p.short_description or "").strip() or gen:
+                if p.short_description != m["short_description"]:
+                    p.short_description = m["short_description"]
+                    touched = True
             if force or not p.tags:
                 p.tags = m["tags"]
                 touched = True

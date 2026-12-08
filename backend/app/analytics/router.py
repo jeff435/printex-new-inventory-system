@@ -1,13 +1,13 @@
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from sqlalchemy.orm import selectinload, aliased
+from sqlalchemy import select, func, cast, BigInteger
+from sqlalchemy.orm import selectinload, joinedload, aliased
 from typing import Optional, List
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from app.database import get_db
+from app.database import get_db, fetch_parallel
 from app.core.deps import require_director, require_secretary
 from app.auth.models import User, UserRole
 from app.products.models import (
@@ -112,12 +112,56 @@ async def get_dashboard(
             func.coalesce(func.max(InventoryItem.reorder_point), 0).label("rp"),
         ).group_by(InventoryItem.product_id).subquery()
     )
-    rows = (await db.execute(
+    rows_stmt = (
         select(Product, func.coalesce(inv.c.qty, 0), func.coalesce(inv.c.reserved, 0),
                func.coalesce(inv.c.rp, 0))
         .outerjoin(inv, inv.c.pid == Product.id)
-        .options(selectinload(Product.category))
-    )).all()
+        .options(joinedload(Product.category))
+    )
+
+    # Every query this endpoint needs is independent of the others, so they all
+    # run at the same moment (see fetch_parallel) instead of one after another.
+    now = datetime.now(timezone.utc)
+    first = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+    y, m = first.year, first.month - (months - 1)
+    while m <= 0:
+        m += 12
+        y -= 1
+    window_start = datetime(y, m, 1, tzinfo=timezone.utc)
+    bucket = func.date_trunc("month", StockMovement.created_at)
+    mv_stmt = select(
+        bucket.label("b"),
+        func.coalesce(func.sum(func.greatest(StockMovement.quantity_delta, 0)), 0).label("received"),
+        func.coalesce(func.sum(func.greatest(-StockMovement.quantity_delta, 0)), 0).label("out"),
+    ).where(
+        StockMovement.created_at >= window_start,
+        StockMovement.reason != StockMovementReason.OPENING_BALANCE,
+    ).group_by(bucket)
+
+    pi_filter = []
+    if not privileged:
+        pi_filter.append(ProformaInvoice.created_by_id == current_user.id)
+    st_stmt = (select(ProformaInvoice.status, func.count(ProformaInvoice.id),
+                      func.coalesce(func.sum(ProformaInvoice.total_kes), 0))
+               .where(*pi_filter).group_by(ProformaInvoice.status))
+    window_30 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    last30 = window_30 - timedelta(days=29)
+    dow_stmt = (select(func.extract("isodow", ProformaInvoice.created_at), func.count(ProformaInvoice.id))
+                .where(*pi_filter, ProformaInvoice.created_at >= last30)
+                .group_by(func.extract("isodow", ProformaInvoice.created_at)))
+    recent_stmt = (select(ProformaInvoice).where(*pi_filter)
+                   .order_by(ProformaInvoice.created_at.desc()).limit(5))
+    since = now - timedelta(days=30)
+    trend_stmt = (select(
+        func.coalesce(func.sum(StockMovement.quantity_delta), 0),
+        func.coalesce(func.sum(cast(StockMovement.quantity_delta, BigInteger) * cast(Product.price_kes, BigInteger)), 0),
+    ).join(Product, Product.id == StockMovement.product_id)
+        .where(StockMovement.created_at >= since,
+               StockMovement.reason != StockMovementReason.OPENING_BALANCE))
+
+    rows, mv, st_rows, dow_rows, recent, tr_rows = await fetch_parallel(
+        rows_stmt, mv_stmt, st_stmt, dow_stmt, recent_stmt, trend_stmt, scalars=(4,))
+    tr = tr_rows[0]
 
     in_stock = low = n_out = 0
     units = 0
@@ -167,24 +211,6 @@ async def get_dashboard(
         top_parts.append(row)
 
     # ── monthly stock movement (in vs out) for the bar chart ────────────────
-    now = datetime.now(timezone.utc)
-    first = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
-    y, m = first.year, first.month - (months - 1)
-    while m <= 0:
-        m += 12
-        y -= 1
-    window_start = datetime(y, m, 1, tzinfo=timezone.utc)
-    bucket = func.date_trunc("month", StockMovement.created_at)
-    mv = (await db.execute(
-        select(
-            bucket.label("b"),
-            func.coalesce(func.sum(func.greatest(StockMovement.quantity_delta, 0)), 0).label("received"),
-            func.coalesce(func.sum(func.greatest(-StockMovement.quantity_delta, 0)), 0).label("out"),
-        ).where(
-            StockMovement.created_at >= window_start,
-            StockMovement.reason != StockMovementReason.OPENING_BALANCE,
-        ).group_by(bucket)
-    )).all()
     by_month = {(r.b.year, r.b.month): (int(r.received), int(r.out)) for r in mv}
     monthly = []
     yy, mm = window_start.year, window_start.month
@@ -197,33 +223,12 @@ async def get_dashboard(
             mm, yy = 1, yy + 1
 
     # ── proformas (own only for a secretary) ────────────────────────────────
-    pi_filter = []
-    if not privileged:
-        pi_filter.append(ProformaInvoice.created_by_id == current_user.id)
-    st_rows = (await db.execute(
-        select(ProformaInvoice.status, func.count(ProformaInvoice.id),
-               func.coalesce(func.sum(ProformaInvoice.total_kes), 0))
-        .where(*pi_filter).group_by(ProformaInvoice.status)
-    )).all()
     pi_status = {(s.value if hasattr(s, "value") else str(s)).lower(): (int(c), int(v)) for s, c, v in st_rows}
     pi_total = sum(c for c, _ in pi_status.values())
     pending = [pi_status.get(k, (0, 0)) for k in ("sent", "accepted")]
-    window_30 = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    from datetime import timedelta
-    last30 = window_30 - timedelta(days=29)
-    dow_rows = (await db.execute(
-        select(func.extract("isodow", ProformaInvoice.created_at), func.count(ProformaInvoice.id))
-        .where(*pi_filter, ProformaInvoice.created_at >= last30)
-        .group_by(func.extract("isodow", ProformaInvoice.created_at))
-    )).all()
     dow = {int(d): int(c) for d, c in dow_rows}
     weekdays = [{"label": lbl, "count": dow.get(i + 1, 0)}
                 for i, lbl in enumerate(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])]
-    recent = (await db.execute(
-        select(ProformaInvoice).where(*pi_filter)
-        .order_by(ProformaInvoice.created_at.desc()).limit(5)
-    )).scalars().all()
-
     payload = {
         "role": current_user.role.value,
         "privileged": privileged,
@@ -247,8 +252,13 @@ async def get_dashboard(
             } for p in recent],
         },
     }
+    # ── 30-day trend: net units / value added (+) or taken out (-) ───────────
+    # Summed from the stock-movement ledger (opening balances excluded, same as
+    # the chart), valued at each part's current KES price.
+    payload["parts"]["units_change_30d"] = int(tr[0] or 0)
     if privileged:
         payload["money"] = {
+            "stock_value_change_30d_kes": _money(tr[1] or 0),
             "stock_value_kes": _money(stock_value),
             "stock_cost_usd": _money(stock_cost_usd),
             "pending_payments_kes": _money(pending[0][1] + pending[1][1]),

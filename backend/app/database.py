@@ -1,6 +1,8 @@
+import asyncio
 import logging
 from pathlib import Path
 
+from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy import Column, DateTime, func
@@ -17,14 +19,27 @@ if "pooler.supabase.com" in settings.DATABASE_URL or ":6543/" in settings.DATABA
     _connect_args = {"statement_cache_size": 0, "prepared_statement_cache_size": 0}
 
 # Async engine
+#
+# SPEED NOTE — the database and this API live in different regions, so every
+# statement that crosses the wire costs a full network round trip (often
+# 100-250 ms). Per-request overhead is therefore the thing to cut:
+#   * pool_pre_ping=True sent an extra "SELECT 1" before EVERY request. It is
+#     replaced by pool_recycle, which retires connections before the pooler
+#     would silently drop them.
+#   * Read-only GET requests run in AUTOCOMMIT (see get_db): no BEGIN, no
+#     COMMIT — two round trips saved on every read.
 engine = create_async_engine(
     settings.DATABASE_URL,
-    echo=settings.DEBUG,
-    pool_pre_ping=True,
+    echo=False,
+    pool_pre_ping=False,
+    pool_recycle=240,
     pool_size=10,
     max_overflow=20,
     connect_args=_connect_args,
 )
+
+# Same pool, but every statement commits on its own (no BEGIN/COMMIT trips).
+read_engine = engine.execution_options(isolation_level="AUTOCOMMIT")
 
 # Session factory
 AsyncSessionLocal = async_sessionmaker(
@@ -40,9 +55,33 @@ class Base(DeclarativeBase):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
 
-async def get_db() -> AsyncSession:
-    """FastAPI dependency — yields a DB session per request."""
-    async with AsyncSessionLocal() as session:
+ReadSessionLocal = async_sessionmaker(
+    read_engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+)
+
+
+async def fetch_parallel(*stmts, scalars: tuple = ()) -> list:
+    """Run independent SELECTs at the same time, each on its own connection.
+
+    One after another, N queries cost N round trips to the (remote) database;
+    together they cost about one. `scalars` lists the positions whose result
+    should be returned as a list of ORM objects instead of rows."""
+    async def one(i, stmt):
+        async with ReadSessionLocal() as s:
+            res = await s.execute(stmt)
+            return list(res.scalars().all()) if i in scalars else res.all()
+    return list(await asyncio.gather(*(one(i, st) for i, st in enumerate(stmts))))
+
+
+async def get_db(request: Request) -> AsyncSession:
+    """FastAPI dependency — yields a DB session per request.
+
+    GET/HEAD requests only read, so they get an autocommit session (no
+    BEGIN/COMMIT round trips). Everything else keeps a normal transaction."""
+    factory = ReadSessionLocal if request.method in ("GET", "HEAD") else AsyncSessionLocal
+    async with factory() as session:
         try:
             yield session
             await session.commit()

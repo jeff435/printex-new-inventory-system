@@ -1,12 +1,12 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
     Area, AreaChart, Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import {
-    AlertTriangle, ArrowUpRight, Download, FileText, FileSpreadsheet, Loader2, PackageX, SlidersHorizontal,
+    AlertTriangle, ArrowUpRight, ChevronLeft, ChevronRight, Download, FileText, FileSpreadsheet, Loader2, PackageX, SlidersHorizontal,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { analyticsApi } from "@/lib/api";
@@ -36,6 +36,104 @@ const STOCK_STYLE: Record<string, { label: string; cls: string }> = {
 };
 
 // ── small building blocks ───────────────────────────────────────────────────
+// ── greeting from the DEVICE clock ──────────────────────────────────────────
+// Uses the local time of whatever device has the app open (browser tab or
+// installed app). Computed after mount so server-rendering never bakes in the
+// server's timezone, and re-checked every 30s so it flips while the app is open.
+//   05:00–11:59 morning · 12:00–16:59 afternoon · 17:00–20:59 evening
+//   21:00–04:59 night (so just after midnight is "night", never "morning")
+function greetingFor(hour: number): string {
+    if (hour >= 5 && hour < 12) return "morning";
+    if (hour >= 12 && hour < 17) return "afternoon";
+    if (hour >= 17 && hour < 21) return "evening";
+    return "night";
+}
+function useGreeting(): string {
+    const [g, setG] = useState("day");
+    useEffect(() => {
+        const tick = () => setG(greetingFor(new Date().getHours()));
+        tick();
+        const id = window.setInterval(tick, 30_000);
+        const onVis = () => { if (document.visibilityState === "visible") tick(); };
+        document.addEventListener("visibilitychange", onVis);
+        window.addEventListener("focus", tick);
+        return () => {
+            window.clearInterval(id);
+            document.removeEventListener("visibilitychange", onVis);
+            window.removeEventListener("focus", tick);
+        };
+    }, []);
+    return g;
+}
+
+// ── swipeable headline figure (dark card) ───────────────────────────────────
+type Slide = { label: string; value: string; badge?: string; sub: string; trend?: { delta: number; text: string } };
+function SwipeFigure({ slides, loading }: { slides: Slide[]; loading: boolean }) {
+    const [i, setI] = useState(0);
+    const start = useRef<{ x: number; y: number } | null>(null);
+    const n = slides.length;
+    const go = (k: number) => setI(((k % n) + n) % n);
+    const onDown = (e: React.PointerEvent) => { start.current = { x: e.clientX, y: e.clientY }; };
+    const onUp = (e: React.PointerEvent) => {
+        const s = start.current; start.current = null;
+        if (!s) return;
+        const dx = e.clientX - s.x, dy = e.clientY - s.y;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(i + (dx < 0 ? 1 : -1));
+    };
+    return (
+        <div
+            data-testid="swipe-figure"
+            className="select-none outline-none"
+            style={{ touchAction: "pan-y" }}
+            tabIndex={0}
+            onPointerDown={onDown}
+            onPointerUp={onUp}
+            onPointerCancel={() => { start.current = null; }}
+            onKeyDown={(e) => { if (e.key === "ArrowLeft") go(i - 1); if (e.key === "ArrowRight") go(i + 1); }}
+        >
+            <div className="overflow-hidden">
+                <div className="flex transition-transform duration-300 ease-out" style={{ transform: `translateX(-${i * 100}%)` }}>
+                    {slides.map((sl, k) => (
+                        <div key={k} className="w-full shrink-0" aria-hidden={k !== i}>
+                            <div className="flex items-start justify-between text-sm text-white/80">
+                                <span>{sl.label}</span>
+                                <SlidersHorizontal size={14} className="opacity-60" />
+                            </div>
+                            {loading ? <Skeleton className="mt-3 h-10 w-40 !bg-white/10" /> : (
+                                <p className="mt-2 text-[34px] font-semibold leading-none tracking-tight">
+                                    {sl.value}
+                                    {sl.badge && <span className="ml-2 align-middle text-[11px] font-medium text-emerald-400">{sl.badge}</span>}
+                                </p>
+                            )}
+                            <p className="mt-1.5 text-[11px] text-white/60">{sl.sub}</p>
+                            {sl.trend && !loading && (
+                                <p className={`mt-1 text-[11px] font-semibold ${sl.trend.delta > 0 ? "text-emerald-400" : sl.trend.delta < 0 ? "text-red-400" : "text-white/50"}`}>
+                                    {sl.trend.delta > 0 ? "▲" : sl.trend.delta < 0 ? "▼" : "–"} {sl.trend.text}
+                                </p>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            </div>
+            {n > 1 && (
+                <div className="mt-2 flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                        {slides.map((_, k) => (
+                            <button key={k} type="button" aria-label={`Show ${slides[k].label}`} onClick={() => go(k)}
+                                className={`h-1.5 rounded-full transition-all ${k === i ? "w-5 bg-white" : "w-1.5 bg-white/35"}`} />
+                        ))}
+                        <span className="ml-2 text-[10px] text-white/45">swipe</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                        <button type="button" aria-label="Previous" onClick={() => go(i - 1)} className="rounded-full p-1 text-white/60 hover:bg-white/10 hover:text-white"><ChevronLeft size={14} /></button>
+                        <button type="button" aria-label="Next" onClick={() => go(i + 1)} className="rounded-full p-1 text-white/60 hover:bg-white/10 hover:text-white"><ChevronRight size={14} /></button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
 function CardShell({ children, className = "" }: { children: React.ReactNode; className?: string }) {
     return <div className={`rounded-[28px] p-5 ${className}`}>{children}</div>;
 }
@@ -81,8 +179,35 @@ export default function AdminOverviewPage() {
     const monthly: any[] = data?.monthly_movement ?? [];
     const categories: any[] = data?.categories ?? [];
 
-    const hour = new Date().getHours();
-    const greeting = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
+    const greeting = useGreeting();
+
+    const unitsOnHand = parts?.units_on_hand ?? 0;
+    const du = Number(parts?.units_change_30d ?? 0);
+    const unitsTrend = { delta: du, text: du === 0 ? "No change in stock in the last 30 days" : `${du > 0 ? "+" : "−"}${nf.format(Math.abs(du))} units in the last 30 days` };
+    const dv = Number(money?.stock_value_change_30d_kes ?? 0);
+    const valueTrend = { delta: dv, text: dv === 0 ? "No change in value in the last 30 days" : `${dv > 0 ? "+" : "−"}${kesCompact(Math.abs(dv))} in the last 30 days` };
+    const dashSlides: Slide[] = [
+        {
+            label: "Total parts",
+            value: nf.format(parts?.total ?? 0),
+            badge: `${nf.format(parts?.in_stock ?? 0)} in stock`,
+            sub: `${nf.format(parts?.low_stock ?? 0)} low · ${nf.format(parts?.out_of_stock ?? 0)} out of stock · ${nf.format(unitsOnHand)} units`,
+            trend: unitsTrend,
+        },
+        privileged
+            ? {
+                label: "Total stock value",
+                value: kesCompact(money?.stock_value_kes),
+                sub: `${kes(money?.stock_value_kes)} · ${usd(money?.stock_cost_usd)} at cost`,
+                trend: valueTrend,
+            }
+            : {
+                label: "Units on hand",
+                value: nf.format(unitsOnHand),
+                sub: `across ${nf.format(parts?.total ?? 0)} parts in the catalogue`,
+                trend: unitsTrend,
+            },
+    ];
 
     const donut = useMemo(() => {
         const key = catMode === "value" && privileged ? "value_kes" : "units";
@@ -161,23 +286,7 @@ export default function AdminOverviewPage() {
                     <div className="grid gap-4 md:grid-cols-3">
                         {/* dark card */}
                         <CardShell className="bg-[#1b1c20] text-white">
-                            <div className="flex items-start justify-between text-sm text-white/80">
-                                <span>{privileged ? "Stock value" : "Units on hand"}</span>
-                                <SlidersHorizontal size={14} className="opacity-60" />
-                            </div>
-                            {isLoading ? <Skeleton className="mt-3 h-10 w-40 !bg-white/10" /> : (
-                                <p className="mt-2 text-[34px] font-semibold leading-none tracking-tight">
-                                    {privileged ? kesCompact(money?.stock_value_kes) : nf.format(parts?.units_on_hand ?? 0)}
-                                    <span className="ml-2 align-middle text-[11px] font-medium text-emerald-400">
-                                        {parts?.in_stock ?? 0} in stock
-                                    </span>
-                                </p>
-                            )}
-                            <p className="mt-1.5 text-[11px] text-white/60">
-                                {privileged
-                                    ? `${usd(money?.stock_cost_usd)} at cost · ${nf.format(parts?.units_on_hand ?? 0)} units`
-                                    : `${parts?.total ?? 0} parts in the catalogue`}
-                            </p>
+                            <SwipeFigure loading={isLoading} slides={dashSlides} />
                             <div className="mt-4 h-[84px] -mx-2">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <AreaChart data={monthly}>

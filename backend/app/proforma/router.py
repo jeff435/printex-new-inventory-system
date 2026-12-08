@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, joinedload
 from typing import Optional, List
 
 from app.database import get_db
@@ -43,7 +43,7 @@ _FULL_VISIBILITY_ROLES = (UserRole.SUPER_ADMIN, UserRole.DIRECTOR)
 def _load_query():
     return select(ProformaInvoice).options(
         selectinload(ProformaInvoice.items),
-        selectinload(ProformaInvoice.created_by),
+        joinedload(ProformaInvoice.created_by),
     )
 
 

@@ -15,6 +15,12 @@ const nextConfig: NextConfig = {
 
   compress: true,
 
+  // Identifies this build. The running app compares it with /api/version to
+  // learn that a newer release is live (see components/UpdateWatcher.tsx).
+  env: {
+    NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_GIT_COMMIT_SHA || String(Date.now()),
+  },
+
   // Photos uploaded without cloud storage are saved by the backend and served
   // from /media. Proxy that path so a relative "/media/…" URL works from any
   // device (laptop, phone on the LAN, a domain) without hard-coding a host.

@@ -1,7 +1,9 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores";
+import { analyticsApi, proformaApi, purchasesApi, expensesApi } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 import BranchSelector from "@/components/admin/BranchSelector";
 import AdminAIWidget from "@/components/admin/AdminAIWidget";
@@ -76,6 +78,30 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
     const pathname = usePathname();
     const [drawerOpen, setDrawerOpen] = useState(false);
     useTheme(); // applies the saved Light / Dark / System choice and follows the device when on System
+    const queryClient = useQueryClient();
+
+    // Warm-up: once signed in, quietly load the code for every page in the menu
+    // and the data behind the busiest ones, so tapping a tab shows it straight
+    // away instead of waiting on the server. (The menu's own links only
+    // prefetch while they are on screen, which a closed phone menu never is.)
+    useEffect(() => {
+        if (!_hasHydrated || !isAuthenticated || !user) return;
+        const role = user.role;
+        const privileged = role === "super_admin" || role === "director";
+        const id = window.setTimeout(() => {
+            NAV.filter((n) => n.roles.includes(role)).forEach((n) => router.prefetch(n.href));
+            const warm = (key: unknown[], fn: () => Promise<any>) =>
+                queryClient.prefetchQuery({ queryKey: key, queryFn: () => fn().then((r: any) => r.data), staleTime: 60_000 });
+            warm(["admin-dashboard"], () => analyticsApi.dashboard());
+            warm(["proforma-invoices", "all"], () => proformaApi.list());
+            if (privileged) {
+                warm(["purchases"], () => purchasesApi.list());
+                warm(["expenses"], () => expensesApi.list());
+            }
+        }, 1200);
+        return () => window.clearTimeout(id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [_hasHydrated, isAuthenticated, user?.id]);
 
     useEffect(() => {
         if (!_hasHydrated) return;

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, joinedload
 from sqlalchemy.exc import ProgrammingError, OperationalError
 from typing import Optional, List
 import re
@@ -45,9 +45,9 @@ async def _fetch_product_with_suppliers(db: AsyncSession, product_id: str):
             select(Product)
             .where(Product.id == product_id)
             .options(
-                selectinload(Product.category).selectinload(Category.children),
-                selectinload(Product.brand),
-                selectinload(Product.suppliers).selectinload(ProductSupplier.supplier),
+                joinedload(Product.category).selectinload(Category.children),
+                joinedload(Product.brand),
+                selectinload(Product.suppliers).joinedload(ProductSupplier.supplier),
             )
         )
         product = result.scalar_one()
@@ -58,8 +58,8 @@ async def _fetch_product_with_suppliers(db: AsyncSession, product_id: str):
             select(Product)
             .where(Product.id == product_id)
             .options(
-                selectinload(Product.category).selectinload(Category.children),
-                selectinload(Product.brand),
+                joinedload(Product.category).selectinload(Category.children),
+                joinedload(Product.brand),
             )
         )
         product = result.scalar_one()
@@ -294,8 +294,8 @@ async def list_products(
     is_manager = current_user is not None and current_user.role in STAFF_ROLES
 
     query = select(Product).options(
-        selectinload(Product.category), selectinload(Product.brand),
-        selectinload(Product.suppliers).selectinload(ProductSupplier.supplier),
+        joinedload(Product.category), joinedload(Product.brand),
+        selectinload(Product.suppliers).joinedload(ProductSupplier.supplier),
     )
 
     if is_manager:
@@ -375,7 +375,7 @@ async def list_products(
         # until the migration is applied.
         await db.rollback()
         fallback_query = select(Product).options(
-            selectinload(Product.category), selectinload(Product.brand),
+            joinedload(Product.category), joinedload(Product.brand),
         )
         if is_manager:
             if status:
@@ -509,9 +509,9 @@ async def _get_product_inner(slug_or_id: str, db: AsyncSession):
             select(Product)
             .where(condition)
             .options(
-                selectinload(Product.category).selectinload(Category.children),
-                selectinload(Product.brand),
-                selectinload(Product.suppliers).selectinload(ProductSupplier.supplier),
+                joinedload(Product.category).selectinload(Category.children),
+                joinedload(Product.brand),
+                selectinload(Product.suppliers).joinedload(ProductSupplier.supplier),
             )
         )
         product = result.scalar_one_or_none()
@@ -666,7 +666,7 @@ async def list_inventory(
 ):
     """Omit branch_id to see stock across every branch — used by directors
     and the super admin for a full-system view."""
-    query = select(InventoryItem).options(selectinload(InventoryItem.product))
+    query = select(InventoryItem).options(joinedload(InventoryItem.product))
 
     if branch_id:
         query = query.where(InventoryItem.branch_id == branch_id)
@@ -715,7 +715,7 @@ async def export_inventory_excel(
     dedicated 'Low Stock' and 'Out of Stock' sheets, honouring the same
     branch/search/status filters as the on-screen table."""
     query = select(InventoryItem).options(
-        selectinload(InventoryItem.product), selectinload(InventoryItem.branch))
+        joinedload(InventoryItem.product), joinedload(InventoryItem.branch))
 
     if branch_id:
         query = query.where(InventoryItem.branch_id == branch_id)
@@ -766,7 +766,7 @@ async def get_branch_inventory(
     query = (
         select(InventoryItem)
         .where(InventoryItem.branch_id == branch_id)
-        .options(selectinload(InventoryItem.product))
+        .options(joinedload(InventoryItem.product))
     )
     if low_stock_only:
         query = query.where(
@@ -797,7 +797,7 @@ async def update_inventory(
     result = await db.execute(
         select(InventoryItem)
         .where(InventoryItem.id == inventory_id)
-        .options(selectinload(InventoryItem.product))
+        .options(joinedload(InventoryItem.product))
     )
     return result.scalar_one()
 
@@ -858,7 +858,7 @@ async def restock(
     result = await db.execute(
         select(InventoryItem)
         .where(InventoryItem.product_id == product_id, InventoryItem.branch_id == branch_id)
-        .options(selectinload(InventoryItem.product))
+        .options(joinedload(InventoryItem.product))
     )
     return result.scalar_one()
 
@@ -928,6 +928,6 @@ async def adjust_stock(
     result = await db.execute(
         select(InventoryItem)
         .where(InventoryItem.product_id == product_id, InventoryItem.branch_id == branch_id)
-        .options(selectinload(InventoryItem.product))
+        .options(joinedload(InventoryItem.product))
     )
     return result.scalar_one()

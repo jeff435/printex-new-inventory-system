@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { clearPersistedQueries } from "@/lib/queryPersist";
 
 interface User {
   id: string;
@@ -85,6 +86,7 @@ export const useAuthStore = create<AuthState>()(
         if (typeof window !== "undefined") {
           localStorage.removeItem("access_token");
           localStorage.removeItem("refresh_token");
+          clearPersistedQueries();
         }
         set({ user: null, isAuthenticated: false });
       },

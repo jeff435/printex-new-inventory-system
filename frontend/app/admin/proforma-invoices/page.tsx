@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { proformaApi, productsApi } from "@/lib/api";
 import { downloadBlob, openPdfBlob, printPdfBlob } from "@/lib/file-export";
@@ -9,7 +9,7 @@ import PartThumb from "@/components/admin/PartThumb";
 import { useTheme } from "@/lib/theme";
 import {
     Plus, X, FileText, Trash2, ChevronDown, ChevronUp,
-    Search, Download, Printer, FileSpreadsheet, Pencil, CalendarDays, Archive,
+    Search, Download, Printer, FileSpreadsheet, Pencil, CalendarDays, Archive, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, PieChart, Pie } from "recharts";
 
@@ -452,6 +452,164 @@ function AddManualPartModal({
     );
 }
 
+// ── Calendar of invoices ────────────────────────────────────────────────────
+// Every invoice sits on the day printed on it (invoice date, falling back to
+// the day it was created). Pick any month/year — including past ones — to see
+// which days had invoices, then click a day to list exactly what was raised.
+const pad2 = (n: number) => String(n).padStart(2, "0");
+function invoiceDay(inv: any): string {
+    if (inv.invoice_date) return String(inv.invoice_date).slice(0, 10);
+    const d = new Date(inv.created_at);
+    return isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+function ProformaCalendar({ invoices, selected, onSelect, onOpen }: {
+    invoices: any[]; selected: string | null; onSelect: (day: string | null) => void; onOpen: (id: string) => void;
+}) {
+    const now = new Date();
+    const [year, setYear] = useState(now.getFullYear());
+    const [month, setMonth] = useState(now.getMonth());
+
+    const byDay = useMemo(() => {
+        const m = new Map<string, any[]>();
+        invoices.forEach((inv) => {
+            const k = invoiceDay(inv);
+            if (!k) return;
+            if (!m.has(k)) m.set(k, []);
+            m.get(k)!.push(inv);
+        });
+        return m;
+    }, [invoices]);
+
+    const first = new Date(year, month, 1);
+    const lead = (first.getDay() + 6) % 7; // Monday-first
+    const daysIn = new Date(year, month + 1, 0).getDate();
+    const cells: (number | null)[] = [...Array(lead).fill(null), ...Array.from({ length: daysIn }, (_, i) => i + 1)];
+    while (cells.length % 7) cells.push(null);
+
+    const monthPrefix = `${year}-${pad2(month + 1)}-`;
+    const monthInvoices = invoices.filter((i) => invoiceDay(i).startsWith(monthPrefix) && i.status !== "void");
+    const monthTotal = monthInvoices.reduce((t, i) => t + (Number(i.total_kes) || 0), 0);
+    const todayKey = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    const step = (d: number) => {
+        const t = new Date(year, month + d, 1);
+        setYear(t.getFullYear()); setMonth(t.getMonth());
+    };
+    const years = useMemo(() => {
+        const ys = new Set<number>([now.getFullYear(), year]);
+        byDay.forEach((_, k) => ys.add(Number(k.slice(0, 4))));
+        return Array.from(ys).sort((a, b) => b - a);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [byDay, year]);
+    const dayList = selected ? byDay.get(selected) ?? [] : [];
+
+    return (
+        <div className="admin-card p-5" data-testid="pi-calendar">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                    <CalendarDays size={16} className="text-gray-500" />
+                    <p className="text-sm font-semibold text-gray-900">Invoice calendar</p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                    <button type="button" aria-label="Previous month" onClick={() => step(-1)} className="rounded-lg border border-gray-200 bg-white p-1.5 text-gray-600 hover:bg-gray-50"><ChevronLeft size={14} /></button>
+                    <select aria-label="Month" value={month} onChange={(e) => setMonth(Number(e.target.value))} className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-semibold text-gray-800">
+                        {MONTHS_LONG.map((m, i) => <option key={m} value={i}>{m}</option>)}
+                    </select>
+                    <select aria-label="Year" value={year} onChange={(e) => setYear(Number(e.target.value))} className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-semibold text-gray-800">
+                        {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                    </select>
+                    <button type="button" aria-label="Next month" onClick={() => step(1)} className="rounded-lg border border-gray-200 bg-white p-1.5 text-gray-600 hover:bg-gray-50"><ChevronRight size={14} /></button>
+                    <button type="button" onClick={() => { setYear(now.getFullYear()); setMonth(now.getMonth()); }} className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">Today</button>
+                </div>
+            </div>
+            <p className="mt-1 text-xs text-gray-500">
+                {MONTHS_LONG[month]} {year}: <span className="font-semibold text-gray-800">{monthInvoices.length} invoice{monthInvoices.length === 1 ? "" : "s"}</span>
+                {monthInvoices.length > 0 && <> · {kes(monthTotal)} quoted</>}
+            </p>
+
+            <div className="mt-3 grid gap-5 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+                <div>
+                    <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                        {WEEK.map((w) => <span key={w}>{w}</span>)}
+                    </div>
+                    <div className="mt-1 grid grid-cols-7 gap-1">
+                        {cells.map((d, i) => {
+                            if (d == null) return <span key={i} />;
+                            const key = `${monthPrefix}${pad2(d)}`;
+                            const list = byDay.get(key);
+                            const isSel = selected === key;
+                            return (
+                                <button key={i} type="button" onClick={() => onSelect(isSel ? null : key)}
+                                    aria-label={`${d} ${MONTHS_LONG[month]} ${year}${list ? `, ${list.length} invoice${list.length === 1 ? "" : "s"}` : ""}`}
+                                    className={`relative flex h-11 flex-col items-center justify-center rounded-xl border text-xs font-medium transition ${
+                                        isSel ? "border-orange-500 bg-orange-500 text-white"
+                                            : list ? "border-orange-200 bg-orange-50 text-gray-900 hover:border-orange-400"
+                                                : "border-transparent text-gray-600 hover:bg-gray-100"
+                                    } ${key === todayKey && !isSel ? "ring-1 ring-gray-400" : ""}`}>
+                                    <span>{d}</span>
+                                    {list && <span className={`text-[9px] font-bold leading-none ${isSel ? "text-white" : "text-orange-600"}`}>{list.length} PI</span>}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                <div className="min-w-0">
+                    {selected ? (
+                        <>
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-sm font-semibold text-gray-900">{niceDate(selected)}</p>
+                                <button type="button" onClick={() => onSelect(null)} className="text-xs font-semibold text-gray-500 hover:text-gray-800">Clear</button>
+                            </div>
+                            {dayList.length === 0 ? (
+                                <p className="mt-2 text-sm text-gray-400">No proforma invoice was raised on this day.</p>
+                            ) : (
+                                <ul className="mt-2 space-y-2">
+                                    {dayList.map((inv) => (
+                                        <li key={inv.id}>
+                                            <button type="button" onClick={() => onOpen(inv.id)}
+                                                className="flex w-full items-center justify-between gap-3 rounded-xl border border-gray-200 px-3 py-2 text-left hover:bg-gray-50">
+                                                <span className="min-w-0">
+                                                    <span className="block text-sm font-semibold text-gray-900">{inv.pi_number}</span>
+                                                    <span className="block truncate text-xs text-gray-500">{inv.customer_name}</span>
+                                                </span>
+                                                <span className="shrink-0 text-right">
+                                                    <span className="block text-sm font-semibold text-gray-900">{kes(inv.total_kes)}</span>
+                                                    <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${STATUS_COLORS[inv.status]}`}>{inv.status}</span>
+                                                </span>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </>
+                    ) : monthInvoices.length === 0 ? (
+                        <p className="text-sm text-gray-400">No invoices in {MONTHS_LONG[month]} {year}. Use the arrows or the month and year lists to look at another month.</p>
+                    ) : (
+                        <>
+                            <p className="text-sm font-semibold text-gray-900">Raised in {MONTHS_LONG[month]} {year}</p>
+                            <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                                {monthInvoices.slice().sort((a, b) => invoiceDay(a).localeCompare(invoiceDay(b))).map((inv) => (
+                                    <li key={inv.id}>
+                                        <button type="button" onClick={() => onSelect(invoiceDay(inv))}
+                                            className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-gray-50">
+                                            <span className="w-24 shrink-0 font-semibold text-orange-600">{niceDate(invoiceDay(inv)).replace(/^\w+, /, "")}</span>
+                                            <span className="min-w-0 flex-1 truncate text-gray-700">{inv.pi_number} · {inv.customer_name}</span>
+                                            <span className="shrink-0 font-medium text-gray-900">{kes(inv.total_kes)}</span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        </>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
 // ── Main page ───────────────────────────────────────────────────────────────
 
 export default function ProformaInvoicesPage() {
@@ -462,6 +620,7 @@ export default function ProformaInvoicesPage() {
     const [editingId, setEditingId] = useState<string | null>(null);
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [statusFilter, setStatusFilter] = useState("all");
+    const [dayFilter, setDayFilter] = useState<string | null>(null);
     const [busyExportId, setBusyExportId] = useState<string | null>(null);
     const [addPartModalOpen, setAddPartModalOpen] = useState(false);
     const [addManualModalOpen, setAddManualModalOpen] = useState(false);
@@ -742,7 +901,7 @@ export default function ProformaInvoicesPage() {
         }
     };
 
-    const invoices = data || [];
+    const invoices = (data || []).filter((inv: any) => !dayFilter || invoiceDay(inv) === dayFilter);
     const saving = createMutation.isPending || updateMutation.isPending;
 
     return (
@@ -781,6 +940,13 @@ export default function ProformaInvoicesPage() {
             </div>
 
             <ProformaOverview invoices={allInvoices ?? []} />
+
+            <ProformaCalendar
+                invoices={allInvoices ?? []}
+                selected={dayFilter}
+                onSelect={setDayFilter}
+                onOpen={(id) => { setExpandedId(id); document.getElementById(`pi-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }}
+            />
 
             {showForm && (
                 <div className="admin-card p-4 space-y-4">
@@ -947,6 +1113,13 @@ export default function ProformaInvoicesPage() {
                 </div>
             )}
 
+            {dayFilter && (
+                <div className="flex items-center gap-2 text-xs text-gray-600">
+                    <span>Showing invoices dated <b className="text-gray-900">{niceDate(dayFilter)}</b></span>
+                    <button type="button" onClick={() => setDayFilter(null)} className="rounded-full border border-gray-200 bg-white px-2 py-0.5 font-semibold hover:bg-gray-50">Show all</button>
+                </div>
+            )}
+
             {isLoading ? (
                 <div className="space-y-2" aria-busy="true">
                     {[0, 1, 2].map((i) => <div key={i} className="admin-card h-[68px] animate-pulse bg-white/70" />)}
@@ -965,7 +1138,7 @@ export default function ProformaInvoicesPage() {
             ) : invoices.length === 0 ? (
                 <div className="admin-card p-8 text-center text-gray-400">
                     <FileText size={28} className="mx-auto mb-2 opacity-40" />
-                    <p className="text-sm">No proforma invoices yet.</p>
+                    <p className="text-sm">{dayFilter ? `No proforma invoices on ${niceDate(dayFilter)}.` : "No proforma invoices yet."}</p>
                 </div>
             ) : (
                 <div className="space-y-2">
@@ -974,7 +1147,7 @@ export default function ProformaInvoicesPage() {
                         const canEdit = inv.status === "draft" && (canSeeAll || inv.created_by_id === user?.id);
                         const exportBusy = busyExportId === inv.id;
                         return (
-                            <div key={inv.id} className="admin-card p-4">
+                            <div key={inv.id} id={`pi-${inv.id}`} className="admin-card p-4">
                                 <button
                                     onClick={() => setExpandedId(expanded ? null : inv.id)}
                                     className="w-full flex items-center justify-between gap-3 text-left"

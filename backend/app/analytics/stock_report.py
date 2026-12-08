@@ -19,7 +19,7 @@ from typing import Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, joinedload
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -71,7 +71,7 @@ async def build_rows(db: AsyncSession, show_price: bool, branch_id: Optional[str
 
     q = (select(Product, inv.c.qty, inv.c.reserved, inv.c.rp)
          .outerjoin(inv, inv.c.pid == Product.id)
-         .options(selectinload(Product.category)))
+         .options(joinedload(Product.category)))
     rows = []
     for p, qty, reserved, rp in (await db.execute(q)).all():
         qty, reserved, rp = int(qty or 0), int(reserved or 0), int(rp or 0)

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, joinedload
 from typing import Optional, List
 import uuid
 import shortuuid
@@ -514,7 +514,7 @@ async def list_purchases(
     status: Optional[str] = Query(None),
     supplier_id: Optional[str] = Query(None),
 ):
-    query = select(Purchase).options(selectinload(Purchase.items).selectinload(PurchaseItem.product), selectinload(Purchase.supplier))
+    query = select(Purchase).options(selectinload(Purchase.items).joinedload(PurchaseItem.product), joinedload(Purchase.supplier))
     if status:
         query = query.where(Purchase.status == status.lower())
     if supplier_id:
@@ -531,7 +531,7 @@ async def get_purchase(
 ):
     result = await db.execute(
         select(Purchase).where(Purchase.id == purchase_id)
-        .options(selectinload(Purchase.items).selectinload(PurchaseItem.product), selectinload(Purchase.supplier))
+        .options(selectinload(Purchase.items).joinedload(PurchaseItem.product), joinedload(Purchase.supplier))
     )
     purchase = result.scalar_one_or_none()
     if not purchase:
@@ -547,7 +547,7 @@ async def export_purchase_pdf(
 ):
     result = await db.execute(
         select(Purchase).where(Purchase.id == purchase_id)
-        .options(selectinload(Purchase.items).selectinload(PurchaseItem.product), selectinload(Purchase.supplier))
+        .options(selectinload(Purchase.items).joinedload(PurchaseItem.product), joinedload(Purchase.supplier))
     )
     purchase = result.scalar_one_or_none()
     if not purchase:
@@ -567,7 +567,7 @@ async def export_purchase_excel(
 ):
     result = await db.execute(
         select(Purchase).where(Purchase.id == purchase_id)
-        .options(selectinload(Purchase.items).selectinload(PurchaseItem.product), selectinload(Purchase.supplier))
+        .options(selectinload(Purchase.items).joinedload(PurchaseItem.product), joinedload(Purchase.supplier))
     )
     purchase = result.scalar_one_or_none()
     if not purchase:
@@ -618,7 +618,7 @@ async def create_purchase(
 
     result = await db.execute(
         select(Purchase).where(Purchase.id == purchase.id)
-        .options(selectinload(Purchase.items).selectinload(PurchaseItem.product), selectinload(Purchase.supplier))
+        .options(selectinload(Purchase.items).joinedload(PurchaseItem.product), joinedload(Purchase.supplier))
     )
     return result.scalar_one()
 
@@ -634,7 +634,7 @@ async def receive_purchase(
     purchase's branch and writes a StockMovement (GOODS_RECEIVED) for each."""
     result = await db.execute(
         select(Purchase).where(Purchase.id == purchase_id)
-        .options(selectinload(Purchase.items).selectinload(PurchaseItem.product), selectinload(Purchase.supplier))
+        .options(selectinload(Purchase.items).joinedload(PurchaseItem.product), joinedload(Purchase.supplier))
     )
     purchase = result.scalar_one_or_none()
     if not purchase:
@@ -716,7 +716,7 @@ async def receive_purchase(
 
     result = await db.execute(
         select(Purchase).where(Purchase.id == purchase_id)
-        .options(selectinload(Purchase.items).selectinload(PurchaseItem.product), selectinload(Purchase.supplier))
+        .options(selectinload(Purchase.items).joinedload(PurchaseItem.product), joinedload(Purchase.supplier))
     )
     return result.scalar_one()
 
@@ -737,7 +737,7 @@ async def cancel_purchase(
 
     result = await db.execute(
         select(Purchase).where(Purchase.id == purchase_id)
-        .options(selectinload(Purchase.items).selectinload(PurchaseItem.product), selectinload(Purchase.supplier))
+        .options(selectinload(Purchase.items).joinedload(PurchaseItem.product), joinedload(Purchase.supplier))
     )
     return result.scalar_one()
 

@@ -290,8 +290,7 @@ export default function AdminInventoryPage() {
                             <thead>
                                 <tr className="border-b border-gray-100 bg-gray-50/80">
                                     <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Product</th>
-                                    <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Price (KES)</th>
-                                    {showUsd && <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Buying (USD)</th>}
+                                    <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">{showUsd ? "Price (KES) + USD" : "Price (KES)"}</th>
                                     <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">On Hand</th>
                                     <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Reserved</th>
                                     <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Available</th>
@@ -318,12 +317,12 @@ export default function AdminInventoryPage() {
                                             </td>
                                             <td className="px-4 py-3 text-right whitespace-nowrap text-gray-700">
                                                 {item.product?.price_kes ? `KSh ${(item.product.price_kes / 100).toLocaleString("en-KE", { maximumFractionDigits: 2 })}` : <span className="text-gray-400">—</span>}
+                                                {showUsd && item.product?.buying_price_usd != null && item.product.buying_price_usd > 0 && (
+                                                    <span className="ml-2 text-xs font-extrabold text-orange-500" title="Buying price in US dollars">
+                                                        ${(item.product.buying_price_usd / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                                                    </span>
+                                                )}
                                             </td>
-                                            {showUsd && (
-                                                <td className="px-4 py-3 text-right whitespace-nowrap text-gray-700">
-                                                    {item.product?.buying_price_usd != null ? `$${(item.product.buying_price_usd / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : <span className="text-gray-400">—</span>}
-                                                </td>
-                                            )}
                                             <td className="px-4 py-3 text-center font-bold text-gray-900">
                                                 <OnHandCell item={item} branchId={item.branch_id} />
                                             </td>

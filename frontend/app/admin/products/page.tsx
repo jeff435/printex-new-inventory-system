@@ -10,7 +10,7 @@ import {
     Power, Tag, Ruler, Boxes,
 } from "lucide-react";
 import Link from "next/link";
-import PartThumb, { imageUrls } from "@/components/admin/PartThumb";
+import PartThumb, { imageItems, imageLabel } from "@/components/admin/PartThumb";
 
 const INK = "#14151a";
 const ACCENT = "#ff3d00";
@@ -41,9 +41,23 @@ function StockBadge({ status, qty }: { status: string; qty?: number }) {
 }
 
 /** Image that tilts toward the pointer — the "alive" feel on cards and in the viewer. */
-function TiltImage({ src, alt, strength = 8, className = "" }: { src?: string | null; alt: string; strength?: number; className?: string }) {
+/** Stable 0–99 number from a string, so a part keeps the same crop on every visit. */
+function hash100(s: string) {
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h % 100;
+}
+
+function TiltImage({ src, alt, strength = 8, className = "", variant }: { src?: string | null; alt: string; strength?: number; className?: string; variant?: string }) {
     const ref = useRef<HTMLDivElement>(null);
     const [failed, setFailed] = useState(false);
+    // Many parts of one type share a photo of that type; a different crop per
+    // part keeps the grid from looking like the same picture repeated.
+    const h = variant && src?.includes("/parts/photos/") ? hash100(variant) : null;
+    const imgStyle = h === null ? undefined : {
+        objectPosition: `${15 + (h * 7) % 70}% ${15 + (h * 13) % 70}%`,
+        transform: `scale(${1.12 + (h % 25) / 100})`,
+    };
     const move = (e: React.PointerEvent) => {
         const el = ref.current;
         if (!el) return;
@@ -58,7 +72,7 @@ function TiltImage({ src, alt, strength = 8, className = "" }: { src?: string | 
             <div ref={ref} className="h-full w-full transition-transform duration-200 ease-out will-change-transform">
                 {src && !failed ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+                    <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} style={imgStyle} className="h-full w-full object-cover" />
                 ) : (
                     <div className="flex h-full w-full items-center justify-center bg-[#f1f2f4] text-[#a0a4ab]"><Package size={28} /></div>
                 )}
@@ -86,8 +100,9 @@ function PartDrawer({
         return () => window.removeEventListener("keydown", h);
     }, [onClose]);
 
-    const imgs = p ? imageUrls(p) : [];
-    const labels = ["Studio render", "Technical blueprint", "Detail", "Detail"];
+    const items = p ? imageItems(p) : [];
+    const imgs = items.map((i) => i.url);
+    const current = items[active];
     const tags: string[] = (p?.tags ?? []).map((t: any) => (typeof t === "string" ? t : t?.name)).filter(Boolean);
 
     return (
@@ -114,13 +129,23 @@ function PartDrawer({
                                             key={u + i}
                                             onClick={() => setActive(i)}
                                             className={`group relative h-16 w-16 overflow-hidden rounded-2xl ring-2 transition ${i === active ? "ring-[#ff3d00]" : "ring-transparent hover:ring-black/10"}`}
-                                            title={labels[i] ?? `Image ${i + 1}`}
+                                            title={imageLabel(u)}
                                         >
                                             <PartThumb src={u} alt={`${p.name} ${i + 1}`} className="h-full w-full" />
                                         </button>
                                     ))}
-                                    <span className="ml-1 self-center text-xs text-[#6b7078]">{labels[active] ?? `Image ${active + 1}`}</span>
+                                    <span className="ml-1 self-center text-xs text-[#6b7078]">{imgs[active] ? imageLabel(imgs[active]) : ""}</span>
                                 </div>
+                            )}
+                            {current?.alt && imgs[active]?.includes("/parts/photos/") && (
+                                <p className="mt-2 px-1 text-[11px] leading-snug text-[#8b8f97]">
+                                    A photo of this type of part, not the exact item.{" "}
+                                    {current.credit_url ? (
+                                        <a href={current.credit_url} target="_blank" rel="noreferrer" className="underline">
+                                            {current.alt.replace(/^.*representative photo \(/, "").replace(/\)$/, "")}
+                                        </a>
+                                    ) : null}
+                                </p>
                             )}
                         </div>
 
@@ -213,7 +238,8 @@ function ProductsInner() {
     useAdminBranchStore(); // keep the store subscribed so branch switches re-render
 
     const canManage = user?.role === "super_admin" || user?.role === "director" || user?.role === "secretary";
-    const canSeeCost = user?.role === "super_admin" || user?.role === "director";
+    // Same as the original parts table: every staff role saw the buying cost.
+    const canSeeCost = canManage;
 
     const [search, setSearch] = useState(params.get("search") ?? "");
     const [debounced, setDebounced] = useState(search);
@@ -397,8 +423,11 @@ function ProductsInner() {
                         <div key={p.id} className="group relative overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-lg">
                             <button onClick={() => setOpenId(p.id)} className="block w-full text-left">
                                 <div className="relative">
-                                    <TiltImage src={p.thumbnail_url} alt={p.name} className="aspect-square w-full bg-[#f1f2f4]" />
+                                    <TiltImage src={p.thumbnail_url} alt={p.name} variant={p.id} className="aspect-square w-full bg-[#f1f2f4]" />
                                     <div className="absolute left-2.5 top-2.5"><StockBadge status={p.stock_status} qty={p.quantity_on_hand} /></div>
+                                    <span className="absolute bottom-2.5 left-2.5 max-w-[85%] truncate rounded-lg bg-black/70 px-2 py-1 font-mono text-[11px] font-semibold text-white backdrop-blur">
+                                        {p.part_number || p.sku}
+                                    </span>
                                 </div>
                                 <div className="p-3.5">
                                     {p.category_name && <p className="mb-0.5 text-[11px] font-medium uppercase tracking-wide text-[#8b8f97]">{p.category_name}</p>}

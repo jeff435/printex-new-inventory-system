@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAdminBranchStore } from "@/stores";
 import toast from "react-hot-toast";
+import PartThumb from "@/components/admin/PartThumb";
 import { Search, Plus, Minus, Printer, FileSpreadsheet, Loader2, AlertTriangle, PackageX } from "lucide-react";
 
 type StockStatus = "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
@@ -232,10 +233,15 @@ export default function AdminInventoryPage() {
                                     return (
                                         <tr key={item.id} className="hover:bg-blue-50/40 transition-colors">
                                             <td className="px-4 py-3">
-                                                <p className="font-medium text-gray-900 line-clamp-1">{item.product?.name}</p>
-                                                <p className="text-xs text-gray-400 font-mono">
-                                                    {item.product?.part_number ? `${item.product.part_number} · ` : ""}{item.product?.sku}
-                                                </p>
+                                                <div className="flex items-center gap-3">
+                                                    <PartThumb src={item.product?.thumbnail_url} alt={item.product?.name ?? "Part"} className="h-11 w-11 rounded-xl" />
+                                                    <div className="min-w-0">
+                                                        <p className="font-medium text-gray-900 line-clamp-1">{item.product?.name}</p>
+                                                        <p className="text-xs text-gray-400 font-mono">
+                                                            {item.product?.part_number ? `${item.product.part_number} · ` : ""}{item.product?.sku}
+                                                        </p>
+                                                    </div>
+                                                </div>
                                             </td>
                                             <td className="px-4 py-3 text-center font-bold text-gray-900">{item.quantity_on_hand}</td>
                                             <td className="px-4 py-3 text-center text-gray-500">{item.quantity_reserved}</td>

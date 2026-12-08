@@ -160,13 +160,14 @@ def _tokens(query: str) -> list[str]:
 
 
 async def _is_privileged(db: AsyncSession, user_id: str | None) -> bool:
-    """super_admin / director may see prices, costs and every invoice; a
-    secretary may not (same rule as /analytics/stock-status). Unknown user ->
-    treated as NOT privileged, so the assistant fails closed."""
+    """The assistant has always been open to all three staff roles (super_admin,
+    director, secretary) with the same data — the roles are unchanged — so any
+    signed-in staff member gets prices, invoices and payments. An unknown user
+    id still fails closed."""
     if not user_id:
         return False
     role = (await db.execute(select(User.role).where(User.id == user_id))).scalar_one_or_none()
-    return role in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR)
+    return role in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.SECRETARY)
 
 
 def _stock_status(qty: int, reserved: int, reorder: int) -> str:

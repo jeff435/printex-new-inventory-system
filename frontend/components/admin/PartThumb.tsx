@@ -12,6 +12,27 @@ export function imageUrls(product: { images?: any[]; thumbnail_url?: string | nu
     return list;
 }
 
+export type PartImage = { url: string; alt?: string; credit_url?: string | null };
+
+/** Same as imageUrls but keeps each image's alt text and photo-credit link. */
+export function imageItems(product: { images?: any[]; thumbnail_url?: string | null }): PartImage[] {
+    const items: PartImage[] = (product.images ?? [])
+        .map((i: any) => (typeof i === "string" ? { url: i } : i && i.url ? { url: i.url, alt: i.alt, credit_url: i.credit_url } : null))
+        .filter(Boolean) as PartImage[];
+    if (product.thumbnail_url && !items.some((i) => i.url === product.thumbnail_url)) {
+        items.unshift({ url: product.thumbnail_url });
+    }
+    return items;
+}
+
+/** Human label for a gallery image, from where it lives. */
+export function imageLabel(url: string): string {
+    if (url.includes("/parts/photos/")) return "Representative photo";
+    if (url.includes("-render")) return "Studio render";
+    if (url.includes("-blueprint")) return "Technical blueprint";
+    return "Photo";
+}
+
 /** Square part picture with a graceful fallback if the file is missing. */
 export default function PartThumb({
     src, alt, className = "h-10 w-10 rounded-xl",

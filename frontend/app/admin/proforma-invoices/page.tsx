@@ -5,6 +5,7 @@ import { proformaApi, productsApi } from "@/lib/api";
 import { downloadBlob, openPdfBlob, printPdfBlob } from "@/lib/file-export";
 import { useAuthStore, usePendingPiStore, useAdminBranchStore } from "@/stores";
 import toast from "react-hot-toast";
+import PartThumb from "@/components/admin/PartThumb";
 import {
     Plus, X, FileText, Trash2, ChevronDown, ChevronUp,
     Search, Download, Printer, FileSpreadsheet, Pencil,
@@ -105,16 +106,19 @@ function ProductSearchBox({
                                 setQuery(p.name);
                                 setOpen(false);
                             }}
-                            className="w-full text-left px-3 py-2 text-xs hover:bg-blue-50 border-b border-gray-50 last:border-0"
+                            className="w-full flex items-center gap-2.5 text-left px-3 py-2 text-xs hover:bg-blue-50 border-b border-gray-50 last:border-0"
                         >
-                            <p className="font-medium text-gray-800 truncate">
-                                {p.part_number && <span className="text-blue-600 font-mono">{p.part_number}</span>}
-                                {p.part_number && " — "}
-                                {p.name}
-                            </p>
-                            <p className="text-gray-400">
-                                {p.sku} · {p.needs_pricing ? "Not yet priced" : kes(p.price_kes)}
-                            </p>
+                            <PartThumb src={p.thumbnail_url} alt={p.name} className="h-9 w-9 rounded-lg" />
+                            <div className="min-w-0">
+                                <p className="font-medium text-gray-800 truncate">
+                                    {p.part_number && <span className="text-blue-600 font-mono">{p.part_number}</span>}
+                                    {p.part_number && " — "}
+                                    {p.name}
+                                </p>
+                                <p className="text-gray-400">
+                                    {p.sku} · {p.needs_pricing ? "Not yet priced" : kes(p.price_kes)}
+                                </p>
+                            </div>
                         </button>
                     ))}
                 </div>
@@ -196,7 +200,8 @@ function AddPartModal({
                                         className={`w-full flex items-center justify-between gap-3 text-left px-3 py-2.5 rounded-xl transition-colors ${added ? "bg-green-50" : "hover:bg-gray-50"
                                             }`}
                                     >
-                                        <div className="min-w-0">
+                                        <PartThumb src={p.thumbnail_url} alt={p.name} className="h-11 w-11 rounded-xl" />
+                                        <div className="min-w-0 flex-1">
                                             <p className="text-sm font-medium text-gray-900 truncate">
                                                 {p.part_number && (
                                                     <span className="text-blue-600 font-mono mr-1">{p.part_number}</span>

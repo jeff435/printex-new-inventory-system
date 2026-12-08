@@ -25,6 +25,14 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "frontend" / "public" / "parts"
 MEDIA_JSON = ROOT / "backend" / "app" / "scripts" / "part_media.json"
 
+# Real photographs (openly licensed, from Wikimedia Commons) live in parts/photos/<kind>.jpg
+# with their licence + author recorded in credits.json (written by scripts/fetch_part_photos.py).
+PHOTOS_DIR = OUT_DIR / "photos"
+_credits_file = PHOTOS_DIR / "credits.json"
+PHOTO_CREDITS = json.loads(_credits_file.read_text(encoding="utf-8")) if _credits_file.exists() else {}
+# Part types that have no photo of their own borrow a closely related one.
+PHOTO_FALLBACK = {"diaphragm": "bellows", "cam": "bearing"}
+
 # ── part-type detection ──────────────────────────────────────────────────────
 RULES = [
     ("sponge", r"sponge"),
@@ -563,12 +571,25 @@ def main():
         (OUT_DIR / f"{slug}-render.svg").write_text(render_svg(kind, name, part_no, accent, seed, part.get("sku") or ""), encoding="utf-8")
         (OUT_DIR / f"{slug}-blueprint.svg").write_text(blueprint_svg(kind, name, part_no, accent, seed, part.get("sku") or ""), encoding="utf-8")
         desc, short, tags = build_description(name, part_no, kind, col, machine_tags(name))
+        images = [
+            {"url": f"/parts/{slug}-render.svg", "alt": f"{name} — studio render"},
+            {"url": f"/parts/{slug}-blueprint.svg", "alt": f"{name} — technical view"},
+        ]
+        thumb = f"/parts/{slug}-render.svg"
+        # A real, openly licensed photo of this TYPE of part (see parts/photos/credits.json)
+        # leads the gallery. It is representative, not the exact item — the alt text says so.
+        pk = PHOTO_FALLBACK.get(kind, kind)
+        if pk in PHOTO_CREDITS:
+            c = PHOTO_CREDITS[pk]
+            images.insert(0, {
+                "url": f"/parts/photos/{pk}.jpg",
+                "alt": f"{name} — representative photo ({c['license']}, {c['artist'] or 'Wikimedia Commons'})",
+                "credit_url": c.get("page"),
+            })
+            thumb = f"/parts/photos/{pk}.jpg"
         media[part["sku"]] = {
-            "thumbnail_url": f"/parts/{slug}-render.svg",
-            "images": [
-                {"url": f"/parts/{slug}-render.svg", "alt": f"{name} — studio render"},
-                {"url": f"/parts/{slug}-blueprint.svg", "alt": f"{name} — technical view"},
-            ],
+            "thumbnail_url": thumb,
+            "images": images,
             "description": desc,
             "short_description": short,
             "tags": tags,

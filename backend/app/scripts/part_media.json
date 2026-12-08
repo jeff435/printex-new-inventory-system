@@ -1,7 +1,12 @@
 {
  "PTX-A001": {
-  "thumbnail_url": "/parts/ptx-a001-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Control Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a001-render.svg",
     "alt": "Control Valve — studio render"
@@ -20,8 +25,13 @@
   ]
  },
  "PTX-A002": {
-  "thumbnail_url": "/parts/ptx-a002-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Control Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a002-render.svg",
     "alt": "Control Valve — studio render"
@@ -40,8 +50,13 @@
   ]
  },
  "PTX-A003": {
-  "thumbnail_url": "/parts/ptx-a003-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Control Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a003-render.svg",
     "alt": "Control Valve — studio render"
@@ -60,8 +75,13 @@
   ]
  },
  "PTX-A004": {
-  "thumbnail_url": "/parts/ptx-a004-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Vibrator Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a004-render.svg",
     "alt": "Vibrator Valve — studio render"
@@ -80,8 +100,13 @@
   ]
  },
  "PTX-A005": {
-  "thumbnail_url": "/parts/ptx-a005-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Vibrator Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a005-render.svg",
     "alt": "Vibrator Valve — studio render"
@@ -100,8 +125,13 @@
   ]
  },
  "PTX-A006": {
-  "thumbnail_url": "/parts/ptx-a006-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Vibrator Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a006-render.svg",
     "alt": "Vibrator Valve — studio render"
@@ -120,8 +150,13 @@
   ]
  },
  "PTX-A007": {
-  "thumbnail_url": "/parts/ptx-a007-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Vibrator Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a007-render.svg",
     "alt": "Vibrator Valve — studio render"
@@ -140,8 +175,13 @@
   ]
  },
  "PTX-A008": {
-  "thumbnail_url": "/parts/ptx-a008-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Vibrator Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a008-render.svg",
     "alt": "Vibrator Valve — studio render"
@@ -160,8 +200,13 @@
   ]
  },
  "PTX-A009": {
-  "thumbnail_url": "/parts/ptx-a009-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Vibrator Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a009-render.svg",
     "alt": "Vibrator Valve — studio render"
@@ -180,8 +225,13 @@
   ]
  },
  "PTX-A010": {
-  "thumbnail_url": "/parts/ptx-a010-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Vibrator Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a010-render.svg",
     "alt": "Vibrator Valve — studio render"
@@ -200,8 +250,13 @@
   ]
  },
  "PTX-A011": {
-  "thumbnail_url": "/parts/ptx-a011-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Solenoid Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a011-render.svg",
     "alt": "Solenoid Valve — studio render"
@@ -220,8 +275,13 @@
   ]
  },
  "PTX-A012": {
-  "thumbnail_url": "/parts/ptx-a012-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Solenoid Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a012-render.svg",
     "alt": "Solenoid Valve — studio render"
@@ -240,8 +300,13 @@
   ]
  },
  "PTX-A013": {
-  "thumbnail_url": "/parts/ptx-a013-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Pneumatic Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a013-render.svg",
     "alt": "Pneumatic Valve — studio render"
@@ -260,8 +325,13 @@
   ]
  },
  "PTX-A014": {
-  "thumbnail_url": "/parts/ptx-a014-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Pneumatic Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a014-render.svg",
     "alt": "Pneumatic Valve — studio render"
@@ -280,8 +350,13 @@
   ]
  },
  "PTX-A015": {
-  "thumbnail_url": "/parts/ptx-a015-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Pneumatic Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a015-render.svg",
     "alt": "Pneumatic Valve — studio render"
@@ -300,8 +375,13 @@
   ]
  },
  "PTX-A016": {
-  "thumbnail_url": "/parts/ptx-a016-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Pneumatic Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a016-render.svg",
     "alt": "Pneumatic Valve — studio render"
@@ -320,8 +400,13 @@
   ]
  },
  "PTX-A017": {
-  "thumbnail_url": "/parts/ptx-a017-render.svg",
+  "thumbnail_url": "/parts/photos/cylinder.jpg",
   "images": [
+   {
+    "url": "/parts/photos/cylinder.jpg",
+    "alt": "Pneumatic Cylinder — representative photo (CC BY-SA 4.0, Grummelbacke)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Pneumatic_cylinder.jpg"
+   },
    {
     "url": "/parts/ptx-a017-render.svg",
     "alt": "Pneumatic Cylinder — studio render"
@@ -339,8 +424,13 @@
   ]
  },
  "PTX-A018": {
-  "thumbnail_url": "/parts/ptx-a018-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Control Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a018-render.svg",
     "alt": "Control Valve — studio render"
@@ -359,8 +449,13 @@
   ]
  },
  "PTX-A019": {
-  "thumbnail_url": "/parts/ptx-a019-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Cylinder Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a019-render.svg",
     "alt": "Cylinder Valve — studio render"
@@ -379,8 +474,13 @@
   ]
  },
  "PTX-A020": {
-  "thumbnail_url": "/parts/ptx-a020-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Solenoid Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a020-render.svg",
     "alt": "Solenoid Valve — studio render"
@@ -399,8 +499,13 @@
   ]
  },
  "PTX-A021": {
-  "thumbnail_url": "/parts/ptx-a021-render.svg",
+  "thumbnail_url": "/parts/photos/piston.jpg",
   "images": [
+   {
+    "url": "/parts/photos/piston.jpg",
+    "alt": "Piston — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:N%C3%BCral_piston_H268X_-3985.jpg"
+   },
    {
     "url": "/parts/ptx-a021-render.svg",
     "alt": "Piston — studio render"
@@ -418,8 +523,13 @@
   ]
  },
  "PTX-A022": {
-  "thumbnail_url": "/parts/ptx-a022-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Solenoid Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a022-render.svg",
     "alt": "Solenoid Valve — studio render"
@@ -438,8 +548,13 @@
   ]
  },
  "PTX-A023": {
-  "thumbnail_url": "/parts/ptx-a023-render.svg",
+  "thumbnail_url": "/parts/photos/cylinder.jpg",
   "images": [
+   {
+    "url": "/parts/photos/cylinder.jpg",
+    "alt": "Pneumatic Cylinder — representative photo (CC BY-SA 4.0, Grummelbacke)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Pneumatic_cylinder.jpg"
+   },
    {
     "url": "/parts/ptx-a023-render.svg",
     "alt": "Pneumatic Cylinder — studio render"
@@ -457,8 +572,13 @@
   ]
  },
  "PTX-A024": {
-  "thumbnail_url": "/parts/ptx-a024-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Solenoid Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a024-render.svg",
     "alt": "Solenoid Valve — studio render"
@@ -477,8 +597,13 @@
   ]
  },
  "PTX-A025": {
-  "thumbnail_url": "/parts/ptx-a025-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Solenoid Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a025-render.svg",
     "alt": "Solenoid Valve — studio render"
@@ -497,8 +622,13 @@
   ]
  },
  "PTX-A026": {
-  "thumbnail_url": "/parts/ptx-a026-render.svg",
+  "thumbnail_url": "/parts/photos/valve.jpg",
   "images": [
+   {
+    "url": "/parts/photos/valve.jpg",
+    "alt": "Pneumatic Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg"
+   },
    {
     "url": "/parts/ptx-a026-render.svg",
     "alt": "Pneumatic Valve — studio render"
@@ -517,8 +647,13 @@
   ]
  },
  "PTX-A027": {
-  "thumbnail_url": "/parts/ptx-a027-render.svg",
+  "thumbnail_url": "/parts/photos/piston.jpg",
   "images": [
+   {
+    "url": "/parts/photos/piston.jpg",
+    "alt": "Piston — representative photo (CC BY-SA 4.0, Raimond Spekking)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:N%C3%BCral_piston_H268X_-3985.jpg"
+   },
    {
     "url": "/parts/ptx-a027-render.svg",
     "alt": "Piston — studio render"
@@ -536,8 +671,13 @@
   ]
  },
  "PTX-B001": {
-  "thumbnail_url": "/parts/ptx-b001-render.svg",
+  "thumbnail_url": "/parts/photos/bellows.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bellows.jpg",
+    "alt": "SM52 Bellows — representative photo (CC BY-SA 3.0, The Yeti (talk))",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flanged_Rubber_Bellows.jpg"
+   },
    {
     "url": "/parts/ptx-b001-render.svg",
     "alt": "SM52 Bellows — studio render"
@@ -557,8 +697,13 @@
   ]
  },
  "PTX-B002": {
-  "thumbnail_url": "/parts/ptx-b002-render.svg",
+  "thumbnail_url": "/parts/photos/bellows.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bellows.jpg",
+    "alt": "SM74 Bellows — representative photo (CC BY-SA 3.0, The Yeti (talk))",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flanged_Rubber_Bellows.jpg"
+   },
    {
     "url": "/parts/ptx-b002-render.svg",
     "alt": "SM74 Bellows — studio render"
@@ -578,8 +723,13 @@
   ]
  },
  "PTX-B003": {
-  "thumbnail_url": "/parts/ptx-b003-render.svg",
+  "thumbnail_url": "/parts/photos/bellows.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bellows.jpg",
+    "alt": "CD74 Bellows — representative photo (CC BY-SA 3.0, The Yeti (talk))",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flanged_Rubber_Bellows.jpg"
+   },
    {
     "url": "/parts/ptx-b003-render.svg",
     "alt": "CD74 Bellows — studio render"
@@ -599,8 +749,13 @@
   ]
  },
  "PTX-B004": {
-  "thumbnail_url": "/parts/ptx-b004-render.svg",
+  "thumbnail_url": "/parts/photos/bellows.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bellows.jpg",
+    "alt": "CD/XL105 Bellows — representative photo (CC BY-SA 3.0, The Yeti (talk))",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flanged_Rubber_Bellows.jpg"
+   },
    {
     "url": "/parts/ptx-b004-render.svg",
     "alt": "CD/XL105 Bellows — studio render"
@@ -620,8 +775,13 @@
   ]
  },
  "PTX-B005": {
-  "thumbnail_url": "/parts/ptx-b005-render.svg",
+  "thumbnail_url": "/parts/photos/bellows.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bellows.jpg",
+    "alt": "PM74 Bellows — representative photo (CC BY-SA 3.0, The Yeti (talk))",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flanged_Rubber_Bellows.jpg"
+   },
    {
     "url": "/parts/ptx-b005-render.svg",
     "alt": "PM74 Bellows — studio render"
@@ -641,8 +801,13 @@
   ]
  },
  "PTX-B006": {
-  "thumbnail_url": "/parts/ptx-b006-render.svg",
+  "thumbnail_url": "/parts/photos/bellows.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bellows.jpg",
+    "alt": "SM52 Autoplate Diaphragm — representative photo (CC BY-SA 3.0, The Yeti (talk))",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flanged_Rubber_Bellows.jpg"
+   },
    {
     "url": "/parts/ptx-b006-render.svg",
     "alt": "SM52 Autoplate Diaphragm — studio render"
@@ -662,8 +827,13 @@
   ]
  },
  "PTX-B007": {
-  "thumbnail_url": "/parts/ptx-b007-render.svg",
+  "thumbnail_url": "/parts/photos/bellows.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bellows.jpg",
+    "alt": "SM/CD102 Autoplate Diaphragm — representative photo (CC BY-SA 3.0, The Yeti (talk))",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flanged_Rubber_Bellows.jpg"
+   },
    {
     "url": "/parts/ptx-b007-render.svg",
     "alt": "SM/CD102 Autoplate Diaphragm — studio render"
@@ -702,8 +872,13 @@
   ]
  },
  "PTX-B009": {
-  "thumbnail_url": "/parts/ptx-b009-render.svg",
+  "thumbnail_url": "/parts/photos/wheel.jpg",
   "images": [
+   {
+    "url": "/parts/photos/wheel.jpg",
+    "alt": "Friction Wheels — representative photo (CC BY-SA 2.0, Adam Rosenberg)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Kryptonics_Classic_skateboard_polyurethane_wheel_glowing_against_sunset.jpg"
+   },
    {
     "url": "/parts/ptx-b009-render.svg",
     "alt": "Friction Wheels — studio render"
@@ -721,8 +896,13 @@
   ]
  },
  "PTX-B010": {
-  "thumbnail_url": "/parts/ptx-b010-render.svg",
+  "thumbnail_url": "/parts/photos/bellows.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bellows.jpg",
+    "alt": "SM74 Autoplate Diaphragm — representative photo (CC BY-SA 3.0, The Yeti (talk))",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flanged_Rubber_Bellows.jpg"
+   },
    {
     "url": "/parts/ptx-b010-render.svg",
     "alt": "SM74 Autoplate Diaphragm — studio render"
@@ -742,8 +922,13 @@
   ]
  },
  "PTX-B011": {
-  "thumbnail_url": "/parts/ptx-b011-render.svg",
+  "thumbnail_url": "/parts/photos/bellows.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bellows.jpg",
+    "alt": "Diaphragm Clips CPI — representative photo (CC BY-SA 3.0, The Yeti (talk))",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flanged_Rubber_Bellows.jpg"
+   },
    {
     "url": "/parts/ptx-b011-render.svg",
     "alt": "Diaphragm Clips CPI — studio render"
@@ -763,8 +948,13 @@
   ]
  },
  "PTX-B012": {
-  "thumbnail_url": "/parts/ptx-b012-render.svg",
+  "thumbnail_url": "/parts/photos/spindle.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spindle.jpg",
+    "alt": "Adjusting Spindle — representative photo (CC BY-SA 3.0, Photographer is Johnalden at en.wikipedia)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Close_up_on_threaded_rod.jpg"
+   },
    {
     "url": "/parts/ptx-b012-render.svg",
     "alt": "Adjusting Spindle — studio render"
@@ -782,8 +972,13 @@
   ]
  },
  "PTX-B013": {
-  "thumbnail_url": "/parts/ptx-b013-render.svg",
+  "thumbnail_url": "/parts/photos/wheel.jpg",
   "images": [
+   {
+    "url": "/parts/photos/wheel.jpg",
+    "alt": "Friction Wheels CPH — representative photo (CC BY-SA 2.0, Adam Rosenberg)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Kryptonics_Classic_skateboard_polyurethane_wheel_glowing_against_sunset.jpg"
+   },
    {
     "url": "/parts/ptx-b013-render.svg",
     "alt": "Friction Wheels CPH — studio render"
@@ -802,8 +997,13 @@
   ]
  },
  "PTX-B014": {
-  "thumbnail_url": "/parts/ptx-b014-render.svg",
+  "thumbnail_url": "/parts/photos/spindle.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spindle.jpg",
+    "alt": "Adjusting Spindle SM52 — representative photo (CC BY-SA 3.0, Photographer is Johnalden at en.wikipedia)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Close_up_on_threaded_rod.jpg"
+   },
    {
     "url": "/parts/ptx-b014-render.svg",
     "alt": "Adjusting Spindle SM52 — studio render"
@@ -822,8 +1022,13 @@
   ]
  },
  "PTX-B015": {
-  "thumbnail_url": "/parts/ptx-b015-render.svg",
+  "thumbnail_url": "/parts/photos/spindle.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spindle.jpg",
+    "alt": "Adjusting Spindle SM74 — representative photo (CC BY-SA 3.0, Photographer is Johnalden at en.wikipedia)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Close_up_on_threaded_rod.jpg"
+   },
    {
     "url": "/parts/ptx-b015-render.svg",
     "alt": "Adjusting Spindle SM74 — studio render"
@@ -842,8 +1047,13 @@
   ]
  },
  "PTX-B016": {
-  "thumbnail_url": "/parts/ptx-b016-render.svg",
+  "thumbnail_url": "/parts/photos/bellows.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bellows.jpg",
+    "alt": "Diaphragm Clips — representative photo (CC BY-SA 3.0, The Yeti (talk))",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flanged_Rubber_Bellows.jpg"
+   },
    {
     "url": "/parts/ptx-b016-render.svg",
     "alt": "Diaphragm Clips — studio render"
@@ -882,8 +1092,13 @@
   ]
  },
  "PTX-C001": {
-  "thumbnail_url": "/parts/ptx-c001-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Rubber Sucker 38 x 13 x 0.8 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c001-render.svg",
     "alt": "Rubber Sucker 38 x 13 x 0.8 mm — studio render"
@@ -902,8 +1117,13 @@
   ]
  },
  "PTX-C002": {
-  "thumbnail_url": "/parts/ptx-c002-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Rubber Sucker 35 x 13 x 0.8 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c002-render.svg",
     "alt": "Rubber Sucker 35 x 13 x 0.8 mm — studio render"
@@ -922,8 +1142,13 @@
   ]
  },
  "PTX-C003": {
-  "thumbnail_url": "/parts/ptx-c003-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Rubber Sucker 38 x 13 x 1.3 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c003-render.svg",
     "alt": "Rubber Sucker 38 x 13 x 1.3 mm — studio render"
@@ -942,8 +1167,13 @@
   ]
  },
  "PTX-C004": {
-  "thumbnail_url": "/parts/ptx-c004-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Rubber Sucker 32 x 13 x 0.8 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c004-render.svg",
     "alt": "Rubber Sucker 32 x 13 x 0.8 mm — studio render"
@@ -962,8 +1192,13 @@
   ]
  },
  "PTX-C005": {
-  "thumbnail_url": "/parts/ptx-c005-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Rubber Sucker 30 x 13 x 0.8 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c005-render.svg",
     "alt": "Rubber Sucker 30 x 13 x 0.8 mm — studio render"
@@ -982,8 +1217,13 @@
   ]
  },
  "PTX-C006": {
-  "thumbnail_url": "/parts/ptx-c006-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Rubber Sucker 35 x 13 x 1 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c006-render.svg",
     "alt": "Rubber Sucker 35 x 13 x 1 mm — studio render"
@@ -1002,8 +1242,13 @@
   ]
  },
  "PTX-C007": {
-  "thumbnail_url": "/parts/ptx-c007-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Rubber Sucker 30 x 13 x 1 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c007-render.svg",
     "alt": "Rubber Sucker 30 x 13 x 1 mm — studio render"
@@ -1022,8 +1267,13 @@
   ]
  },
  "PTX-C008": {
-  "thumbnail_url": "/parts/ptx-c008-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Rubber Sucker 43 x 13 x 1.0 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c008-render.svg",
     "alt": "Rubber Sucker 43 x 13 x 1.0 mm — studio render"
@@ -1042,8 +1292,13 @@
   ]
  },
  "PTX-C009": {
-  "thumbnail_url": "/parts/ptx-c009-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Rubber Sucker 32 x 13 x 1.2 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c009-render.svg",
     "alt": "Rubber Sucker 32 x 13 x 1.2 mm — studio render"
@@ -1062,8 +1317,13 @@
   ]
  },
  "PTX-C010": {
-  "thumbnail_url": "/parts/ptx-c010-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "MBO Rubber Sucker 23 x 3 x 1 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c010-render.svg",
     "alt": "MBO Rubber Sucker 23 x 3 x 1 mm — studio render"
@@ -1083,8 +1343,13 @@
   ]
  },
  "PTX-C011": {
-  "thumbnail_url": "/parts/ptx-c011-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "MBO Rubber Sucker 83 x 3 x 0.8 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c011-render.svg",
     "alt": "MBO Rubber Sucker 83 x 3 x 0.8 mm — studio render"
@@ -1104,8 +1369,13 @@
   ]
  },
  "PTX-C012": {
-  "thumbnail_url": "/parts/ptx-c012-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Cap Sucker Muller Martini 21 x 6 x 13 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c012-render.svg",
     "alt": "Cap Sucker Muller Martini 21 x 6 x 13 mm — studio render"
@@ -1125,8 +1395,13 @@
   ]
  },
  "PTX-C013": {
-  "thumbnail_url": "/parts/ptx-c013-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Cap Sucker Muller Martini 21 x 6 x 4 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c013-render.svg",
     "alt": "Cap Sucker Muller Martini 21 x 6 x 4 mm — studio render"
@@ -1146,8 +1421,13 @@
   ]
  },
  "PTX-C014": {
-  "thumbnail_url": "/parts/ptx-c014-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Block Cups 12 x 6 x 8 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c014-render.svg",
     "alt": "Block Cups 12 x 6 x 8 mm — studio render"
@@ -1166,8 +1446,13 @@
   ]
  },
  "PTX-C015": {
-  "thumbnail_url": "/parts/ptx-c015-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Feeder Sucker — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c015-render.svg",
     "alt": "Feeder Sucker — studio render"
@@ -1186,8 +1471,13 @@
   ]
  },
  "PTX-C016": {
-  "thumbnail_url": "/parts/ptx-c016-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Cup Suckers Black — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c016-render.svg",
     "alt": "Cup Suckers Black — studio render"
@@ -1206,8 +1496,13 @@
   ]
  },
  "PTX-C017": {
-  "thumbnail_url": "/parts/ptx-c017-render.svg",
+  "thumbnail_url": "/parts/photos/worm.jpg",
   "images": [
+   {
+    "url": "/parts/photos/worm.jpg",
+    "alt": "Worm Gear — representative photo (Public domain, Arthur Clarke at English Wikipedia)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Worm_Gear_and_Pinion.jpg"
+   },
    {
     "url": "/parts/ptx-c017-render.svg",
     "alt": "Worm Gear — studio render"
@@ -1225,8 +1520,13 @@
   ]
  },
  "PTX-C018": {
-  "thumbnail_url": "/parts/ptx-c018-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Bearing for CD74 — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-c018-render.svg",
     "alt": "Bearing for CD74 — studio render"
@@ -1245,8 +1545,13 @@
   ]
  },
  "PTX-C019": {
-  "thumbnail_url": "/parts/ptx-c019-render.svg",
+  "thumbnail_url": "/parts/photos/gear.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gear.jpg",
+    "alt": "Gears for CD74 — representative photo (CC BY-SA 3.0, Bachelot Pierre J-P)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Engrenages_2.jpg"
+   },
    {
     "url": "/parts/ptx-c019-render.svg",
     "alt": "Gears for CD74 — studio render"
@@ -1265,8 +1570,13 @@
   ]
  },
  "PTX-C020": {
-  "thumbnail_url": "/parts/ptx-c020-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Rubber Sucker — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c020-render.svg",
     "alt": "Rubber Sucker — studio render"
@@ -1285,8 +1595,13 @@
   ]
  },
  "PTX-C021": {
-  "thumbnail_url": "/parts/ptx-c021-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Feeder Sucker Rod — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c021-render.svg",
     "alt": "Feeder Sucker Rod — studio render"
@@ -1305,8 +1620,13 @@
   ]
  },
  "PTX-C022": {
-  "thumbnail_url": "/parts/ptx-c022-render.svg",
+  "thumbnail_url": "/parts/photos/worm.jpg",
   "images": [
+   {
+    "url": "/parts/photos/worm.jpg",
+    "alt": "Gear Worm — representative photo (Public domain, Arthur Clarke at English Wikipedia)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Worm_Gear_and_Pinion.jpg"
+   },
    {
     "url": "/parts/ptx-c022-render.svg",
     "alt": "Gear Worm — studio render"
@@ -1324,8 +1644,13 @@
   ]
  },
  "PTX-C023": {
-  "thumbnail_url": "/parts/ptx-c023-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Rubber Sucker 45 x 13 x 0.8 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c023-render.svg",
     "alt": "Rubber Sucker 45 x 13 x 0.8 mm — studio render"
@@ -1344,8 +1669,13 @@
   ]
  },
  "PTX-C024": {
-  "thumbnail_url": "/parts/ptx-c024-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Rubber Sucker 45 x 13 x 1 mm — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c024-render.svg",
     "alt": "Rubber Sucker 45 x 13 x 1 mm — studio render"
@@ -1364,8 +1694,13 @@
   ]
  },
  "PTX-C025": {
-  "thumbnail_url": "/parts/ptx-c025-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "Cup Suckers White — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-c025-render.svg",
     "alt": "Cup Suckers White — studio render"
@@ -1384,8 +1719,13 @@
   ]
  },
  "PTX-D001": {
-  "thumbnail_url": "/parts/ptx-d001-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d001-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1404,8 +1744,13 @@
   ]
  },
  "PTX-D002": {
-  "thumbnail_url": "/parts/ptx-d002-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d002-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1424,8 +1769,13 @@
   ]
  },
  "PTX-D003": {
-  "thumbnail_url": "/parts/ptx-d003-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d003-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1444,8 +1794,13 @@
   ]
  },
  "PTX-D004": {
-  "thumbnail_url": "/parts/ptx-d004-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d004-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1464,8 +1819,13 @@
   ]
  },
  "PTX-D005": {
-  "thumbnail_url": "/parts/ptx-d005-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d005-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1484,8 +1844,13 @@
   ]
  },
  "PTX-D006": {
-  "thumbnail_url": "/parts/ptx-d006-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d006-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1504,8 +1869,13 @@
   ]
  },
  "PTX-D007": {
-  "thumbnail_url": "/parts/ptx-d007-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d007-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1524,8 +1894,13 @@
   ]
  },
  "PTX-D008": {
-  "thumbnail_url": "/parts/ptx-d008-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d008-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1544,8 +1919,13 @@
   ]
  },
  "PTX-D009": {
-  "thumbnail_url": "/parts/ptx-d009-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d009-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1564,8 +1944,13 @@
   ]
  },
  "PTX-D010": {
-  "thumbnail_url": "/parts/ptx-d010-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d010-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1584,8 +1969,13 @@
   ]
  },
  "PTX-D011": {
-  "thumbnail_url": "/parts/ptx-d011-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d011-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1604,8 +1994,13 @@
   ]
  },
  "PTX-D012": {
-  "thumbnail_url": "/parts/ptx-d012-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "One Way Bearing — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d012-render.svg",
     "alt": "One Way Bearing — studio render"
@@ -1623,8 +2018,13 @@
   ]
  },
  "PTX-D013": {
-  "thumbnail_url": "/parts/ptx-d013-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d013-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1643,8 +2043,13 @@
   ]
  },
  "PTX-D014": {
-  "thumbnail_url": "/parts/ptx-d014-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d014-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1663,8 +2068,13 @@
   ]
  },
  "PTX-D015": {
-  "thumbnail_url": "/parts/ptx-d015-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Bearing — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d015-render.svg",
     "alt": "Bearing — studio render"
@@ -1682,8 +2092,13 @@
   ]
  },
  "PTX-D016": {
-  "thumbnail_url": "/parts/ptx-d016-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Bearing — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d016-render.svg",
     "alt": "Bearing — studio render"
@@ -1701,8 +2116,13 @@
   ]
  },
  "PTX-D017": {
-  "thumbnail_url": "/parts/ptx-d017-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Bearing — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d017-render.svg",
     "alt": "Bearing — studio render"
@@ -1720,8 +2140,13 @@
   ]
  },
  "PTX-D018": {
-  "thumbnail_url": "/parts/ptx-d018-render.svg",
+  "thumbnail_url": "/parts/photos/bearing.jpg",
   "images": [
+   {
+    "url": "/parts/photos/bearing.jpg",
+    "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg"
+   },
    {
     "url": "/parts/ptx-d018-render.svg",
     "alt": "Cam Follower — studio render"
@@ -1740,8 +2165,13 @@
   ]
  },
  "PTX-E001": {
-  "thumbnail_url": "/parts/ptx-e001-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Gripper 76.5 x 13 x 3.5 mm — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e001-render.svg",
     "alt": "Gripper 76.5 x 13 x 3.5 mm — studio render"
@@ -1760,8 +2190,13 @@
   ]
  },
  "PTX-E002": {
-  "thumbnail_url": "/parts/ptx-e002-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Gripper 53 x 17 mm — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e002-render.svg",
     "alt": "Gripper 53 x 17 mm — studio render"
@@ -1780,8 +2215,13 @@
   ]
  },
  "PTX-E003": {
-  "thumbnail_url": "/parts/ptx-e003-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Impression Gripper — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e003-render.svg",
     "alt": "Impression Gripper — studio render"
@@ -1800,8 +2240,13 @@
   ]
  },
  "PTX-E004": {
-  "thumbnail_url": "/parts/ptx-e004-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Delivery Die Cutter Grippers — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e004-render.svg",
     "alt": "Delivery Die Cutter Grippers — studio render"
@@ -1820,8 +2265,13 @@
   ]
  },
  "PTX-E005": {
-  "thumbnail_url": "/parts/ptx-e005-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Swing Arm Gripper MO — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e005-render.svg",
     "alt": "Swing Arm Gripper MO — studio render"
@@ -1841,8 +2291,13 @@
   ]
  },
  "PTX-E006": {
-  "thumbnail_url": "/parts/ptx-e006-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Feed Gripper MO/SOR — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e006-render.svg",
     "alt": "Feed Gripper MO/SOR — studio render"
@@ -1862,8 +2317,13 @@
   ]
  },
  "PTX-E007": {
-  "thumbnail_url": "/parts/ptx-e007-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Gripper MO/GTO/SM74 53 mm — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e007-render.svg",
     "alt": "Gripper MO/GTO/SM74 53 mm — studio render"
@@ -1885,8 +2345,13 @@
   ]
  },
  "PTX-E008": {
-  "thumbnail_url": "/parts/ptx-e008-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Gripper Transfer — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e008-render.svg",
     "alt": "Gripper Transfer — studio render"
@@ -1905,8 +2370,13 @@
   ]
  },
  "PTX-E009": {
-  "thumbnail_url": "/parts/ptx-e009-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Delivery Grippers Right — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e009-render.svg",
     "alt": "Delivery Grippers Right — studio render"
@@ -1925,8 +2395,13 @@
   ]
  },
  "PTX-E010": {
-  "thumbnail_url": "/parts/ptx-e010-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Delivery Grippers Left — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e010-render.svg",
     "alt": "Delivery Grippers Left — studio render"
@@ -1964,8 +2439,13 @@
   ]
  },
  "PTX-E012": {
-  "thumbnail_url": "/parts/ptx-e012-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Grippers — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e012-render.svg",
     "alt": "Grippers — studio render"
@@ -1984,8 +2464,13 @@
   ]
  },
  "PTX-E013": {
-  "thumbnail_url": "/parts/ptx-e013-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Gripper Tips — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e013-render.svg",
     "alt": "Gripper Tips — studio render"
@@ -2004,8 +2489,13 @@
   ]
  },
  "PTX-E014": {
-  "thumbnail_url": "/parts/ptx-e014-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Feed Gripper 45 mm — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e014-render.svg",
     "alt": "Feed Gripper 45 mm — studio render"
@@ -2024,8 +2514,13 @@
   ]
  },
  "PTX-E015": {
-  "thumbnail_url": "/parts/ptx-e015-render.svg",
+  "thumbnail_url": "/parts/photos/hook.jpg",
   "images": [
+   {
+    "url": "/parts/photos/hook.jpg",
+    "alt": "Blanket Hooks — representative photo (CC0, W.carter)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Lifting_hook_with_a_safety_latch_hanging_from_a_bridge_crane_-_2.jpg"
+   },
    {
     "url": "/parts/ptx-e015-render.svg",
     "alt": "Blanket Hooks — studio render"
@@ -2043,8 +2538,13 @@
   ]
  },
  "PTX-E016": {
-  "thumbnail_url": "/parts/ptx-e016-render.svg",
+  "thumbnail_url": "/parts/photos/hook.jpg",
   "images": [
+   {
+    "url": "/parts/photos/hook.jpg",
+    "alt": "Blanket Hooks GTO/MO — representative photo (CC0, W.carter)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Lifting_hook_with_a_safety_latch_hanging_from_a_bridge_crane_-_2.jpg"
+   },
    {
     "url": "/parts/ptx-e016-render.svg",
     "alt": "Blanket Hooks GTO/MO — studio render"
@@ -2064,8 +2564,13 @@
   ]
  },
  "PTX-E017": {
-  "thumbnail_url": "/parts/ptx-e017-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Grippers — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e017-render.svg",
     "alt": "Grippers — studio render"
@@ -2084,8 +2589,13 @@
   ]
  },
  "PTX-E018": {
-  "thumbnail_url": "/parts/ptx-e018-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Grippers SM74/SM52/PM52 — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e018-render.svg",
     "alt": "Grippers SM74/SM52/PM52 — studio render"
@@ -2107,8 +2617,13 @@
   ]
  },
  "PTX-E019": {
-  "thumbnail_url": "/parts/ptx-e019-render.svg",
+  "thumbnail_url": "/parts/photos/pin.jpg",
   "images": [
+   {
+    "url": "/parts/photos/pin.jpg",
+    "alt": "Tapered Pin — representative photo (CC BY-SA 2.5, David J. Fred)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Steel-Dowel-Pins.jpg"
+   },
    {
     "url": "/parts/ptx-e019-render.svg",
     "alt": "Tapered Pin — studio render"
@@ -2126,8 +2641,13 @@
   ]
  },
  "PTX-E020": {
-  "thumbnail_url": "/parts/ptx-e020-render.svg",
+  "thumbnail_url": "/parts/photos/pin.jpg",
   "images": [
+   {
+    "url": "/parts/photos/pin.jpg",
+    "alt": "Pins — representative photo (CC BY-SA 2.5, David J. Fred)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Steel-Dowel-Pins.jpg"
+   },
    {
     "url": "/parts/ptx-e020-render.svg",
     "alt": "Pins — studio render"
@@ -2145,8 +2665,13 @@
   ]
  },
  "PTX-E021": {
-  "thumbnail_url": "/parts/ptx-e021-render.svg",
+  "thumbnail_url": "/parts/photos/pin.jpg",
   "images": [
+   {
+    "url": "/parts/photos/pin.jpg",
+    "alt": "Tapered Pin — representative photo (CC BY-SA 2.5, David J. Fred)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Steel-Dowel-Pins.jpg"
+   },
    {
     "url": "/parts/ptx-e021-render.svg",
     "alt": "Tapered Pin — studio render"
@@ -2164,8 +2689,13 @@
   ]
  },
  "PTX-E022": {
-  "thumbnail_url": "/parts/ptx-e022-render.svg",
+  "thumbnail_url": "/parts/photos/pin.jpg",
   "images": [
+   {
+    "url": "/parts/photos/pin.jpg",
+    "alt": "Guide Pin Ruler — representative photo (CC BY-SA 2.5, David J. Fred)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Steel-Dowel-Pins.jpg"
+   },
    {
     "url": "/parts/ptx-e022-render.svg",
     "alt": "Guide Pin Ruler — studio render"
@@ -2183,8 +2713,13 @@
   ]
  },
  "PTX-E023": {
-  "thumbnail_url": "/parts/ptx-e023-render.svg",
+  "thumbnail_url": "/parts/photos/coupling.jpg",
   "images": [
+   {
+    "url": "/parts/photos/coupling.jpg",
+    "alt": "Coupling — representative photo (CC BY-SA 4.0, Ricdeaamouse)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Highly_flexible_coupling_next_to_RENK_geardrive.jpg"
+   },
    {
     "url": "/parts/ptx-e023-render.svg",
     "alt": "Coupling — studio render"
@@ -2202,8 +2737,13 @@
   ]
  },
  "PTX-E024": {
-  "thumbnail_url": "/parts/ptx-e024-render.svg",
+  "thumbnail_url": "/parts/photos/spindle.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spindle.jpg",
+    "alt": "Adjustment Spindle — representative photo (CC BY-SA 3.0, Photographer is Johnalden at en.wikipedia)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Close_up_on_threaded_rod.jpg"
+   },
    {
     "url": "/parts/ptx-e024-render.svg",
     "alt": "Adjustment Spindle — studio render"
@@ -2221,8 +2761,13 @@
   ]
  },
  "PTX-E025": {
-  "thumbnail_url": "/parts/ptx-e025-render.svg",
+  "thumbnail_url": "/parts/photos/sponge.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sponge.jpg",
+    "alt": "Sponges Yellow — representative photo (CC BY-SA 3.0, Lionel Allorge)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:%C3%89ponge_type_3_(2).jpg"
+   },
    {
     "url": "/parts/ptx-e025-render.svg",
     "alt": "Sponges Yellow — studio render"
@@ -2241,8 +2786,13 @@
   ]
  },
  "PTX-E026": {
-  "thumbnail_url": "/parts/ptx-e026-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Delivery Grippers — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e026-render.svg",
     "alt": "Delivery Grippers — studio render"
@@ -2261,8 +2811,13 @@
   ]
  },
  "PTX-E027": {
-  "thumbnail_url": "/parts/ptx-e027-render.svg",
+  "thumbnail_url": "/parts/photos/sponge.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sponge.jpg",
+    "alt": "Sponges Yellow (Original) — representative photo (CC BY-SA 3.0, Lionel Allorge)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:%C3%89ponge_type_3_(2).jpg"
+   },
    {
     "url": "/parts/ptx-e027-render.svg",
     "alt": "Sponges Yellow (Original) — studio render"
@@ -2281,8 +2836,13 @@
   ]
  },
  "PTX-E028": {
-  "thumbnail_url": "/parts/ptx-e028-render.svg",
+  "thumbnail_url": "/parts/photos/gripper.jpg",
   "images": [
+   {
+    "url": "/parts/photos/gripper.jpg",
+    "alt": "Gripper with Rubber Pad — representative photo (CC BY-SA 3.0, Ingeniero-aleman)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:TH149.jpg"
+   },
    {
     "url": "/parts/ptx-e028-render.svg",
     "alt": "Gripper with Rubber Pad — studio render"
@@ -2301,8 +2861,13 @@
   ]
  },
  "PTX-F001": {
-  "thumbnail_url": "/parts/ptx-f001-render.svg",
+  "thumbnail_url": "/parts/photos/screw.jpg",
   "images": [
+   {
+    "url": "/parts/photos/screw.jpg",
+    "alt": "Grub Screws — representative photo (CC BY 2.0, Judy Gallagher)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Screw_(39610901175).jpg"
+   },
    {
     "url": "/parts/ptx-f001-render.svg",
     "alt": "Grub Screws — studio render"
@@ -2320,8 +2885,13 @@
   ]
  },
  "PTX-F002": {
-  "thumbnail_url": "/parts/ptx-f002-render.svg",
+  "thumbnail_url": "/parts/photos/screw.jpg",
   "images": [
+   {
+    "url": "/parts/photos/screw.jpg",
+    "alt": "Locking Screws — representative photo (CC BY 2.0, Judy Gallagher)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Screw_(39610901175).jpg"
+   },
    {
     "url": "/parts/ptx-f002-render.svg",
     "alt": "Locking Screws — studio render"
@@ -2339,8 +2909,13 @@
   ]
  },
  "PTX-F003": {
-  "thumbnail_url": "/parts/ptx-f003-render.svg",
+  "thumbnail_url": "/parts/photos/spring.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spring.jpg",
+    "alt": "Tension Spring — representative photo (CC BY-SA 3.0, User:Renard~enwiki)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG"
+   },
    {
     "url": "/parts/ptx-f003-render.svg",
     "alt": "Tension Spring — studio render"
@@ -2358,8 +2933,13 @@
   ]
  },
  "PTX-F004": {
-  "thumbnail_url": "/parts/ptx-f004-render.svg",
+  "thumbnail_url": "/parts/photos/spring.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spring.jpg",
+    "alt": "Compression Spring — representative photo (CC BY-SA 3.0, User:Renard~enwiki)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG"
+   },
    {
     "url": "/parts/ptx-f004-render.svg",
     "alt": "Compression Spring — studio render"
@@ -2377,8 +2957,13 @@
   ]
  },
  "PTX-F005": {
-  "thumbnail_url": "/parts/ptx-f005-render.svg",
+  "thumbnail_url": "/parts/photos/spring.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spring.jpg",
+    "alt": "SM74 Torsion Spring - 4 Coils — representative photo (CC BY-SA 3.0, User:Renard~enwiki)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG"
+   },
    {
     "url": "/parts/ptx-f005-render.svg",
     "alt": "SM74 Torsion Spring - 4 Coils — studio render"
@@ -2397,8 +2982,13 @@
   ]
  },
  "PTX-F006": {
-  "thumbnail_url": "/parts/ptx-f006-render.svg",
+  "thumbnail_url": "/parts/photos/spring.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spring.jpg",
+    "alt": "SM74 Torsion Spring - 6 Coils — representative photo (CC BY-SA 3.0, User:Renard~enwiki)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG"
+   },
    {
     "url": "/parts/ptx-f006-render.svg",
     "alt": "SM74 Torsion Spring - 6 Coils — studio render"
@@ -2417,8 +3007,13 @@
   ]
  },
  "PTX-F007": {
-  "thumbnail_url": "/parts/ptx-f007-render.svg",
+  "thumbnail_url": "/parts/photos/spring.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spring.jpg",
+    "alt": "SM74 Torsion Spring - 8 Coils — representative photo (CC BY-SA 3.0, User:Renard~enwiki)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG"
+   },
    {
     "url": "/parts/ptx-f007-render.svg",
     "alt": "SM74 Torsion Spring - 8 Coils — studio render"
@@ -2437,8 +3032,13 @@
   ]
  },
  "PTX-F008": {
-  "thumbnail_url": "/parts/ptx-f008-render.svg",
+  "thumbnail_url": "/parts/photos/spring.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spring.jpg",
+    "alt": "Small Torsion Spring - 17 Coils — representative photo (CC BY-SA 3.0, User:Renard~enwiki)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG"
+   },
    {
     "url": "/parts/ptx-f008-render.svg",
     "alt": "Small Torsion Spring - 17 Coils — studio render"
@@ -2456,8 +3056,13 @@
   ]
  },
  "PTX-F009": {
-  "thumbnail_url": "/parts/ptx-f009-render.svg",
+  "thumbnail_url": "/parts/photos/spring.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spring.jpg",
+    "alt": "SM74 Spring Rod — representative photo (CC BY-SA 3.0, User:Renard~enwiki)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG"
+   },
    {
     "url": "/parts/ptx-f009-render.svg",
     "alt": "SM74 Spring Rod — studio render"
@@ -2476,8 +3081,13 @@
   ]
  },
  "PTX-F010": {
-  "thumbnail_url": "/parts/ptx-f010-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "SM74 Sucker Spring — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-f010-render.svg",
     "alt": "SM74 Sucker Spring — studio render"
@@ -2497,8 +3107,13 @@
   ]
  },
  "PTX-F011": {
-  "thumbnail_url": "/parts/ptx-f011-render.svg",
+  "thumbnail_url": "/parts/photos/spring.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spring.jpg",
+    "alt": "Spring — representative photo (CC BY-SA 3.0, User:Renard~enwiki)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG"
+   },
    {
     "url": "/parts/ptx-f011-render.svg",
     "alt": "Spring — studio render"
@@ -2516,8 +3131,13 @@
   ]
  },
  "PTX-F012": {
-  "thumbnail_url": "/parts/ptx-f012-render.svg",
+  "thumbnail_url": "/parts/photos/spring.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spring.jpg",
+    "alt": "Spring — representative photo (CC BY-SA 3.0, User:Renard~enwiki)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG"
+   },
    {
     "url": "/parts/ptx-f012-render.svg",
     "alt": "Spring — studio render"
@@ -2535,8 +3155,13 @@
   ]
  },
  "PTX-F013": {
-  "thumbnail_url": "/parts/ptx-f013-render.svg",
+  "thumbnail_url": "/parts/photos/sucker.jpg",
   "images": [
+   {
+    "url": "/parts/photos/sucker.jpg",
+    "alt": "SM52 Lifting Sucker Spring — representative photo (Public domain, Couch-scratching-cats)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg"
+   },
    {
     "url": "/parts/ptx-f013-render.svg",
     "alt": "SM52 Lifting Sucker Spring — studio render"
@@ -2556,8 +3181,13 @@
   ]
  },
  "PTX-F014": {
-  "thumbnail_url": "/parts/ptx-f014-render.svg",
+  "thumbnail_url": "/parts/photos/spring.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spring.jpg",
+    "alt": "Compression Springs — representative photo (CC BY-SA 3.0, User:Renard~enwiki)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG"
+   },
    {
     "url": "/parts/ptx-f014-render.svg",
     "alt": "Compression Springs — studio render"
@@ -2575,8 +3205,13 @@
   ]
  },
  "PTX-F015": {
-  "thumbnail_url": "/parts/ptx-f015-render.svg",
+  "thumbnail_url": "/parts/photos/spring.jpg",
   "images": [
+   {
+    "url": "/parts/photos/spring.jpg",
+    "alt": "Thick Spring CD/SM102/MO/S74F — representative photo (CC BY-SA 3.0, User:Renard~enwiki)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG"
+   },
    {
     "url": "/parts/ptx-f015-render.svg",
     "alt": "Thick Spring CD/SM102/MO/S74F — studio render"
@@ -2596,8 +3231,13 @@
   ]
  },
  "PTX-F016": {
-  "thumbnail_url": "/parts/ptx-f016-render.svg",
+  "thumbnail_url": "/parts/photos/divider.jpg",
   "images": [
+   {
+    "url": "/parts/photos/divider.jpg",
+    "alt": "CD102 Ink Divider — representative photo (CC BY-SA 4.0, ECTran71)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flexographic_print_roller_with_anilox.jpg"
+   },
    {
     "url": "/parts/ptx-f016-render.svg",
     "alt": "CD102 Ink Divider — studio render"
@@ -2616,8 +3256,13 @@
   ]
  },
  "PTX-F017": {
-  "thumbnail_url": "/parts/ptx-f017-render.svg",
+  "thumbnail_url": "/parts/photos/divider.jpg",
   "images": [
+   {
+    "url": "/parts/photos/divider.jpg",
+    "alt": "CD74 Ink Divider — representative photo (CC BY-SA 4.0, ECTran71)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flexographic_print_roller_with_anilox.jpg"
+   },
    {
     "url": "/parts/ptx-f017-render.svg",
     "alt": "CD74 Ink Divider — studio render"
@@ -2636,8 +3281,13 @@
   ]
  },
  "PTX-F018": {
-  "thumbnail_url": "/parts/ptx-f018-render.svg",
+  "thumbnail_url": "/parts/photos/divider.jpg",
   "images": [
+   {
+    "url": "/parts/photos/divider.jpg",
+    "alt": "SM74 Ink Divider — representative photo (CC BY-SA 4.0, ECTran71)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flexographic_print_roller_with_anilox.jpg"
+   },
    {
     "url": "/parts/ptx-f018-render.svg",
     "alt": "SM74 Ink Divider — studio render"
@@ -2656,8 +3306,13 @@
   ]
  },
  "PTX-F019": {
-  "thumbnail_url": "/parts/ptx-f019-render.svg",
+  "thumbnail_url": "/parts/photos/divider.jpg",
   "images": [
+   {
+    "url": "/parts/photos/divider.jpg",
+    "alt": "SM52 Ink Divider — representative photo (CC BY-SA 4.0, ECTran71)",
+    "credit_url": "https://commons.wikimedia.org/wiki/File:Flexographic_print_roller_with_anilox.jpg"
+   },
    {
     "url": "/parts/ptx-f019-render.svg",
     "alt": "SM52 Ink Divider — studio render"

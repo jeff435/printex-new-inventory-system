@@ -13,6 +13,7 @@ import { analyticsApi } from "@/lib/api";
 import { downloadBlob } from "@/lib/file-export";
 import { useAuthStore } from "@/stores";
 import PartThumb from "@/components/admin/PartThumb";
+import OverviewSections from "@/components/admin/OverviewSections";
 
 // ── formatting ──────────────────────────────────────────────────────────────
 // Every money figure from /analytics/dashboard is already whole shillings /
@@ -458,6 +459,10 @@ export default function AdminOverviewPage() {
                     )}
                 </div>
             </div>
+
+            {/* Orders, stock status, full analytics and customer purchases —
+                the original Overview sections, gated by role exactly as before. */}
+            <OverviewSections />
         </div>
     );
 }

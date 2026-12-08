@@ -42,10 +42,12 @@ async def apply_part_media(force: bool = False) -> int:
             if not m:
                 continue
             touched = False
-            if force or not p.thumbnail_url:
+            # Pictures are refreshed while the part still shows OUR artwork
+            # (/parts/…) or nothing; a photo staff uploaded themselves (/media/…
+            # or any other URL) is never replaced unless --force is given.
+            ours = not p.thumbnail_url or str(p.thumbnail_url).startswith("/parts/")
+            if (force or ours) and (p.thumbnail_url != m["thumbnail_url"] or p.images != m["images"]):
                 p.thumbnail_url = m["thumbnail_url"]
-                touched = True
-            if force or not p.images:
                 p.images = m["images"]
                 touched = True
             if force or not (p.description or "").strip():

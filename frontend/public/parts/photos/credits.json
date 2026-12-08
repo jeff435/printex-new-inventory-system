@@ -1,0 +1,116 @@
+{
+ "sponge": {
+  "title": "File:Éponge type 3 (2).jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:%C3%89ponge_type_3_(2).jpg",
+  "license": "CC BY-SA 3.0",
+  "artist": "Lionel Allorge"
+ },
+ "sucker": {
+  "title": "File:Suction cup 1.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Suction_cup_1.jpg",
+  "license": "Public domain",
+  "artist": "Couch-scratching-cats"
+ },
+ "bellows": {
+  "title": "File:Flanged Rubber Bellows.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Flanged_Rubber_Bellows.jpg",
+  "license": "CC BY-SA 3.0",
+  "artist": "The Yeti (talk)"
+ },
+ "valve": {
+  "title": "File:Didiesse Frog - AE SFA00-9192.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Didiesse_Frog_-_AE_SFA00-9192.jpg",
+  "license": "CC BY-SA 4.0",
+  "artist": "Raimond Spekking"
+ },
+ "cylinder": {
+  "title": "File:Pneumatic cylinder.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Pneumatic_cylinder.jpg",
+  "license": "CC BY-SA 4.0",
+  "artist": "Grummelbacke"
+ },
+ "piston": {
+  "title": "File:Nüral piston H268X -3985.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:N%C3%BCral_piston_H268X_-3985.jpg",
+  "license": "CC BY-SA 4.0",
+  "artist": "Raimond Spekking"
+ },
+ "gripper": {
+  "title": "File:TH149.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:TH149.jpg",
+  "license": "CC BY-SA 3.0",
+  "artist": "Ingeniero-aleman"
+ },
+ "spring": {
+  "title": "File:Compression Springs.JPG",
+  "page": "https://commons.wikimedia.org/wiki/File:Compression_Springs.JPG",
+  "license": "CC BY-SA 3.0",
+  "artist": "User:Renard~enwiki"
+ },
+ "bearing": {
+  "title": "File:Second half of 20th century ball bearing 6203 C3 M7 by RKW.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Second_half_of_20th_century_ball_bearing_6203_C3_M7_by_RKW.jpg",
+  "license": "CC BY 4.0",
+  "artist": "R. Henrik Nilsson"
+ },
+ "worm": {
+  "title": "File:Worm Gear and Pinion.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Worm_Gear_and_Pinion.jpg",
+  "license": "Public domain",
+  "artist": "Arthur Clarke at English Wikipedia"
+ },
+ "gear": {
+  "title": "File:Engrenages 2.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Engrenages_2.jpg",
+  "license": "CC BY-SA 3.0",
+  "artist": "Bachelot Pierre J-P"
+ },
+ "wheel": {
+  "title": "File:Kryptonics Classic skateboard polyurethane wheel glowing against sunset.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Kryptonics_Classic_skateboard_polyurethane_wheel_glowing_against_sunset.jpg",
+  "license": "CC BY-SA 2.0",
+  "artist": "Adam Rosenberg"
+ },
+ "divider": {
+  "title": "File:Flexographic print roller with anilox.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Flexographic_print_roller_with_anilox.jpg",
+  "license": "CC BY-SA 4.0",
+  "artist": "ECTran71"
+ },
+ "hook": {
+  "title": "File:Lifting hook with a safety latch hanging from a bridge crane - 2.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Lifting_hook_with_a_safety_latch_hanging_from_a_bridge_crane_-_2.jpg",
+  "license": "CC0",
+  "artist": "W.carter"
+ },
+ "coupling": {
+  "title": "File:Highly flexible coupling next to RENK geardrive.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Highly_flexible_coupling_next_to_RENK_geardrive.jpg",
+  "license": "CC BY-SA 4.0",
+  "artist": "Ricdeaamouse"
+ },
+ "screw": {
+  "title": "File:Screw (39610901175).jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Screw_(39610901175).jpg",
+  "license": "CC BY 2.0",
+  "artist": "Judy Gallagher"
+ },
+ "pin": {
+  "title": "File:Steel-Dowel-Pins.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Steel-Dowel-Pins.jpg",
+  "license": "CC BY-SA 2.5",
+  "artist": "David J. Fred"
+ },
+ "spindle": {
+  "title": "File:Close up on threaded rod.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Close_up_on_threaded_rod.jpg",
+  "license": "CC BY-SA 3.0",
+  "artist": "Photographer is Johnalden at en.wikipedia"
+ },
+ "default": {
+  "title": "File:Offset press 4 color.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Offset_press_4_color.jpg",
+  "license": "CC BY-SA 4.0",
+  "artist": "Romain Salomon"
+ }
+}

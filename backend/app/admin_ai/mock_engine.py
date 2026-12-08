@@ -181,11 +181,7 @@ async def run_mock(message: str, db: AsyncSession, user_id: str | None = None) -
     in_stock_only = bool(re.search(r"\bin stock\b|\bavailable\b", msg))
     data = await t.search_products(db, query or raw, user_id=user_id, in_stock_only=in_stock_only)
     if data["results"]:
-        text = _format_search(data, query or raw)
-        asked_price = re.search(r"\b(price|cost|how much|selling)\b", msg)
-        if asked_price and all(p.get("price_kes") is None for p in data["results"]):
-            text = "Prices are only visible to directors and administrators, so I can show stock but not cost.\n\n" + text
-        return text
+        return _format_search(data, query or raw)
     return (
         f"I couldn't match \"{raw}\" to a part or a command. Try a part name or number "
         "(\"sucker\", \"M2.184.1111\"), or type \"help\" to see what I can do."

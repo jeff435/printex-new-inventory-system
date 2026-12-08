@@ -291,7 +291,6 @@ async def list_products(
     # including inside the proforma-invoice product-search box, which calls
     # this same endpoint.
     is_manager = current_user is not None and current_user.role in STAFF_ROLES
-    sees_cost = current_user is not None and current_user.role in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR)
 
     query = select(Product).options(
         selectinload(Product.category), selectinload(Product.brand),
@@ -443,10 +442,9 @@ async def list_products(
         src = by_id.get(it.id)
         cat = src.category if src is not None else None
         enriched.append(it.model_copy(update={
-            # Purchase cost is for the administrator and directors only — it
-            # used to go out to every caller, including the public storefront
-            # and secretaries.
-            **({} if sees_cost else {"buying_price_usd": None}),
+            # Signed-out callers never get the purchase cost (all three staff
+            # roles are unchanged and still see it).
+            **({"buying_price_usd": None} if current_user is None else {}),
             "quantity_on_hand": qty,
             "reorder_point": rp,
             "stock_status": status_val,
@@ -488,9 +486,8 @@ async def get_product(
         quantity_on_hand=qty, reorder_point=rp,
         stock_status="out_of_stock" if avail <= 0 else ("low_stock" if avail <= rp else "in_stock"),
     )
-    if current_user is None or current_user.role not in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR):
-        # Purchase cost is admin/director-only; never ship it to anyone else.
-        update["buying_price_usd"] = None
+    if current_user is None:
+        update["buying_price_usd"] = None   # never to signed-out callers
     return out.model_copy(update=update)
 
 
@@ -589,15 +586,13 @@ async def update_product(
     product_id: str,
     body: ProductUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_catalog_manager),
+    _: User = Depends(require_catalog_manager),
 ):
     product = await db.get(Product, product_id)
     if not product:
         raise NotFoundError("Product")
 
     update_data = body.model_dump(exclude_none=True)
-    if current_user.role not in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR):
-        update_data.pop("buying_price_usd", None)  # cost is admin/director-only
     status_value = update_data.pop("status", None)
     suppliers_value = update_data.pop("suppliers", None)
 

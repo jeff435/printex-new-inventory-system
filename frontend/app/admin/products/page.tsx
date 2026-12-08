@@ -7,7 +7,7 @@ import { useAdminBranchStore, usePendingPiStore, useAuthStore } from "@/stores";
 import toast from "react-hot-toast";
 import {
     Plus, Search, Pencil, Package, FileText, LayoutGrid, List, X, ChevronLeft, ChevronRight,
-    Power, Tag, Ruler, Boxes,
+    Power, Tag, Ruler, Boxes, Cog,
 } from "lucide-react";
 import Link from "next/link";
 import PartThumb, { imageItems, imageLabel } from "@/components/admin/PartThumb";
@@ -175,6 +175,16 @@ function PartDrawer({
                                     </div>
                                 )}
                             </div>
+
+                            {(p.functionality || p.short_description) && (
+                                <div className="rounded-2xl border border-[#ffd9cc] bg-[#fff6f2] p-4">
+                                    <h3 className="mb-1 flex items-center gap-1.5 text-sm font-semibold" style={{ color: INK }}>
+                                        <Cog size={14} className="text-[#ff3d00]" /> What it does
+                                    </h3>
+                                    {p.short_description && <p className="text-sm font-medium" style={{ color: INK }}>{p.short_description}</p>}
+                                    {p.functionality && <p className="mt-1.5 text-sm leading-relaxed text-[#4b5058]">{p.functionality}</p>}
+                                </div>
+                            )}
 
                             {(p.description || p.short_description) && (
                                 <div>
@@ -433,6 +443,7 @@ function ProductsInner() {
                                     {p.category_name && <p className="mb-0.5 text-[11px] font-medium uppercase tracking-wide text-[#8b8f97]">{p.category_name}</p>}
                                     <p className="line-clamp-2 text-sm font-semibold leading-snug text-[#14151a]">{p.name}</p>
                                     {p.part_number && <p className="mt-1 truncate font-mono text-[11px] text-[#6b7078]">{p.part_number}</p>}
+                                    {p.short_description && <p className="mt-1.5 line-clamp-2 text-[12px] leading-snug text-[#6b7078]" title={p.short_description}>{p.short_description}</p>}
                                     <p className="mt-2 text-sm font-bold" style={{ color: p.price_kes ? INK : "#a0a4ab" }}>{kes(p.price_kes)}</p>
                                 </div>
                             </button>
@@ -456,6 +467,7 @@ function ProductsInner() {
                                     <span className="min-w-0">
                                         <span className="block truncate text-sm font-semibold text-[#14151a]">{p.name}</span>
                                         <span className="block truncate font-mono text-[11px] text-[#6b7078]">{p.part_number || p.sku}{p.category_name ? ` · ${p.category_name}` : ""}</span>
+                                        {p.short_description && <span className="block truncate text-[12px] text-[#8b8f97]">{p.short_description}</span>}
                                     </span>
                                 </button>
                                 <div className="hidden sm:block"><StockBadge status={p.stock_status} qty={p.quantity_on_hand} /></div>

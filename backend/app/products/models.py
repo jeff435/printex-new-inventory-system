@@ -75,6 +75,7 @@ class Product(Base):
     slug = Column(String(500), nullable=False, unique=True, index=True)
     description = Column(Text, nullable=True)
     short_description = Column(String(500), nullable=True)
+    functionality = Column(Text, nullable=True)   # what the part does in the press
 
     # ── Printex part identity ────────────────────────────────────────────────
     # The manufacturer's part number as written in the handwritten register

@@ -574,6 +574,196 @@ def build_description(name, part_no, kind, col, machines):
     return " ".join(bits), short, sorted(set(tags + [t.lower() for t in machines]))
 
 
+# ── what each part DOES in the press ─────────────────────────────────────────
+# (tagline shown on the card, longer "what it does" for the part drawer).
+# Written for offset sheet-fed presses (Heidelberg SM/CD/XL/GTO/MO/PM, Muller
+# Martini, MBO). Where a register name is ambiguous the wording stays general
+# rather than guessing.
+FUNCTION = {
+    "sucker": (
+        "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+        "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and "
+        "hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, "
+        "cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
+    ),
+    "bellows": (
+        "Pleated rubber sucker that stretches and collapses to pick up each sheet.",
+        "A bellows (pleated) sucker on the feeder head: it expands to reach the pile and collapses as vacuum lifts the sheet, "
+        "which separates the top sheet cleanly. Cracked folds or a stiff bellows cause air leaks, weak lift and double feeds. "
+        "Replace in sets so every sucker lifts evenly.",
+    ),
+    "diaphragm": (
+        "Flexible membrane that turns air pressure into movement in a pneumatic unit.",
+        "A rubber membrane inside a pneumatic actuator (for example the Autoplate plate-clamping unit). Air pressure flexes it to "
+        "open or close the mechanism; when it tears or hardens the unit leaks air, moves slowly or fails to clamp.",
+    ),
+    "valve": (
+        "Switches compressed air or vacuum on and off to a press function.",
+        "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery "
+        "function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. "
+        "Match the part number exactly — valves look alike but differ in ports and coil voltage.",
+    ),
+    "cylinder": (
+        "Pneumatic cylinder: air pressure pushes a rod to move a press component.",
+        "Converts compressed air into straight-line motion, for example to clamp, lift or position a press part. Check the rod for "
+        "scoring and the seals for leaks when replacing; a worn cylinder moves slowly, jerkily or loses force.",
+    ),
+    "piston": (
+        "Moving element inside a pneumatic cylinder that carries the air force to the rod.",
+        "Slides inside the cylinder bore and transfers air pressure to the rod. Worn piston seals let air bypass, giving slow "
+        "strokes, jerky motion or loss of holding force.",
+    ),
+    "tube": (
+        "Inflatable airbag tube that clamps the printing plate when air is applied.",
+        "Pneumatic bag in the plate-clamping system: air inflates it to hold the plate firmly in the clamp and releases when "
+        "vented. A leaking tube means the plate will not clamp or slips during make-ready.",
+    ),
+    "gripper": (
+        "Holds the sheet's edge and carries it through the press.",
+        "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. "
+        "They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, "
+        "marking and misfeeds. Replace pads and tips in matched sets.",
+    ),
+    "gripper_drum": (
+        "Gripper drum: the cylinder that carries the sheet's grippers.",
+        "Carries the row of grippers that pass the sheet from one cylinder to the next at press speed. Wear or damage here "
+        "causes sheet transfer faults and register problems, so it is normally replaced as a set with its grippers.",
+    ),
+    "spring": (
+        "Spring that returns, tensions or loads a moving linkage in the press.",
+        "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring "
+        "gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even.",
+    ),
+    "cam": (
+        "Cam follower: the roller that follows a cam track to time the press's movements.",
+        "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and "
+        "feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
+    ),
+    "bearing": (
+        "Supports a rotating shaft or roller and lets it turn with little friction.",
+        "Carries the load of a shaft or roller in the press drive and transfer system. Noise, heat or play are signs of wear; "
+        "replace before it damages the shaft or housing. Always match the full bearing code.",
+    ),
+    "worm": (
+        "Worm drive: transmits rotation through a right angle for adjustments and drives.",
+        "A worm and worm wheel transmit rotation at 90° with high reduction, used in register and setting mechanisms. "
+        "Wear shows as backlash or lost adjustment.",
+    ),
+    "gear": (
+        "Gear that transmits drive between shafts at a fixed ratio.",
+        "Part of the press drive train, keeping shafts turning in step. Worn or chipped teeth cause noise, vibration and register errors.",
+    ),
+    "wheel": (
+        "Friction wheel: drives or guides material by gripping it.",
+        "A rubber-faced wheel that moves or controls paper and parts by friction. Hardened or glazed rubber slips; replace "
+        "when it no longer grips or has worn flat.",
+    ),
+    "divider": (
+        "Ink divider: splits or narrows the ink fountain so ink stays where you need it.",
+        "Placed in the ink duct to partition the ink fountain, so different inks can run side by side or the ink width matches the "
+        "job. A worn or badly fitting divider lets ink leak across zones.",
+    ),
+    "coupling": (
+        "Joins two shafts or lines so drive or air passes through.",
+        "A connector that couples two shafts (drive) or two lines (air) together. Wear shows as slip, play or leaks.",
+    ),
+    "hook": (
+        "Blanket hook: holds the rubber blanket's bar to the blanket cylinder.",
+        "Hooks engage the blanket bar so the blanket can be tensioned flat on the cylinder. Bent or worn hooks let the blanket "
+        "loosen or sit unevenly, causing print faults like slurring or ghosting.",
+    ),
+    "screw": (
+        "Fastener that locks or holds a press component in position.",
+        "Grub and locking screws secure collars, gears and fittings to shafts so settings stay put. Use the right size and "
+        "tighten evenly; damaged heads or threads should be replaced.",
+    ),
+    "pin": (
+        "Locating pin that guides or positions a press part.",
+        "Holds components in an exact position (guides, rulers, linkages). A worn or bent pin allows play and misregister.",
+    ),
+    "spindle": (
+        "Adjusting spindle / rod: a threaded shaft used to set a position by turning.",
+        "Threaded spindle that moves a part in or out for setting-up and fine adjustment (for example feeder or delivery settings). "
+        "Worn thread gives play and settings that will not hold.",
+    ),
+    "technotrans": (
+        "Spare for the Technotrans dampening-solution / cooling unit.",
+        "Technotrans units circulate and cool the dampening (fount) solution so temperature and flow stay stable during the run. "
+        "Order against the Technotrans part number on the unit.",
+    ),
+    "sponge": (
+        "Foam sponge used in the press for cleaning and absorbing.",
+        "Soft sponge element used for wiping and absorbing liquid in press upkeep. Replace when it hardens, tears or stops "
+        "absorbing.",
+    ),
+    "generic": (
+        "Press spare part.",
+        "Spare part for an offset printing press. Confirm fit using the part number or the press model before ordering.",
+    ),
+}
+
+
+def build_functionality(name, kind, machines):
+    """(tagline, long) for one part — the type's explanation, refined by what the name says."""
+    n = name.lower()
+    tag, long_ = FUNCTION.get(kind, FUNCTION["generic"])
+    if kind == "gripper":
+        if "delivery" in n:
+            tag = "Delivery gripper: takes the printed sheet and releases it onto the delivery pile."
+        elif "feed" in n:
+            tag = "Feed gripper: takes the sheet from the feed table and starts it through the press."
+        elif "impression" in n:
+            tag = "Impression-cylinder gripper: holds the sheet's edge while it is printed."
+        elif "swing" in n:
+            tag = "Swing-arm gripper: swings the sheet from the feed table into the first printing unit."
+        elif "transfer" in n:
+            tag = "Transfer gripper: hands the sheet from one cylinder to the next."
+        elif "tip" in n:
+            tag = "Gripper tips: the wearing contact surface that clamps the sheet edge."
+        elif "pad" in n:
+            tag = "Gripper with rubber pad: clamps the sheet edge firmly without marking it."
+        elif "die cutter" in n:
+            tag = "Delivery gripper for die-cutter work: carries stiff, cut sheets to the delivery."
+    elif kind == "valve":
+        if "solenoid" in n:
+            tag = "Solenoid valve: electrically switches air or vacuum to a press function."
+        elif "vibrator" in n:
+            tag = "Vibrator valve: air valve in the pneumatic circuit of the press."
+        elif "control" in n:
+            tag = "Control valve: regulates the air flow to a press function."
+        elif "pneumatic" in n:
+            tag = "Pneumatic valve: directs compressed air to a press function."
+        elif "cylinder" in n:
+            tag = "Cylinder valve: controls the air feeding a pneumatic cylinder."
+    elif kind == "spring":
+        if "sucker" in n:
+            tag = "Spring in the feeder sucker assembly: supplies the return / tension force."
+        elif "torsion" in n:
+            tag = "Torsion spring: twists to return or load a lever or gripper."
+        elif "compression" in n:
+            tag = "Compression spring: pushes a part back out after it is pressed in."
+        elif "tension" in n:
+            tag = "Tension spring: pulls a part back to its rest position."
+        elif "rod" in n:
+            tag = "Spring rod: spring-loaded rod that keeps a linkage under tension."
+    elif kind == "bearing" and "one way" in n:
+        tag = "One-way bearing: lets a shaft turn freely in one direction only."
+    elif kind == "diaphragm" and "clip" in n:
+        tag = "Clip that holds the diaphragm in place in its housing."
+        long_ = "Retains the Autoplate diaphragm in its housing so it keeps sealing under air pressure. Replace if bent or loose."
+    elif kind == "sucker" and "rod" in n:
+        tag = "Rod that carries the feeder sucker."
+    elif kind == "sucker" and "block cup" in n:
+        tag = "Block cup: small suction cup that holds or lifts a sheet or block."
+    elif kind == "sucker" and "cap" in n:
+        tag = "Cap sucker: suction cap that lifts sheets at the feeder (Muller Martini)."
+    elif kind == "wheel":
+        tag = "Friction wheel: drives or guides material by gripping it."
+    if machines:
+        long_ += " Fits / listed for: " + ", ".join(machines) + "."
+    return tag, long_
+
+
 def main():
     src = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "backend" / "app" / "scripts" / "printex_parts.json"
     raw = json.loads(src.read_text(encoding="utf-8"))
@@ -593,6 +783,8 @@ def main():
         (OUT_DIR / f"{slug}-render.svg").write_text(render_svg(kind, name, part_no, accent, seed, part.get("sku") or ""), encoding="utf-8")
         (OUT_DIR / f"{slug}-blueprint.svg").write_text(blueprint_svg(kind, name, part_no, accent, seed, part.get("sku") or ""), encoding="utf-8")
         desc, short, tags = build_description(name, part_no, kind, col, machine_tags(name))
+        tagline, functionality = build_functionality(name, kind, machine_tags(name))
+        short = tagline
         images = [
             {"url": f"/parts/{slug}-render.svg", "alt": f"{name} — studio render"},
             {"url": f"/parts/{slug}-blueprint.svg", "alt": f"{name} — technical view"},
@@ -614,8 +806,17 @@ def main():
             "images": images,
             "description": desc,
             "short_description": short,
+            "functionality": functionality,
             "tags": tags,
         }
+    # Exact supplier photos found by part number (real_photos.json) outrank the representative ones.
+    real_file = MEDIA_JSON.with_name("real_photos.json")
+    if real_file.exists():
+        for sku, r in json.loads(real_file.read_text(encoding="utf-8")).items():
+            if sku in media:
+                shot = {"url": r["url"], "alt": f"Photo from {r['shop']} (supplier listing for this exact part number)", "credit_url": r["page"]}
+                media[sku]["images"] = [shot] + [i for i in media[sku]["images"] if i["url"] != r["url"]]
+                media[sku]["thumbnail_url"] = r["url"]
     MEDIA_JSON.write_text(json.dumps(media, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"wrote {len(media)} parts -> {OUT_DIR} and {MEDIA_JSON}")
 

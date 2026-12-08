@@ -144,8 +144,17 @@ async def admin_chat(
     except HTTPException:
         raise
     except Exception as exc:
+        # The chosen model failed (retired model, quota, outage). Answer from live data
+        # with the offline assistant instead of showing the user a raw error.
         logger.exception("Admin AI error for session %s (user %s)", session_id, current_user.id)
-        raise HTTPException(status_code=502, detail=f"admin_ai_error: {exc}") from exc
+        try:
+            await db.rollback()
+            reply_text = ("(The AI model is unavailable right now, so I answered from your system's data.)\n\n"
+                          + await run_mock(payload.message, db, current_user.id))
+            history.append({"role": "assistant", "content": reply_text})
+            provider = "mock"
+        except Exception:
+            raise HTTPException(status_code=502, detail=f"admin_ai_error: {exc}") from exc
 
     await redis_set(_session_key(session_id), history, ttl=SESSION_TTL)
     return AdminChatResponse(reply=reply_text, session_id=session_id, provider=provider)
@@ -163,7 +172,9 @@ async def _run_admin_chat_loop(history: list[dict], db: AsyncSession, provider: 
 
         history.append({
             "role": "assistant", "content": message.get("content"),
-            "tool_calls": [{"id": tc["id"], "type": "function", "function": tc["function"]} for tc in tool_calls],
+            # Keep every field the model sent (Gemini 3 attaches a thought signature in
+            # extra_content that it needs back on the next turn).
+            "tool_calls": [{**tc, "type": "function"} for tc in tool_calls],
         })
 
         for tc in tool_calls:

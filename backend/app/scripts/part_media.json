@@ -17,7 +17,8 @@
    }
   ],
   "description": "Control Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number M2.184.1111/05 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · M2.184.1111/05",
+  "short_description": "Control valve: regulates the air flow to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -42,7 +43,8 @@
    }
   ],
   "description": "Control Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number M2.184.1121/05 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · M2.184.1121/05",
+  "short_description": "Control valve: regulates the air flow to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -67,7 +69,8 @@
    }
   ],
   "description": "Control Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number M2.184.1131 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · M2.184.1131",
+  "short_description": "Control valve: regulates the air flow to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -92,7 +95,8 @@
    }
   ],
   "description": "Vibrator Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number G2.184.0060 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · G2.184.0060",
+  "short_description": "Vibrator valve: air valve in the pneumatic circuit of the press.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -117,7 +121,8 @@
    }
   ],
   "description": "Vibrator Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number G2.184.0040 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · G2.184.0040",
+  "short_description": "Vibrator valve: air valve in the pneumatic circuit of the press.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -142,7 +147,8 @@
    }
   ],
   "description": "Vibrator Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number 61.184.1133 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · 61.184.1133",
+  "short_description": "Vibrator valve: air valve in the pneumatic circuit of the press.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -167,7 +173,8 @@
    }
   ],
   "description": "Vibrator Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number 61.184.1131 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · 61.184.1131",
+  "short_description": "Vibrator valve: air valve in the pneumatic circuit of the press.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -192,7 +199,8 @@
    }
   ],
   "description": "Vibrator Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number L2.335.051 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · L2.335.051",
+  "short_description": "Vibrator valve: air valve in the pneumatic circuit of the press.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -200,8 +208,13 @@
   ]
  },
  "PTX-A009": {
-  "thumbnail_url": "/parts/photos/valve.jpg",
+  "thumbnail_url": "/parts/real/ptx-a009.jpg",
   "images": [
+   {
+    "url": "/parts/real/ptx-a009.jpg",
+    "alt": "Photo of the part from Souqpress (supplier listing for this exact part number)",
+    "credit_url": "https://souqpress.com/product/%d8%b5%d9%85%d8%a7%d9%85-%d8%a7%d9%84%d9%85%d9%84%d9%81-%d8%a7%d9%84%d9%84%d9%88%d9%84%d8%a8%d9%8a-m2-184-1071/"
+   },
    {
     "url": "/parts/photos/valve.jpg",
     "alt": "Vibrator Valve — representative photo (CC BY-SA 4.0, Raimond Spekking)",
@@ -217,7 +230,8 @@
    }
   ],
   "description": "Vibrator Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number M2.184.1071 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · M2.184.1071",
+  "short_description": "Vibrator valve: air valve in the pneumatic circuit of the press.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -242,7 +256,8 @@
    }
   ],
   "description": "Vibrator Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number 61.184.1171 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · 61.184.1171",
+  "short_description": "Vibrator valve: air valve in the pneumatic circuit of the press.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -267,7 +282,8 @@
    }
   ],
   "description": "Solenoid Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number 61.184.1311 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · 61.184.1311",
+  "short_description": "Solenoid valve: electrically switches air or vacuum to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -292,7 +308,8 @@
    }
   ],
   "description": "Solenoid Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number 98.184.1051 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · 98.184.1051",
+  "short_description": "Solenoid valve: electrically switches air or vacuum to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -317,7 +334,8 @@
    }
   ],
   "description": "Pneumatic Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number L2.334.002 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · L2.334.002",
+  "short_description": "Pneumatic valve: directs compressed air to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -342,7 +360,8 @@
    }
   ],
   "description": "Pneumatic Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number 87.334.010 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · 87.334.010",
+  "short_description": "Pneumatic valve: directs compressed air to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -367,7 +386,8 @@
    }
   ],
   "description": "Pneumatic Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number 00.580.3909 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · 00.580.3909",
+  "short_description": "Pneumatic valve: directs compressed air to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -392,7 +412,8 @@
    }
   ],
   "description": "Pneumatic Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number 00.580.3930 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · 00.580.3930",
+  "short_description": "Pneumatic valve: directs compressed air to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -400,8 +421,13 @@
   ]
  },
  "PTX-A017": {
-  "thumbnail_url": "/parts/photos/cylinder.jpg",
+  "thumbnail_url": "/parts/real/ptx-a017.jpg",
   "images": [
+   {
+    "url": "/parts/real/ptx-a017.jpg",
+    "alt": "Photo of the part from Allaoui (supplier listing for this exact part number)",
+    "credit_url": "https://allaoui.shop/heidelberg-f4.334.044-01-pneumatic-cylinder-used"
+   },
    {
     "url": "/parts/photos/cylinder.jpg",
     "alt": "Pneumatic Cylinder — representative photo (CC BY-SA 4.0, Grummelbacke)",
@@ -417,7 +443,8 @@
    }
   ],
   "description": "Pneumatic Cylinder for offset printing presses. Converts compressed air into linear motion for plate clamps, feeder heads and pile positioning. Check seals and rod for scoring when replacing. Quote part number F4.334.044 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic cylinder · F4.334.044",
+  "short_description": "Pneumatic cylinder: air pressure pushes a rod to move a press component.",
+  "functionality": "Converts compressed air into straight-line motion, for example to clamp, lift or position a press part. Check the rod for scoring and the seals for leaks when replacing; a worn cylinder moves slowly, jerkily or loses force.",
   "tags": [
    "cylinder",
    "pneumatics"
@@ -441,7 +468,8 @@
    }
   ],
   "description": "Control Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number 61.184.1191 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · 61.184.1191",
+  "short_description": "Control valve: regulates the air flow to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -466,7 +494,8 @@
    }
   ],
   "description": "Cylinder Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number F4.334.036/03 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · F4.334.036/03",
+  "short_description": "Cylinder valve: controls the air feeding a pneumatic cylinder.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -491,7 +520,8 @@
    }
   ],
   "description": "Solenoid Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number G4.334.004/03 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · G4.334.004/03",
+  "short_description": "Solenoid valve: electrically switches air or vacuum to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -516,7 +546,8 @@
    }
   ],
   "description": "Piston for offset printing presses. Moving element inside a pneumatic or hydraulic cylinder. Wear shows as air bypass, slow strokes or jerky motion. Quote part number L2.007.531 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Piston · L2.007.531",
+  "short_description": "Moving element inside a pneumatic cylinder that carries the air force to the rod.",
+  "functionality": "Slides inside the cylinder bore and transfers air pressure to the rod. Worn piston seals let air bypass, giving slow strokes, jerky motion or loss of holding force.",
   "tags": [
    "piston",
    "pneumatics"
@@ -540,7 +571,8 @@
    }
   ],
   "description": "Solenoid Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number 87.334.001/02 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · 87.334.001/02",
+  "short_description": "Solenoid valve: electrically switches air or vacuum to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -565,7 +597,8 @@
    }
   ],
   "description": "Pneumatic Cylinder for offset printing presses. Converts compressed air into linear motion for plate clamps, feeder heads and pile positioning. Check seals and rod for scoring when replacing. Quote part number 00.580.4275 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic cylinder · 00.580.4275",
+  "short_description": "Pneumatic cylinder: air pressure pushes a rod to move a press component.",
+  "functionality": "Converts compressed air into straight-line motion, for example to clamp, lift or position a press part. Check the rod for scoring and the seals for leaks when replacing; a worn cylinder moves slowly, jerkily or loses force.",
   "tags": [
    "cylinder",
    "pneumatics"
@@ -589,7 +622,8 @@
    }
   ],
   "description": "Solenoid Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number F7.335.002 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · F7.335.002",
+  "short_description": "Solenoid valve: electrically switches air or vacuum to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -614,7 +648,8 @@
    }
   ],
   "description": "Solenoid Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number 00.580.4300/02 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · 00.580.4300/02",
+  "short_description": "Solenoid valve: electrically switches air or vacuum to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -639,7 +674,8 @@
    }
   ],
   "description": "Pneumatic Valve — pneumatic / solenoid valve for offset printing presses. Directs compressed air or vacuum to the press's feeder, delivery and pile functions. A failing valve shows up as weak suction, sluggish sheet separation or air leaks. Quote part number 87.334.001 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Pneumatic / solenoid valve · 87.334.001",
+  "short_description": "Pneumatic valve: directs compressed air to a press function.",
+  "functionality": "Part of the press's pneumatic control: it directs compressed air or vacuum to the feeder, sheet transfer or delivery function it serves. A failing valve shows as weak or lost suction, sluggish or stuck movement, or air hissing from the unit. Match the part number exactly — valves look alike but differ in ports and coil voltage.",
   "tags": [
    "pneumatics",
    "vacuum",
@@ -664,7 +700,8 @@
    }
   ],
   "description": "Piston for offset printing presses. Moving element inside a pneumatic or hydraulic cylinder. Wear shows as air bypass, slow strokes or jerky motion. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Piston",
+  "short_description": "Moving element inside a pneumatic cylinder that carries the air force to the rod.",
+  "functionality": "Slides inside the cylinder bore and transfers air pressure to the rod. Worn piston seals let air bypass, giving slow strokes, jerky motion or loss of holding force.",
   "tags": [
    "piston",
    "pneumatics"
@@ -688,7 +725,8 @@
    }
   ],
   "description": "SM52 Bellows for offset printing presses. Used on / listed for: SM52. Flexible air-tight sleeve used in the pneumatic pile and suction systems. Cracks and pinholes cause vacuum loss. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Bellows",
+  "short_description": "Pleated rubber sucker that stretches and collapses to pick up each sheet.",
+  "functionality": "A bellows (pleated) sucker on the feeder head: it expands to reach the pile and collapses as vacuum lifts the sheet, which separates the top sheet cleanly. Cracked folds or a stiff bellows cause air leaks, weak lift and double feeds. Replace in sets so every sucker lifts evenly. Fits / listed for: SM52.",
   "tags": [
    "bellows",
    "pneumatics",
@@ -714,7 +752,8 @@
    }
   ],
   "description": "SM74 Bellows for offset printing presses. Used on / listed for: SM74. Flexible air-tight sleeve used in the pneumatic pile and suction systems. Cracks and pinholes cause vacuum loss. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Bellows",
+  "short_description": "Pleated rubber sucker that stretches and collapses to pick up each sheet.",
+  "functionality": "A bellows (pleated) sucker on the feeder head: it expands to reach the pile and collapses as vacuum lifts the sheet, which separates the top sheet cleanly. Cracked folds or a stiff bellows cause air leaks, weak lift and double feeds. Replace in sets so every sucker lifts evenly. Fits / listed for: SM74.",
   "tags": [
    "bellows",
    "pneumatics",
@@ -740,7 +779,8 @@
    }
   ],
   "description": "CD74 Bellows for offset printing presses. Used on / listed for: CD74. Flexible air-tight sleeve used in the pneumatic pile and suction systems. Cracks and pinholes cause vacuum loss. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Bellows",
+  "short_description": "Pleated rubber sucker that stretches and collapses to pick up each sheet.",
+  "functionality": "A bellows (pleated) sucker on the feeder head: it expands to reach the pile and collapses as vacuum lifts the sheet, which separates the top sheet cleanly. Cracked folds or a stiff bellows cause air leaks, weak lift and double feeds. Replace in sets so every sucker lifts evenly. Fits / listed for: CD74.",
   "tags": [
    "bellows",
    "cd74",
@@ -766,7 +806,8 @@
    }
   ],
   "description": "CD/XL105 Bellows for offset printing presses. Used on / listed for: XL105. Flexible air-tight sleeve used in the pneumatic pile and suction systems. Cracks and pinholes cause vacuum loss. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Bellows",
+  "short_description": "Pleated rubber sucker that stretches and collapses to pick up each sheet.",
+  "functionality": "A bellows (pleated) sucker on the feeder head: it expands to reach the pile and collapses as vacuum lifts the sheet, which separates the top sheet cleanly. Cracked folds or a stiff bellows cause air leaks, weak lift and double feeds. Replace in sets so every sucker lifts evenly. Fits / listed for: XL105.",
   "tags": [
    "bellows",
    "pneumatics",
@@ -792,7 +833,8 @@
    }
   ],
   "description": "PM74 Bellows for offset printing presses. Used on / listed for: PM74. Flexible air-tight sleeve used in the pneumatic pile and suction systems. Cracks and pinholes cause vacuum loss. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Bellows",
+  "short_description": "Pleated rubber sucker that stretches and collapses to pick up each sheet.",
+  "functionality": "A bellows (pleated) sucker on the feeder head: it expands to reach the pile and collapses as vacuum lifts the sheet, which separates the top sheet cleanly. Cracked folds or a stiff bellows cause air leaks, weak lift and double feeds. Replace in sets so every sucker lifts evenly. Fits / listed for: PM74.",
   "tags": [
    "bellows",
    "pm74",
@@ -818,7 +860,8 @@
    }
   ],
   "description": "SM52 Autoplate Diaphragm for offset printing presses. Used on / listed for: SM52. Flexible membrane that seals and actuates the autoplate and air systems. Replace when stiff, torn or no longer holding pressure. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Diaphragm",
+  "short_description": "Flexible membrane that turns air pressure into movement in a pneumatic unit.",
+  "functionality": "A rubber membrane inside a pneumatic actuator (for example the Autoplate plate-clamping unit). Air pressure flexes it to open or close the mechanism; when it tears or hardens the unit leaks air, moves slowly or fails to clamp. Fits / listed for: SM52.",
   "tags": [
    "diaphragm",
    "pneumatics",
@@ -844,7 +887,8 @@
    }
   ],
   "description": "SM/CD102 Autoplate Diaphragm for offset printing presses. Used on / listed for: CD102. Flexible membrane that seals and actuates the autoplate and air systems. Replace when stiff, torn or no longer holding pressure. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Diaphragm",
+  "short_description": "Flexible membrane that turns air pressure into movement in a pneumatic unit.",
+  "functionality": "A rubber membrane inside a pneumatic actuator (for example the Autoplate plate-clamping unit). Air pressure flexes it to open or close the mechanism; when it tears or hardens the unit leaks air, moves slowly or fails to clamp. Fits / listed for: CD102.",
   "tags": [
    "cd102",
    "diaphragm",
@@ -865,7 +909,8 @@
    }
   ],
   "description": "Technotrans — technotrans unit part for offset printing presses. Spare for Technotrans dampening / cooling equipment. Confirm the model before ordering. Quote part number DS.196.2015 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Technotrans unit part · DS.196.2015",
+  "short_description": "Spare for the Technotrans dampening-solution / cooling unit.",
+  "functionality": "Technotrans units circulate and cool the dampening (fount) solution so temperature and flow stay stable during the run. Order against the Technotrans part number on the unit.",
   "tags": [
    "dampening",
    "technotrans"
@@ -889,7 +934,8 @@
    }
   ],
   "description": "Friction Wheels for offset printing presses. Drives or guides sheets and webs by surface friction. The tyre glazes with use; replace when grip is lost. Quote part number F4.614.5565 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Friction wheel · F4.614.5565",
+  "short_description": "Friction wheel: drives or guides material by gripping it.",
+  "functionality": "A rubber-faced wheel that moves or controls paper and parts by friction. Hardened or glazed rubber slips; replace when it no longer grips or has worn flat.",
   "tags": [
    "wear part",
    "wheel"
@@ -913,7 +959,8 @@
    }
   ],
   "description": "SM74 Autoplate Diaphragm for offset printing presses. Used on / listed for: SM74. Flexible membrane that seals and actuates the autoplate and air systems. Replace when stiff, torn or no longer holding pressure. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Diaphragm",
+  "short_description": "Flexible membrane that turns air pressure into movement in a pneumatic unit.",
+  "functionality": "A rubber membrane inside a pneumatic actuator (for example the Autoplate plate-clamping unit). Air pressure flexes it to open or close the mechanism; when it tears or hardens the unit leaks air, moves slowly or fails to clamp. Fits / listed for: SM74.",
   "tags": [
    "diaphragm",
    "pneumatics",
@@ -939,7 +986,8 @@
    }
   ],
   "description": "Diaphragm Clips CPI for offset printing presses. Used on / listed for: CPI. Flexible membrane that seals and actuates the autoplate and air systems. Replace when stiff, torn or no longer holding pressure. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Diaphragm",
+  "short_description": "Clip that holds the diaphragm in place in its housing.",
+  "functionality": "Retains the Autoplate diaphragm in its housing so it keeps sealing under air pressure. Replace if bent or loose. Fits / listed for: CPI.",
   "tags": [
    "cpi",
    "diaphragm",
@@ -965,7 +1013,8 @@
    }
   ],
   "description": "Adjusting Spindle — spindle / adjusting rod for offset printing presses. Threaded shaft used to adjust positions on the feeder, delivery and register systems. Quote part number L2.030.412F when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Spindle / adjusting rod · L2.030.412F",
+  "short_description": "Adjusting spindle / rod: a threaded shaft used to set a position by turning.",
+  "functionality": "Threaded spindle that moves a part in or out for setting-up and fine adjustment (for example feeder or delivery settings). Worn thread gives play and settings that will not hold.",
   "tags": [
    "adjustment",
    "spindle"
@@ -989,7 +1038,8 @@
    }
   ],
   "description": "Friction Wheels CPH for offset printing presses. Used on / listed for: CPH. Drives or guides sheets and webs by surface friction. The tyre glazes with use; replace when grip is lost. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Friction wheel",
+  "short_description": "Friction wheel: drives or guides material by gripping it.",
+  "functionality": "A rubber-faced wheel that moves or controls paper and parts by friction. Hardened or glazed rubber slips; replace when it no longer grips or has worn flat. Fits / listed for: CPH.",
   "tags": [
    "cph",
    "wear part",
@@ -1014,7 +1064,8 @@
    }
   ],
   "description": "Adjusting Spindle SM52 — spindle / adjusting rod for offset printing presses. Used on / listed for: SM52. Threaded shaft used to adjust positions on the feeder, delivery and register systems. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Spindle / adjusting rod",
+  "short_description": "Adjusting spindle / rod: a threaded shaft used to set a position by turning.",
+  "functionality": "Threaded spindle that moves a part in or out for setting-up and fine adjustment (for example feeder or delivery settings). Worn thread gives play and settings that will not hold. Fits / listed for: SM52.",
   "tags": [
    "adjustment",
    "sm52",
@@ -1039,7 +1090,8 @@
    }
   ],
   "description": "Adjusting Spindle SM74 — spindle / adjusting rod for offset printing presses. Used on / listed for: SM74. Threaded shaft used to adjust positions on the feeder, delivery and register systems. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Spindle / adjusting rod",
+  "short_description": "Adjusting spindle / rod: a threaded shaft used to set a position by turning.",
+  "functionality": "Threaded spindle that moves a part in or out for setting-up and fine adjustment (for example feeder or delivery settings). Worn thread gives play and settings that will not hold. Fits / listed for: SM74.",
   "tags": [
    "adjustment",
    "sm74",
@@ -1064,7 +1116,8 @@
    }
   ],
   "description": "Diaphragm Clips for offset printing presses. Flexible membrane that seals and actuates the autoplate and air systems. Replace when stiff, torn or no longer holding pressure. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Diaphragm",
+  "short_description": "Clip that holds the diaphragm in place in its housing.",
+  "functionality": "Retains the Autoplate diaphragm in its housing so it keeps sealing under air pressure. Replace if bent or loose.",
   "tags": [
    "diaphragm",
    "pneumatics",
@@ -1084,7 +1137,8 @@
    }
   ],
   "description": "Plate Clamp Airbag Tube for offset printing presses. Inflatable tube that clamps printing plates in place. Replace if it no longer holds air. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Airbag tube",
+  "short_description": "Inflatable airbag tube that clamps the printing plate when air is applied.",
+  "functionality": "Pneumatic bag in the plate-clamping system: air inflates it to hold the plate firmly in the clamp and releases when vented. A leaking tube means the plate will not clamp or slips during make-ready.",
   "tags": [
    "plate clamp",
    "pneumatics",
@@ -1109,7 +1163,8 @@
    }
   ],
   "description": "Rubber Sucker 38 x 13 x 0.8 mm — rubber sucker / suction cup for offset printing presses. Size: 38 × 13 × 0.8 mm. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1134,7 +1189,8 @@
    }
   ],
   "description": "Rubber Sucker 35 x 13 x 0.8 mm — rubber sucker / suction cup for offset printing presses. Size: 35 × 13 × 0.8 mm. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1159,7 +1215,8 @@
    }
   ],
   "description": "Rubber Sucker 38 x 13 x 1.3 mm — rubber sucker / suction cup for offset printing presses. Size: 38 × 13 × 1.3 mm. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1184,7 +1241,8 @@
    }
   ],
   "description": "Rubber Sucker 32 x 13 x 0.8 mm — rubber sucker / suction cup for offset printing presses. Size: 32 × 13 × 0.8 mm. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1209,7 +1267,8 @@
    }
   ],
   "description": "Rubber Sucker 30 x 13 x 0.8 mm — rubber sucker / suction cup for offset printing presses. Size: 30 × 13 × 0.8 mm. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1234,7 +1293,8 @@
    }
   ],
   "description": "Rubber Sucker 35 x 13 x 1 mm — rubber sucker / suction cup for offset printing presses. Size: 35 × 13 × 1 mm. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1259,7 +1319,8 @@
    }
   ],
   "description": "Rubber Sucker 30 x 13 x 1 mm — rubber sucker / suction cup for offset printing presses. Size: 30 × 13 × 1 mm. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1284,7 +1345,8 @@
    }
   ],
   "description": "Rubber Sucker 43 x 13 x 1.0 mm — rubber sucker / suction cup for offset printing presses. Size: 43 × 13 × 1.0 mm. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1309,7 +1371,8 @@
    }
   ],
   "description": "Rubber Sucker 32 x 13 x 1.2 mm — rubber sucker / suction cup for offset printing presses. Size: 32 × 13 × 1.2 mm. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1334,7 +1397,8 @@
    }
   ],
   "description": "MBO Rubber Sucker 23 x 3 x 1 mm — rubber sucker / suction cup for offset printing presses. Size: 23 × 3 × 1 mm. Used on / listed for: MBO. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets. Fits / listed for: MBO.",
   "tags": [
    "feeder",
    "mbo",
@@ -1360,7 +1424,8 @@
    }
   ],
   "description": "MBO Rubber Sucker 83 x 3 x 0.8 mm — rubber sucker / suction cup for offset printing presses. Size: 83 × 3 × 0.8 mm. Used on / listed for: MBO. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets. Fits / listed for: MBO.",
   "tags": [
    "feeder",
    "mbo",
@@ -1386,7 +1451,8 @@
    }
   ],
   "description": "Cap Sucker Muller Martini 21 x 6 x 13 mm — rubber sucker / suction cup for offset printing presses. Size: 21 × 6 × 13 mm. Used on / listed for: Muller Martini. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Cap sucker: suction cap that lifts sheets at the feeder (Muller Martini).",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets. Fits / listed for: Muller Martini.",
   "tags": [
    "feeder",
    "muller martini",
@@ -1412,7 +1478,8 @@
    }
   ],
   "description": "Cap Sucker Muller Martini 21 x 6 x 4 mm — rubber sucker / suction cup for offset printing presses. Size: 21 × 6 × 4 mm. Used on / listed for: Muller Martini. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Cap sucker: suction cap that lifts sheets at the feeder (Muller Martini).",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets. Fits / listed for: Muller Martini.",
   "tags": [
    "feeder",
    "muller martini",
@@ -1438,7 +1505,8 @@
    }
   ],
   "description": "Block Cups 12 x 6 x 8 mm — rubber sucker / suction cup for offset printing presses. Size: 12 × 6 × 8 mm. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Block cup: small suction cup that holds or lifts a sheet or block.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1463,7 +1531,8 @@
    }
   ],
   "description": "Feeder Sucker — rubber sucker / suction cup for offset printing presses. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. Quote part number 42.016.072(B) when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Rubber sucker / suction cup · 42.016.072(B)",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1488,7 +1557,8 @@
    }
   ],
   "description": "Cup Suckers Black — rubber sucker / suction cup for offset printing presses. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1513,7 +1583,8 @@
    }
   ],
   "description": "Worm Gear for offset printing presses. Provides high-ratio, self-locking adjustment — typically for fine-tuning positions on the feeder and delivery. Quote part number 42.006.029 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Worm gear · 42.006.029",
+  "short_description": "Worm drive: transmits rotation through a right angle for adjustments and drives.",
+  "functionality": "A worm and worm wheel transmit rotation at 90° with high reduction, used in register and setting mechanisms. Wear shows as backlash or lost adjustment.",
   "tags": [
    "adjustment",
    "gear"
@@ -1537,7 +1608,8 @@
    }
   ],
   "description": "Bearing for CD74 for offset printing presses. Used on / listed for: CD74. Supports rotating shafts with low friction. Replace on noise, play or heat — check the shaft journal at the same time. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Bearing",
+  "short_description": "Supports a rotating shaft or roller and lets it turn with little friction.",
+  "functionality": "Carries the load of a shaft or roller in the press drive and transfer system. Noise, heat or play are signs of wear; replace before it damages the shaft or housing. Always match the full bearing code. Fits / listed for: CD74.",
   "tags": [
    "bearing",
    "cd74",
@@ -1562,7 +1634,8 @@
    }
   ],
   "description": "Gears for CD74 for offset printing presses. Used on / listed for: CD74. Transmits drive between shafts and keeps cylinders in register. Inspect tooth wear and backlash when fitting. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Gear",
+  "short_description": "Gear that transmits drive between shafts at a fixed ratio.",
+  "functionality": "Part of the press drive train, keeping shafts turning in step. Worn or chipped teeth cause noise, vibration and register errors. Fits / listed for: CD74.",
   "tags": [
    "cd74",
    "drive",
@@ -1587,7 +1660,8 @@
    }
   ],
   "description": "Rubber Sucker — rubber sucker / suction cup for offset printing presses. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. Quote part number 66.028.405 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Rubber sucker / suction cup · 66.028.405",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1612,7 +1686,8 @@
    }
   ],
   "description": "Feeder Sucker Rod — spindle / adjusting rod for offset printing presses. Threaded shaft used to adjust positions on the feeder, delivery and register systems. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Spindle / adjusting rod",
+  "short_description": "Adjusting spindle / rod: a threaded shaft used to set a position by turning.",
+  "functionality": "Threaded spindle that moves a part in or out for setting-up and fine adjustment (for example feeder or delivery settings). Worn thread gives play and settings that will not hold.",
   "tags": [
    "adjustment",
    "spindle"
@@ -1636,7 +1711,8 @@
    }
   ],
   "description": "Gear Worm — worm gear for offset printing presses. Provides high-ratio, self-locking adjustment — typically for fine-tuning positions on the feeder and delivery. Quote part number M2.006.001 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Worm gear · M2.006.001",
+  "short_description": "Worm drive: transmits rotation through a right angle for adjustments and drives.",
+  "functionality": "A worm and worm wheel transmit rotation at 90° with high reduction, used in register and setting mechanisms. Wear shows as backlash or lost adjustment.",
   "tags": [
    "adjustment",
    "gear"
@@ -1660,7 +1736,8 @@
    }
   ],
   "description": "Rubber Sucker 45 x 13 x 0.8 mm — rubber sucker / suction cup for offset printing presses. Size: 45 × 13 × 0.8 mm. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1685,7 +1762,8 @@
    }
   ],
   "description": "Rubber Sucker 45 x 13 x 1 mm — rubber sucker / suction cup for offset printing presses. Size: 45 × 13 × 1 mm. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1710,7 +1788,8 @@
    }
   ],
   "description": "Cup Suckers White — rubber sucker / suction cup for offset printing presses. Lifts and separates sheets at the feeder using vacuum. Hardened or cracked rubber loses grip and causes misfeeds and double sheets, so suckers are a regular wear item. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Rubber sucker / suction cup",
+  "short_description": "Lifts the top sheet off the pile with vacuum and carries it to the feed table.",
+  "functionality": "Mounted on the feeder's suction head. Vacuum through the sucker lifts and separates the top sheet from the pile and hands it forward, one sheet at a time. Suckers are fitted in sets, so replace the whole set when the rubber hardens, cracks or loses its seal. Worn suckers show up as weak lift, double sheets, skewed or missed sheets.",
   "tags": [
    "feeder",
    "sucker",
@@ -1718,8 +1797,13 @@
   ]
  },
  "PTX-D001": {
-  "thumbnail_url": "/parts/photos/bearing.jpg",
+  "thumbnail_url": "/parts/real/ptx-d001.jpg",
   "images": [
+   {
+    "url": "/parts/real/ptx-d001.jpg",
+    "alt": "Photo of the part from Allaoui (supplier listing for this exact part number)",
+    "credit_url": "https://allaoui.shop/ina-f-53125.2-cam-follower"
+   },
    {
     "url": "/parts/photos/bearing.jpg",
     "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
@@ -1735,7 +1819,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-53125.02 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-53125.02",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -1743,8 +1828,13 @@
   ]
  },
  "PTX-D002": {
-  "thumbnail_url": "/parts/photos/bearing.jpg",
+  "thumbnail_url": "/parts/real/ptx-d002.jpg",
   "images": [
+   {
+    "url": "/parts/real/ptx-d002.jpg",
+    "alt": "Photo of the part from Allaoui (supplier listing for this exact part number)",
+    "credit_url": "https://allaoui.shop/ina-f-54293.1-cam-follower-nukr-24x10x26"
+   },
    {
     "url": "/parts/photos/bearing.jpg",
     "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
@@ -1760,7 +1850,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-54293.1 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-54293.1",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -1768,8 +1859,13 @@
   ]
  },
  "PTX-D003": {
-  "thumbnail_url": "/parts/photos/bearing.jpg",
+  "thumbnail_url": "/parts/real/ptx-d003.jpg",
   "images": [
+   {
+    "url": "/parts/real/ptx-d003.jpg",
+    "alt": "Photo of the part from Allaoui (supplier listing for this exact part number)",
+    "credit_url": "https://allaoui.shop/ina-f-53272-cam-follower-nukr-30x15x33-5"
+   },
    {
     "url": "/parts/photos/bearing.jpg",
     "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
@@ -1785,7 +1881,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-53272 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-53272",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -1793,8 +1890,13 @@
   ]
  },
  "PTX-D004": {
-  "thumbnail_url": "/parts/photos/bearing.jpg",
+  "thumbnail_url": "/parts/real/ptx-d004.jpg",
   "images": [
+   {
+    "url": "/parts/real/ptx-d004.jpg",
+    "alt": "Photo of the part from Allaoui (supplier listing for this exact part number)",
+    "credit_url": "https://allaoui.shop/ina-f-229817-cam-follower-pwkr-35x16x39"
+   },
    {
     "url": "/parts/photos/bearing.jpg",
     "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
@@ -1810,7 +1912,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-229817 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-229817",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -1818,8 +1921,13 @@
   ]
  },
  "PTX-D005": {
-  "thumbnail_url": "/parts/photos/bearing.jpg",
+  "thumbnail_url": "/parts/real/ptx-d005.jpg",
   "images": [
+   {
+    "url": "/parts/real/ptx-d005.jpg",
+    "alt": "Photo of the part from Allaoui (supplier listing for this exact part number)",
+    "credit_url": "https://allaoui.shop/ina-f-208089-cam-follower-nukr-26x18x47.5-used"
+   },
    {
     "url": "/parts/photos/bearing.jpg",
     "alt": "Cam Follower — representative photo (CC BY 4.0, R. Henrik Nilsson)",
@@ -1835,7 +1943,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-208089.02 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-208089.02",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -1860,7 +1969,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-87592.03 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-87592.03",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -1885,7 +1995,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-229818.01 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-229818.01",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -1910,7 +2021,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-217813.04 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-217813.04",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -1935,7 +2047,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-222190 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-222190",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -1960,7 +2073,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-513801 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-513801",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -1985,7 +2099,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-94474.01 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-94474.01",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -2010,7 +2125,8 @@
    }
   ],
   "description": "One Way Bearing for offset printing presses. Supports rotating shafts with low friction. Replace on noise, play or heat — check the shaft journal at the same time. Quote part number HFL3030 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Bearing · HFL3030",
+  "short_description": "One-way bearing: lets a shaft turn freely in one direction only.",
+  "functionality": "Carries the load of a shaft or roller in the press drive and transfer system. Noise, heat or play are signs of wear; replace before it damages the shaft or housing. Always match the full bearing code.",
   "tags": [
    "bearing",
    "rotation"
@@ -2034,7 +2150,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-229025 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-229025",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -2059,7 +2176,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-57439.02 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-57439.02",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -2084,7 +2202,8 @@
    }
   ],
   "description": "Bearing for offset printing presses. Supports rotating shafts with low friction. Replace on noise, play or heat — check the shaft journal at the same time. Quote part number HK 1612-B when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Bearing · HK 1612-B",
+  "short_description": "Supports a rotating shaft or roller and lets it turn with little friction.",
+  "functionality": "Carries the load of a shaft or roller in the press drive and transfer system. Noise, heat or play are signs of wear; replace before it damages the shaft or housing. Always match the full bearing code.",
   "tags": [
    "bearing",
    "rotation"
@@ -2108,7 +2227,8 @@
    }
   ],
   "description": "Bearing for offset printing presses. Supports rotating shafts with low friction. Replace on noise, play or heat — check the shaft journal at the same time. Quote part number HK 1012-AS1 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Bearing · HK 1012-AS1",
+  "short_description": "Supports a rotating shaft or roller and lets it turn with little friction.",
+  "functionality": "Carries the load of a shaft or roller in the press drive and transfer system. Noise, heat or play are signs of wear; replace before it damages the shaft or housing. Always match the full bearing code.",
   "tags": [
    "bearing",
    "rotation"
@@ -2132,7 +2252,8 @@
    }
   ],
   "description": "Bearing for offset printing presses. Supports rotating shafts with low friction. Replace on noise, play or heat — check the shaft journal at the same time. Quote part number F-233282.01 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Bearing · F-233282.01",
+  "short_description": "Supports a rotating shaft or roller and lets it turn with little friction.",
+  "functionality": "Carries the load of a shaft or roller in the press drive and transfer system. Noise, heat or play are signs of wear; replace before it damages the shaft or housing. Always match the full bearing code.",
   "tags": [
    "bearing",
    "rotation"
@@ -2156,7 +2277,8 @@
    }
   ],
   "description": "Cam Follower — cam follower (roller) for offset printing presses. Rolls on a cam track to translate rotation into precise motion for gripper and swing-arm timing. A rough or noisy follower should be replaced before it damages the cam. Quote part number F-237858.01 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Cam follower (roller) · F-237858.01",
+  "short_description": "Cam follower: the roller that follows a cam track to time the press's movements.",
+  "functionality": "A bearing roller riding a cam track, turning the cam's rotation into precise lever motion for grippers, swing arms and feeder timing. A rough, noisy or flat-spotted follower must be replaced before it damages the cam track.",
   "tags": [
    "bearing",
    "cam follower",
@@ -2181,7 +2303,8 @@
    }
   ],
   "description": "Gripper 76.5 x 13 x 3.5 mm — sheet gripper for offset printing presses. Size: 76.5 × 13 × 3.5 mm. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. Quote part number S1127F-S when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Sheet gripper · S1127F-S",
+  "short_description": "Holds the sheet's edge and carries it through the press.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets.",
   "tags": [
    "gripper",
    "sheet transfer",
@@ -2206,7 +2329,8 @@
    }
   ],
   "description": "Gripper 53 x 17 mm — sheet gripper for offset printing presses. Size: 53 × 17 mm. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. Quote part number F3.023.010B when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Sheet gripper · F3.023.010B",
+  "short_description": "Holds the sheet's edge and carries it through the press.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets.",
   "tags": [
    "gripper",
    "sheet transfer",
@@ -2231,7 +2355,8 @@
    }
   ],
   "description": "Impression Gripper — sheet gripper for offset printing presses. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. Quote part number 69.011.727 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Sheet gripper · 69.011.727",
+  "short_description": "Impression-cylinder gripper: holds the sheet's edge while it is printed.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets.",
   "tags": [
    "gripper",
    "sheet transfer",
@@ -2256,7 +2381,8 @@
    }
   ],
   "description": "Delivery Die Cutter Grippers — sheet gripper for offset printing presses. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Sheet gripper",
+  "short_description": "Delivery gripper: takes the printed sheet and releases it onto the delivery pile.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets.",
   "tags": [
    "gripper",
    "sheet transfer",
@@ -2281,7 +2407,8 @@
    }
   ],
   "description": "Swing Arm Gripper MO — sheet gripper for offset printing presses. Used on / listed for: MO. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Sheet gripper",
+  "short_description": "Swing-arm gripper: swings the sheet from the feed table into the first printing unit.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets. Fits / listed for: MO.",
   "tags": [
    "gripper",
    "mo",
@@ -2307,7 +2434,8 @@
    }
   ],
   "description": "Feed Gripper MO/SOR — sheet gripper for offset printing presses. Used on / listed for: MO. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Sheet gripper",
+  "short_description": "Feed gripper: takes the sheet from the feed table and starts it through the press.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets. Fits / listed for: MO.",
   "tags": [
    "gripper",
    "mo",
@@ -2333,7 +2461,8 @@
    }
   ],
   "description": "Gripper MO/GTO/SM74 53 mm — sheet gripper for offset printing presses. Used on / listed for: GTO, MO, SM74. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Sheet gripper",
+  "short_description": "Holds the sheet's edge and carries it through the press.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets. Fits / listed for: GTO, MO, SM74.",
   "tags": [
    "gripper",
    "gto",
@@ -2361,7 +2490,8 @@
    }
   ],
   "description": "Gripper Transfer — sheet gripper for offset printing presses. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. Quote part number C3.071.627 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Sheet gripper · C3.071.627",
+  "short_description": "Transfer gripper: hands the sheet from one cylinder to the next.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets.",
   "tags": [
    "gripper",
    "sheet transfer",
@@ -2386,7 +2516,8 @@
    }
   ],
   "description": "Delivery Grippers Right — sheet gripper for offset printing presses. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Sheet gripper",
+  "short_description": "Delivery gripper: takes the printed sheet and releases it onto the delivery pile.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets.",
   "tags": [
    "gripper",
    "sheet transfer",
@@ -2411,7 +2542,8 @@
    }
   ],
   "description": "Delivery Grippers Left — sheet gripper for offset printing presses. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Sheet gripper",
+  "short_description": "Delivery gripper: takes the printed sheet and releases it onto the delivery pile.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets.",
   "tags": [
    "gripper",
    "sheet transfer",
@@ -2431,7 +2563,8 @@
    }
   ],
   "description": "Gripper Drum for offset printing presses. Carries a row of grippers that pass the sheet between cylinders. Keep faces clean and pads true for consistent register. Quote part number M2.581.727/6 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Gripper drum · M2.581.727/6",
+  "short_description": "Gripper drum: the cylinder that carries the sheet's grippers.",
+  "functionality": "Carries the row of grippers that pass the sheet from one cylinder to the next at press speed. Wear or damage here causes sheet transfer faults and register problems, so it is normally replaced as a set with its grippers.",
   "tags": [
    "gripper",
    "sheet transfer"
@@ -2455,7 +2588,8 @@
    }
   ],
   "description": "Grippers — sheet gripper for offset printing presses. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Sheet gripper",
+  "short_description": "Holds the sheet's edge and carries it through the press.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets.",
   "tags": [
    "gripper",
    "sheet transfer",
@@ -2480,7 +2614,8 @@
    }
   ],
   "description": "Gripper Tips — sheet gripper for offset printing presses. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Sheet gripper",
+  "short_description": "Gripper tips: the wearing contact surface that clamps the sheet edge.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets.",
   "tags": [
    "gripper",
    "sheet transfer",
@@ -2505,7 +2640,8 @@
    }
   ],
   "description": "Feed Gripper 45 mm — sheet gripper for offset printing presses. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Sheet gripper",
+  "short_description": "Feed gripper: takes the sheet from the feed table and starts it through the press.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets.",
   "tags": [
    "gripper",
    "sheet transfer",
@@ -2530,7 +2666,8 @@
    }
   ],
   "description": "Blanket Hooks for offset printing presses. Anchors the printing blanket to the cylinder bar. Used with tension tools for even blanket mounting. Quote part number 41.006.234 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Blanket hook · 41.006.234",
+  "short_description": "Blanket hook: holds the rubber blanket's bar to the blanket cylinder.",
+  "functionality": "Hooks engage the blanket bar so the blanket can be tensioned flat on the cylinder. Bent or worn hooks let the blanket loosen or sit unevenly, causing print faults like slurring or ghosting.",
   "tags": [
    "blanket",
    "cylinder"
@@ -2554,7 +2691,8 @@
    }
   ],
   "description": "Blanket Hooks GTO/MO for offset printing presses. Used on / listed for: GTO, MO. Anchors the printing blanket to the cylinder bar. Used with tension tools for even blanket mounting. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Blanket hook",
+  "short_description": "Blanket hook: holds the rubber blanket's bar to the blanket cylinder.",
+  "functionality": "Hooks engage the blanket bar so the blanket can be tensioned flat on the cylinder. Bent or worn hooks let the blanket loosen or sit unevenly, causing print faults like slurring or ghosting. Fits / listed for: GTO, MO.",
   "tags": [
    "blanket",
    "cylinder",
@@ -2580,7 +2718,8 @@
    }
   ],
   "description": "Grippers — sheet gripper for offset printing presses. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Sheet gripper",
+  "short_description": "Holds the sheet's edge and carries it through the press.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets.",
   "tags": [
    "gripper",
    "sheet transfer",
@@ -2605,7 +2744,8 @@
    }
   ],
   "description": "Grippers SM74/SM52/PM52 — sheet gripper for offset printing presses. Used on / listed for: PM52, SM52, SM74. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Sheet gripper",
+  "short_description": "Holds the sheet's edge and carries it through the press.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets. Fits / listed for: PM52, SM52, SM74.",
   "tags": [
    "gripper",
    "pm52",
@@ -2633,7 +2773,8 @@
    }
   ],
   "description": "Tapered Pin — locating pin for offset printing presses. Locates and aligns press components or guides sheets and rulers. Replace when bent, burred or worn. Quote part number 00.540.0081 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Locating pin · 00.540.0081",
+  "short_description": "Locating pin that guides or positions a press part.",
+  "functionality": "Holds components in an exact position (guides, rulers, linkages). A worn or bent pin allows play and misregister.",
   "tags": [
    "alignment",
    "pin"
@@ -2657,7 +2798,8 @@
    }
   ],
   "description": "Pins — locating pin for offset printing presses. Locates and aligns press components or guides sheets and rulers. Replace when bent, burred or worn. Quote part number 00.500.0085 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Locating pin · 00.500.0085",
+  "short_description": "Locating pin that guides or positions a press part.",
+  "functionality": "Holds components in an exact position (guides, rulers, linkages). A worn or bent pin allows play and misregister.",
   "tags": [
    "alignment",
    "pin"
@@ -2681,7 +2823,8 @@
    }
   ],
   "description": "Tapered Pin — locating pin for offset printing presses. Locates and aligns press components or guides sheets and rulers. Replace when bent, burred or worn. Quote part number 00.500.0067 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Locating pin · 00.500.0067",
+  "short_description": "Locating pin that guides or positions a press part.",
+  "functionality": "Holds components in an exact position (guides, rulers, linkages). A worn or bent pin allows play and misregister.",
   "tags": [
    "alignment",
    "pin"
@@ -2705,7 +2848,8 @@
    }
   ],
   "description": "Guide Pin Ruler — locating pin for offset printing presses. Locates and aligns press components or guides sheets and rulers. Replace when bent, burred or worn. Quote part number 00.550.0542 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Locating pin · 00.550.0542",
+  "short_description": "Locating pin that guides or positions a press part.",
+  "functionality": "Holds components in an exact position (guides, rulers, linkages). A worn or bent pin allows play and misregister.",
   "tags": [
    "alignment",
    "pin"
@@ -2729,7 +2873,8 @@
    }
   ],
   "description": "Coupling — shaft coupling for offset printing presses. Joins two shafts while carrying torque. Check set screws and the hub bore on installation. Quote part number M2.015.867 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Shaft coupling · M2.015.867",
+  "short_description": "Joins two shafts or lines so drive or air passes through.",
+  "functionality": "A connector that couples two shafts (drive) or two lines (air) together. Wear shows as slip, play or leaks.",
   "tags": [
    "coupling",
    "drive"
@@ -2753,7 +2898,8 @@
    }
   ],
   "description": "Adjustment Spindle — spindle / adjusting rod for offset printing presses. Threaded shaft used to adjust positions on the feeder, delivery and register systems. Quote part number G2.007.506 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Spindle / adjusting rod · G2.007.506",
+  "short_description": "Adjusting spindle / rod: a threaded shaft used to set a position by turning.",
+  "functionality": "Threaded spindle that moves a part in or out for setting-up and fine adjustment (for example feeder or delivery settings). Worn thread gives play and settings that will not hold.",
   "tags": [
    "adjustment",
    "spindle"
@@ -2777,7 +2923,8 @@
    }
   ],
   "description": "Sponges Yellow for offset printing presses. Absorbent pad used in the dampening and washing systems. Replace when compressed or contaminated. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Sponge",
+  "short_description": "Foam sponge used in the press for cleaning and absorbing.",
+  "functionality": "Soft sponge element used for wiping and absorbing liquid in press upkeep. Replace when it hardens, tears or stops absorbing.",
   "tags": [
    "dampening",
    "sponge",
@@ -2802,7 +2949,8 @@
    }
   ],
   "description": "Delivery Grippers — sheet gripper for offset printing presses. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. Quote part number S1404F when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Sheet gripper · S1404F",
+  "short_description": "Delivery gripper: takes the printed sheet and releases it onto the delivery pile.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets.",
   "tags": [
    "gripper",
    "sheet transfer",
@@ -2827,7 +2975,8 @@
    }
   ],
   "description": "Sponges Yellow (Original) for offset printing presses. Original (OEM-grade) item. Absorbent pad used in the dampening and washing systems. Replace when compressed or contaminated. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Sponge",
+  "short_description": "Foam sponge used in the press for cleaning and absorbing.",
+  "functionality": "Soft sponge element used for wiping and absorbing liquid in press upkeep. Replace when it hardens, tears or stops absorbing.",
   "tags": [
    "dampening",
    "sponge",
@@ -2852,7 +3001,8 @@
    }
   ],
   "description": "Gripper with Rubber Pad — sheet gripper for offset printing presses. Clamps the leading edge of the sheet as it travels through the press. Worn pads or bent fingers cause register problems and sheet drop-outs. Quote part number 14.823.001F when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Sheet gripper · 14.823.001F",
+  "short_description": "Gripper with rubber pad: clamps the sheet edge firmly without marking it.",
+  "functionality": "Grippers clamp the leading edge of the sheet and carry it from the feed table through each printing unit to delivery. They must close with equal pressure along the cylinder: worn or uneven grippers cause register errors, slipping sheets, marking and misfeeds. Replace pads and tips in matched sets.",
   "tags": [
    "gripper",
    "sheet transfer",
@@ -2877,7 +3027,8 @@
    }
   ],
   "description": "Grub Screws for offset printing presses. Fastens and locks press assemblies. Use the correct thread, length and torque when refitting. Quote part number L2.030.421 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Screw · L2.030.421",
+  "short_description": "Fastener that locks or holds a press component in position.",
+  "functionality": "Grub and locking screws secure collars, gears and fittings to shafts so settings stay put. Use the right size and tighten evenly; damaged heads or threads should be replaced.",
   "tags": [
    "fastener",
    "screw"
@@ -2901,7 +3052,8 @@
    }
   ],
   "description": "Locking Screws for offset printing presses. Fastens and locks press assemblies. Use the correct thread, length and torque when refitting. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Screw",
+  "short_description": "Fastener that locks or holds a press component in position.",
+  "functionality": "Grub and locking screws secure collars, gears and fittings to shafts so settings stay put. Use the right size and tighten evenly; damaged heads or threads should be replaced.",
   "tags": [
    "fastener",
    "screw"
@@ -2925,7 +3077,8 @@
    }
   ],
   "description": "Tension Spring — press spring for offset printing presses. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. Quote part number F2.028.132 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Press spring · F2.028.132",
+  "short_description": "Tension spring: pulls a part back to its rest position.",
+  "functionality": "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even.",
   "tags": [
    "linkage",
    "spring"
@@ -2949,7 +3102,8 @@
    }
   ],
   "description": "Compression Spring — press spring for offset printing presses. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. Quote part number 97.006.568 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Press spring · 97.006.568",
+  "short_description": "Compression spring: pushes a part back out after it is pressed in.",
+  "functionality": "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even.",
   "tags": [
    "linkage",
    "spring"
@@ -2973,7 +3127,8 @@
    }
   ],
   "description": "SM74 Torsion Spring - 4 Coils — press spring for offset printing presses. 4 coils. Used on / listed for: SM74. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Press spring",
+  "short_description": "Torsion spring: twists to return or load a lever or gripper.",
+  "functionality": "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even. Fits / listed for: SM74.",
   "tags": [
    "linkage",
    "sm74",
@@ -2998,7 +3153,8 @@
    }
   ],
   "description": "SM74 Torsion Spring - 6 Coils — press spring for offset printing presses. 6 coils. Used on / listed for: SM74. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Press spring",
+  "short_description": "Torsion spring: twists to return or load a lever or gripper.",
+  "functionality": "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even. Fits / listed for: SM74.",
   "tags": [
    "linkage",
    "sm74",
@@ -3023,7 +3179,8 @@
    }
   ],
   "description": "SM74 Torsion Spring - 8 Coils — press spring for offset printing presses. 8 coils. Used on / listed for: SM74. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Press spring",
+  "short_description": "Torsion spring: twists to return or load a lever or gripper.",
+  "functionality": "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even. Fits / listed for: SM74.",
   "tags": [
    "linkage",
    "sm74",
@@ -3048,7 +3205,8 @@
    }
   ],
   "description": "Small Torsion Spring - 17 Coils — press spring for offset printing presses. 17 coils. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Press spring",
+  "short_description": "Torsion spring: twists to return or load a lever or gripper.",
+  "functionality": "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even.",
   "tags": [
    "linkage",
    "spring"
@@ -3072,7 +3230,8 @@
    }
   ],
   "description": "SM74 Spring Rod — press spring for offset printing presses. Used on / listed for: SM74. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. Quote part number M2.011.123 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Press spring · M2.011.123",
+  "short_description": "Spring rod: spring-loaded rod that keeps a linkage under tension.",
+  "functionality": "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even. Fits / listed for: SM74.",
   "tags": [
    "linkage",
    "sm74",
@@ -3097,7 +3256,8 @@
    }
   ],
   "description": "SM74 Sucker Spring — press spring for offset printing presses. Used on / listed for: SM74. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Press spring",
+  "short_description": "Spring in the feeder sucker assembly: supplies the return / tension force.",
+  "functionality": "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even. Fits / listed for: SM74.",
   "tags": [
    "linkage",
    "sm74",
@@ -3122,7 +3282,8 @@
    }
   ],
   "description": "Spring — press spring for offset printing presses. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. Quote part number 82.005.511 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Press spring · 82.005.511",
+  "short_description": "Spring that returns, tensions or loads a moving linkage in the press.",
+  "functionality": "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even.",
   "tags": [
    "linkage",
    "spring"
@@ -3146,7 +3307,8 @@
    }
   ],
   "description": "Spring — press spring for offset printing presses. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. Quote part number 68.028.044 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Press spring · 68.028.044",
+  "short_description": "Spring that returns, tensions or loads a moving linkage in the press.",
+  "functionality": "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even.",
   "tags": [
    "linkage",
    "spring"
@@ -3170,7 +3332,8 @@
    }
   ],
   "description": "SM52 Lifting Sucker Spring — press spring for offset printing presses. Used on / listed for: SM52. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Press spring",
+  "short_description": "Spring in the feeder sucker assembly: supplies the return / tension force.",
+  "functionality": "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even. Fits / listed for: SM52.",
   "tags": [
    "linkage",
    "sm52",
@@ -3195,7 +3358,8 @@
    }
   ],
   "description": "Compression Springs — press spring for offset printing presses. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. Quote part number 66.028.053 when ordering or comparing with a supplier's catalogue.",
-  "short_description": "Press spring · 66.028.053",
+  "short_description": "Compression spring: pushes a part back out after it is pressed in.",
+  "functionality": "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even.",
   "tags": [
    "linkage",
    "spring"
@@ -3219,7 +3383,8 @@
    }
   ],
   "description": "Thick Spring CD/SM102/MO/S74F — press spring for offset printing presses. Used on / listed for: MO, SM102. Returns, tensions or loads a moving linkage. Springs fatigue gradually — replace in pairs or sets so that tension stays even across the press. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Press spring",
+  "short_description": "Spring that returns, tensions or loads a moving linkage in the press.",
+  "functionality": "Provides the return force or tension for a lever, gripper or feeder mechanism. Springs fatigue gradually — a weak spring gives sluggish or incomplete movement, so replace them in pairs or sets to keep tension even. Fits / listed for: MO, SM102.",
   "tags": [
    "linkage",
    "mo",
@@ -3245,7 +3410,8 @@
    }
   ],
   "description": "CD102 Ink Divider for offset printing presses. Used on / listed for: CD102. Splits the ink film across the inking unit's rollers for even ink distribution. Keep the edge clean and undamaged. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Ink divider",
+  "short_description": "Ink divider: splits or narrows the ink fountain so ink stays where you need it.",
+  "functionality": "Placed in the ink duct to partition the ink fountain, so different inks can run side by side or the ink width matches the job. A worn or badly fitting divider lets ink leak across zones. Fits / listed for: CD102.",
   "tags": [
    "cd102",
    "ink",
@@ -3270,7 +3436,8 @@
    }
   ],
   "description": "CD74 Ink Divider for offset printing presses. Used on / listed for: CD74. Splits the ink film across the inking unit's rollers for even ink distribution. Keep the edge clean and undamaged. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Ink divider",
+  "short_description": "Ink divider: splits or narrows the ink fountain so ink stays where you need it.",
+  "functionality": "Placed in the ink duct to partition the ink fountain, so different inks can run side by side or the ink width matches the job. A worn or badly fitting divider lets ink leak across zones. Fits / listed for: CD74.",
   "tags": [
    "cd74",
    "ink",
@@ -3295,7 +3462,8 @@
    }
   ],
   "description": "SM74 Ink Divider for offset printing presses. Used on / listed for: SM74. Splits the ink film across the inking unit's rollers for even ink distribution. Keep the edge clean and undamaged. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Ink divider",
+  "short_description": "Ink divider: splits or narrows the ink fountain so ink stays where you need it.",
+  "functionality": "Placed in the ink duct to partition the ink fountain, so different inks can run side by side or the ink width matches the job. A worn or badly fitting divider lets ink leak across zones. Fits / listed for: SM74.",
   "tags": [
    "ink",
    "inking unit",
@@ -3320,7 +3488,8 @@
    }
   ],
   "description": "SM52 Ink Divider for offset printing presses. Used on / listed for: SM52. Splits the ink film across the inking unit's rollers for even ink distribution. Keep the edge clean and undamaged. This register line has no manufacturer part number — match by size/description and photo before ordering.",
-  "short_description": "Ink divider",
+  "short_description": "Ink divider: splits or narrows the ink fountain so ink stays where you need it.",
+  "functionality": "Placed in the ink duct to partition the ink fountain, so different inks can run side by side or the ink width matches the job. A worn or badly fitting divider lets ink leak across zones. Fits / listed for: SM52.",
   "tags": [
    "ink",
    "inking unit",

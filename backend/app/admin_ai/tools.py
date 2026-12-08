@@ -301,6 +301,8 @@ def _part_row(prod, qty, reserved, rp, privileged: bool) -> dict:
         "quantity_on_hand": int(qty),
         "stock_status": _stock_status(qty, reserved, rp),
         "description": (prod.description or "")[:180] or None,
+        "what_it_does": prod.short_description,
+        "functionality": (prod.functionality or "")[:400] or None,
         "photo": prod.thumbnail_url,
         "open_in_app": f"/admin/products?open={prod.id}",
         "status": prod.status.value if hasattr(prod.status, "value") else prod.status,

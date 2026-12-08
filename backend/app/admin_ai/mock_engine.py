@@ -61,7 +61,9 @@ def _format_search(data: dict, query: str) -> str:
     if data["total_matches"] > len(results):
         lines.append(f"  …and {data['total_matches'] - len(results)} more — narrow it down with a size or part number.")
     top = results[0]
-    if top.get("description"):
+    if top.get("functionality") or top.get("what_it_does"):
+        lines.append("\nWhat the first one does: " + (top.get("what_it_does") or "") + (" " + top["functionality"] if top.get("functionality") else ""))
+    elif top.get("description"):
         lines.append(f"\nAbout the first one: {top['description']}")
     if data.get("similar_parts"):
         lines.append("\nSimilar parts:")

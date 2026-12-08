@@ -64,6 +64,12 @@ async def apply_part_media(force: bool = False) -> int:
                 if p.short_description != m["short_description"]:
                     p.short_description = m["short_description"]
                     touched = True
+            # What the part does — filled when blank (or on --force); a hand-written
+            # explanation is never replaced.
+            if m.get("functionality") and (force or not (p.functionality or "").strip()):
+                if p.functionality != m["functionality"]:
+                    p.functionality = m["functionality"]
+                    touched = True
             if force or not p.tags:
                 p.tags = m["tags"]
                 touched = True

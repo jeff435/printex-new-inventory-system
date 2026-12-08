@@ -12,6 +12,7 @@ is built lazily and only raises when someone actually tries to use the
 missing one.
 """
 import os
+import time
 import httpx
 from groq import AsyncGroq
 from fastapi import HTTPException
@@ -31,7 +32,11 @@ XAI_BASE_URL = "https://api.x.ai/v1"
 # free tier is generally the most generous of the three paid options here,
 # worth trying first if cost is the concern.
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+# Google retires models regularly (gemini-2.5-flash now answers 404). Try the
+# configured model first, then these current aliases, moving on when one is
+# retired (404), rate-limited (429) or overloaded (503).
+GEMINI_FALLBACKS = ["gemini-flash-latest", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash"]
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 
 # Ollama runs a real open-source model directly on your own machine — free,
@@ -79,10 +84,10 @@ def provider_status() -> dict:
     }
 
 
-async def _openai_compatible_call(base_url: str, api_key: str, model: str, messages: list[dict], tools: list[dict] | None) -> dict:
+async def _openai_compatible_call(base_url: str, api_key: str, model: str, messages: list[dict], tools: list[dict] | None, timeout: float = 60) -> dict:
     """Shared by xAI and Gemini — both are genuinely OpenAI-compatible REST
     APIs, so there's no reason to write this HTTP call twice."""
-    async with httpx.AsyncClient(timeout=60) as http:
+    async with httpx.AsyncClient(timeout=timeout) as http:
         resp = await http.post(
             f"{base_url}/chat/completions",
             headers={"Authorization": f"Bearer {api_key}"},
@@ -118,7 +123,21 @@ async def create_completion(provider: str, messages: list[dict], tools: list[dic
                 detail="Gemini isn't configured on this server yet — get a free key at "
                        "https://aistudio.google.com/apikey, set GEMINI_API_KEY, and restart the backend.",
             )
-        return await _openai_compatible_call(GEMINI_BASE_URL, GEMINI_API_KEY, GEMINI_MODEL, messages, tools)
+        last: Exception | None = None
+        deadline = time.monotonic() + 50  # whole chain, so the chat never hangs on a busy Gemini
+        for model in dict.fromkeys([GEMINI_MODEL, *GEMINI_FALLBACKS]):
+            left = deadline - time.monotonic()
+            if left < 3:
+                break
+            try:
+                return await _openai_compatible_call(GEMINI_BASE_URL, GEMINI_API_KEY, model, messages, tools, timeout=min(20, left))
+            except httpx.HTTPStatusError as exc:
+                last = exc
+                if exc.response.status_code not in (404, 429, 500, 503):
+                    raise
+            except httpx.TimeoutException as exc:
+                last = exc
+        raise last or RuntimeError("Gemini did not respond")
 
     if provider == "ollama":
         if not OLLAMA_ENABLED:

@@ -74,6 +74,7 @@ class ProductOut(BaseModel):
     slug: str
     description: Optional[str]
     short_description: Optional[str]
+    functionality: Optional[str] = None
     price_kes: int            # cents
     compare_price_kes: Optional[int]
     buying_price_usd: Optional[int] = None   # USD cents — purchase cost, admin-only
@@ -132,6 +133,7 @@ class ProductListItem(BaseModel):
 
 
 class ProductCreate(BaseModel):
+    functionality: Optional[str] = None
     # Optional because SKUs are generated server-side (see _generate_sku in
     # products/router.py). Still accepted so the register import can preserve
     # codes already written on the shelf; omit it and one is assigned.
@@ -169,6 +171,7 @@ class ProductCreate(BaseModel):
 
 
 class ProductUpdate(BaseModel):
+    functionality: Optional[str] = None
     # min_length=1 here (despite the field being Optional) is deliberate:
     # None means "field not sent, leave as-is" (see update_product's
     # exclude_none), but an empty string IS sent and would otherwise wipe

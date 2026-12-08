@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -36,45 +37,63 @@ from app.customers import models as _customer_models  # noqa: F401
 from app.products import models as _product_models    # noqa: F401
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    print("🚀 Starting Printex Engineers API...")
-    if settings.APP_ENV == "development":
-        await create_tables()
-    # Runs in every environment (not just "development") — see the comment on
-    # apply_sql_migrations() in app/database.py for why this used to be a
-    # manual, easy-to-forget step that left new features (proforma invoices,
-    # purchases/suppliers/expenses) silently 500ing on any non-dev deploy.
-    # If the database can't be reached (paused Supabase project, wrong
-    # DATABASE_URL, ...) don't crash-loop the whole service: stay up so /health
-    # answers and the Render log says exactly what to fix. Requests that need
-    # the database will return errors until the connection string is corrected.
-    db_ok = True
+async def _database_setup() -> bool:
+    """Apply SQL migrations, then fill part artwork/descriptions (fill-blanks
+    only, so real photos and hand-written text are never overwritten).
+    Returns False if the database could not be reached."""
     try:
         await apply_sql_migrations()
     except Exception as exc:  # noqa: BLE001
-        db_ok = False
         print(
             "❌ DATABASE UNREACHABLE — API is up but every data request will fail. "
             "Check DATABASE_URL on the host (Supabase project paused/deleted, or "
             "the pooler user/host/region does not match). "
             f"Reason: {type(exc).__name__}: {exc}"
         )
-    # Give every part its artwork + description if it has none yet. Fill-blanks
-    # only, so real photos and hand-written text are never overwritten, and a
-    # failure here must never stop the API from booting.
+        return False
     try:
-        if not db_ok:
-            raise RuntimeError("database unreachable")
         from app.scripts.apply_part_media import apply_part_media
         n = await apply_part_media()
         if n:
             print(f"🖼️  Filled media/description on {n} parts")
     except Exception as exc:  # noqa: BLE001
         print(f"⚠️  part media skipped: {exc}")
+    return True
+
+
+async def _retry_database_setup():
+    """The database was down at boot. Keep trying (30s, backing off to 5 min)
+    so that when it comes back — project restored, URL fixed — migrations and
+    part media are applied without anyone having to restart the service."""
+    delay = 30
+    while True:
+        await asyncio.sleep(delay)
+        if await _database_setup():
+            print("✅ Database is back — migrations and part media applied")
+            return
+        delay = min(delay * 2, 300)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    print("🚀 Starting Printex Engineers API...")
+    if settings.APP_ENV == "development":
+        try:
+            await create_tables()
+        except Exception as exc:  # noqa: BLE001
+            print(f"⚠️  create_tables skipped (database unreachable?): {type(exc).__name__}")
+    # Runs in every environment (not just "development") — see the comment on
+    # apply_sql_migrations() in app/database.py. If the database can't be
+    # reached don't crash-loop the service: stay up so /health answers and the
+    # log says what to fix, and keep retrying in the background.
+    retry_task = None
+    if not await _database_setup():
+        retry_task = asyncio.create_task(_retry_database_setup())
     await get_redis()
     print("✅ Ready")
     yield
+    if retry_task:
+        retry_task.cancel()
     await redis_close()
     print("🛑 Shutdown complete")
 

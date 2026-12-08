@@ -12,6 +12,7 @@ is built lazily and only raises when someone actually tries to use the
 missing one.
 """
 import os
+import re
 import time
 import httpx
 from groq import AsyncGroq
@@ -31,7 +32,14 @@ XAI_BASE_URL = "https://api.x.ai/v1"
 # either. Get a free key at https://aistudio.google.com/apikey — Gemini's
 # free tier is generally the most generous of the three paid options here,
 # worth trying first if cost is the concern.
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+def _clean_key(raw: str) -> str:
+    """Render/.env pastes often carry quotes, spaces, a 'Bearer ' prefix or the variable name itself."""
+    k = (raw or "").strip().strip("\"'").strip()
+    k = re.sub(r"^(GEMINI_API_KEY\s*=\s*|Bearer\s+)", "", k, flags=re.I).strip().strip("\"'").strip()
+    return k
+
+
+GEMINI_API_KEY = _clean_key(os.getenv("GEMINI_API_KEY", ""))
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
 # Google retires models regularly (gemini-2.5-flash now answers 404). Try the
 # configured model first, then these current aliases, moving on when one is
@@ -185,3 +193,43 @@ async def create_completion(provider: str, messages: list[dict], tools: list[dic
 def provider_available(name: str) -> bool:
     """True if this provider can actually be called right now."""
     return bool(provider_status().get(name, {}).get("available"))
+
+
+_probe_cache: dict = {"at": 0.0, "val": None}
+
+
+async def probe_gemini() -> dict:
+    """Does Google accept the configured key? Free call (lists models); cached 60s. Never returns the key."""
+    if not GEMINI_API_KEY:
+        return {"configured": False, "ok": False, "hint": "GEMINI_API_KEY is not set on this server."}
+    if _probe_cache["val"] and time.monotonic() - _probe_cache["at"] < 60:
+        return _probe_cache["val"]
+    try:
+        async with httpx.AsyncClient(timeout=15) as http:
+            r = await http.get(f"{GEMINI_BASE_URL}/models", headers={"Authorization": f"Bearer {GEMINI_API_KEY}"})
+        ok = r.status_code == 200
+        hint = "Gemini accepted the key." if ok else _gemini_error_text(r)
+        val = {"configured": True, "ok": ok, "http_status": r.status_code, "key_length": len(GEMINI_API_KEY), "hint": hint}
+    except Exception as exc:  # noqa: BLE001
+        val = {"configured": True, "ok": False, "hint": f"Could not reach Google from this server: {type(exc).__name__}"}
+    _probe_cache.update(at=time.monotonic(), val=val)
+    return val
+
+
+def _gemini_error_text(resp: "httpx.Response") -> str:
+    try:
+        body = resp.json()
+        body = body[0] if isinstance(body, list) and body else body
+        msg = (body.get("error") or {}).get("message") or ""
+    except Exception:  # noqa: BLE001
+        msg = ""
+    return f"Google answered {resp.status_code}: {msg[:200]}".strip()
+
+
+def describe_model_error(exc: Exception) -> str:
+    """Short, key-free reason a model call failed, for the chat reply."""
+    if isinstance(exc, httpx.HTTPStatusError):
+        return _gemini_error_text(exc.response)
+    if isinstance(exc, httpx.TimeoutException):
+        return "the model took too long to answer"
+    return type(exc).__name__

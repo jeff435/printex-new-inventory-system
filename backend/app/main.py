@@ -230,6 +230,13 @@ async def health():
     return {"status": "ok", "env": settings.APP_ENV, "version": "1.0.0"}
 
 
+@app.get("/health/ai", tags=["Health"])
+async def health_ai():
+    """Is the assistant's Gemini key set and accepted by Google? Never exposes the key."""
+    from app.admin_ai.providers import probe_gemini
+    return {"gemini": await probe_gemini()}
+
+
 @app.get(f"{API_PREFIX}/health", tags=["Health"])
 async def health_v1():
     return {"status": "ok", "env": settings.APP_ENV, "version": "1.0.0"}

@@ -28,7 +28,7 @@ from app.database import get_db
 from app.core.deps import require_staff
 from app.core.redis import redis_get, redis_set
 from app.auth.models import User
-from app.admin_ai.providers import create_completion, provider_status, provider_available
+from app.admin_ai.providers import create_completion, provider_status, provider_available, describe_model_error
 from app.admin_ai.tools import TOOL_SCHEMAS, TOOL_IMPLEMENTATIONS, add_product, get_memories
 from app.admin_ai.mock_engine import run_mock
 
@@ -155,7 +155,7 @@ async def admin_chat(
         logger.exception("Admin AI error for session %s (user %s)", session_id, current_user.id)
         try:
             await db.rollback()
-            reply_text = ("(The AI model is unavailable right now, so I answered from your system's data.)\n\n"
+            reply_text = (f"(The AI model couldn't answer — {describe_model_error(exc)}. I answered from your system's data instead.)\n\n"
                           + await run_mock(payload.message, db, current_user.id))
             history.append({"role": "assistant", "content": reply_text})
             provider = "mock"

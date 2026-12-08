@@ -22,8 +22,7 @@ const NAV: NavItem[] = [
     { href: "/admin/products", label: "Parts catalogue", icon: Package, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/inventory", label: "Inventory", icon: Warehouse, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/proforma-invoices", label: "Proforma Invoices", icon: FileText, roles: ["super_admin", "director", "secretary"] },
-    { href: "/admin/directors/analytics", label: "Director Analytics", icon: BarChart3, roles: ["super_admin", "director"] },
-    { href: "/admin/stock-analytics", label: "Stock Analytics", icon: PieChart, roles: ["super_admin", "director"] },
+    { href: "/admin/stock-analytics", label: "Analytics", icon: PieChart, roles: ["super_admin", "director"] },
     { href: "/admin/purchases", label: "Purchases & Expenses", icon: Receipt, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/orders", label: "Orders", icon: ClipboardList, roles: ["super_admin", "director"] },
     { href: "/admin/categories", label: "Categories", icon: Tags, roles: ["super_admin", "director", "secretary"] },
@@ -93,7 +92,13 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
     }
 
     const visibleNav = NAV.filter((n) => n.roles.includes(user?.role ?? ""));
-    const isActive = (href: string) => pathname === href || (href !== "/admin" && pathname.startsWith(href));
+    // The detailed director reports live under /admin/directors/analytics but belong to "Analytics", not "Directors".
+    const isReports = pathname.startsWith("/admin/directors/analytics");
+    const isActive = (href: string) => {
+        if (href === "/admin/stock-analytics") return pathname.startsWith(href) || isReports;
+        if (href === "/admin/directors" && isReports) return false;
+        return pathname === href || (href !== "/admin" && pathname.startsWith(href));
+    };
     const current = visibleNav.find((n) => isActive(n.href));
     const handleSignOut = () => { clearUser(); router.push("/login"); };
     const roleLabel = ROLE_LABEL[user?.role ?? ""] ?? "Staff";

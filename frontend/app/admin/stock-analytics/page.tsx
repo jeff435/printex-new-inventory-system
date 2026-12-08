@@ -159,10 +159,16 @@ export default function StockAnalyticsPage() {
                     <h1 className="text-[28px] font-semibold leading-tight text-[#14151a] sm:text-[34px]">Stock analytics</h1>
                     <p className="text-sm text-[#8b8f97]">Detailed information about your parts stock</p>
                 </div>
+                <div className="flex flex-wrap items-center gap-2">
+                <Link href="/admin/directors/analytics"
+                    className="rounded-2xl bg-white px-4 py-2.5 text-sm font-semibold text-[#14151a] ring-1 ring-[#e6e8eb] hover:ring-[#14151a]/30">
+                    Detailed reports &amp; ledger
+                </Link>
                 <button onClick={exportStats} disabled={exporting}
                     className="flex items-center gap-2 rounded-2xl bg-[#14151a] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
                     {exporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Export statistics
                 </button>
+                </div>
             </div>
 
             {parts.isError && (

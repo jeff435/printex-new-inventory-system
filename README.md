@@ -1,18 +1,18 @@
-# Printex Engineers — Inventory & Sales System
+# Printex Engineers â€” Inventory & Sales System
 
 Internal parts-inventory and invoicing system for Printex Engineers Limited,
-Nairobi — administrator, director, and secretary staff only. Built on an
+Nairobi â€” administrator, director, and secretary staff only. Built on an
 open-source e-commerce skeleton (FastAPI + Next.js), since fully rebranded
-and adapted for a staff-only parts inventory and sales workflow — see
+and adapted for a staff-only parts inventory and sales workflow â€” see
 [ORIGINAL_SKELETON_SETUP_GUIDE.md](ORIGINAL_SKELETON_SETUP_GUIDE.md) for
 background on the underlying stack.
 
 **Never set up a project like this before?**
-Read **[BEGINNER_GUIDE.md](BEGINNER_GUIDE.md)** — it explains every click and
+Read **[BEGINNER_GUIDE.md](BEGINNER_GUIDE.md)** â€” it explains every click and
 every command in plain language, assuming no prior experience.
 
 **Comfortable with Docker and the terminal?**
-Read **[SETUP_GUIDE.md](SETUP_GUIDE.md)** — the same journey, condensed.
+Read **[SETUP_GUIDE.md](SETUP_GUIDE.md)** â€” the same journey, condensed.
 
 ```bash
 ./scripts/bootstrap.sh
@@ -24,7 +24,7 @@ Read **[SETUP_GUIDE.md](SETUP_GUIDE.md)** — the same journey, condensed.
 | Admin | http://localhost:3000/admin |
 | API docs | http://localhost:8000/api/docs |
 
-There is no public storefront — every route redirects to staff sign-in.
+There is no public storefront â€” every route redirects to staff sign-in.
 Registration and Google sign-in are disabled; staff accounts are created by
 an administrator/director from `/admin`.
 
@@ -37,11 +37,67 @@ database, with the bootstrap script (see `app/scripts/create_admin.py`):
 docker compose exec backend python -m app.scripts.create_admin \
     --name "Nevis Jeff" \
     --email "nevisjeff05@gmail.com" \
-    --password "Nevisjeff2005#"
+    --password "<choose-a-strong-password>"
 ```
 
-Safe to re-run — it promotes an existing account to super_admin and resets
+Safe to re-run â€” it promotes an existing account to super_admin and resets
 its password rather than erroring on a duplicate.
+
+---
+
+## Running it with Docker
+
+```bash
+docker compose -p printex-system up -d --build
+```
+
+* Use `-p printex-system` â€” it reuses the existing database volume
+  (`printex-system_pgdata`). Another project name starts an empty database.
+* SQL files in `backend/migrations/` run automatically, in order, on every
+  backend start (they are all idempotent). The backend also fills in any part
+  that has no picture/description yet (`app/scripts/apply_part_media.py`).
+* The frontend polls for file changes (`WATCHPACK_POLLING`), so edits show up
+  without restarting the container on Windows/macOS.
+
+## Install it as an app (phone or laptop)
+
+The site is a PWA. Sign in and use the **Install app** button in the top bar
+(Chrome/Edge/Android), or on iPhone: Share â†’ *Add to Home Screen*.
+Browsers only offer installation on `localhost` or over **HTTPS** â€” a plain
+`http://192.168â€¦` address on a phone will work as a website but not install.
+
+## Part pictures, descriptions, "4D" view
+
+Every part has a studio render, a technical blueprint view and a description.
+They are generated illustrations (not photographs of the exact part) so every
+part always has something accurate-looking to show:
+
+```bash
+python scripts/generate_part_media.py        # rewrites frontend/public/parts/*.svg + part_media.json
+docker compose exec backend python -m app.scripts.apply_part_media --force   # push to the database
+```
+
+Real photos: open a part â†’ *Edit* and upload. Without cloud storage (R2) the
+photo is saved under `backend/media/` and served at `/media/â€¦`; set the `R2_*`
+variables in `backend/.env` to use Cloudflare R2 instead.
+
+## Who sees what
+
+| | Administrator | Director | Secretary |
+|---|---|---|---|
+| Overview statistics | everything | everything | stock + their own proformas only (no money) |
+| Parts: selling price | yes | yes | yes |
+| Parts: buying cost (USD) | yes | yes | **no** (not sent by the API) |
+| Proforma invoices | all | all | only the ones they raised |
+| Payments / analytics pages | yes | yes | no |
+| Assistant | all data | all data | stock, parts, own proformas; no prices or payments |
+
+## Assistant (bottom-right button)
+
+Works offline with no AI key: it reads the live database to answer "do we have
+rubber sucker 35?", "M2.184.1111", "what's running low?", "stats", "invoices".
+Add `GEMINI_API_KEY` / `GROQ_API_KEY` / `XAI_API_KEY` in `backend/.env` for
+open-ended chat; web/Alibaba search additionally needs the Google/Alibaba keys.
 
 ---
 
@@ -60,7 +116,7 @@ its password rather than erroring on a duplicate.
 ## Two currencies, no exchange rate
 
 Printex buys parts abroad in **US Dollars** and sells them locally in **Kenya
-Shillings**. The register records both as independent figures — the shilling
+Shillings**. The register records both as independent figures â€” the shilling
 price is *not* a converted dollar price.
 
 ```
@@ -96,13 +152,13 @@ whether stock moves:
 | Stock deducted | no | yes |
 | Customer balance | untouched | increased until paid |
 
-Totals are computed in this order — VAT is charged on the discounted figure:
+Totals are computed in this order â€” VAT is charged on the discounted figure:
 
 ```
-subtotal = Σ(qty × unit_price)
-discount = subtotal × discount_pct / 100
-vat      = (subtotal − discount) × vat_rate / 100
-total    = subtotal − discount + vat + delivery_fee
+subtotal = Î£(qty Ã— unit_price)
+discount = subtotal Ã— discount_pct / 100
+vat      = (subtotal âˆ’ discount) Ã— vat_rate / 100
+total    = subtotal âˆ’ discount + vat + delivery_fee
 ```
 
 `vat_rate` is stored per order, so a reprint shows the rate actually charged
@@ -128,7 +184,7 @@ opposing movement, never by editing history.
 backend/
   app/
     auth/          users, branches, addresses
-    customers/     billing parties          ← added for Printex
+    customers/     billing parties          â† added for Printex
     products/      parts, categories, inventory, stock movements
     orders/        invoices, quotations, payments
     payments/      M-Pesa, Flutterwave
@@ -136,7 +192,7 @@ backend/
     scripts/
       seed_printex.py       imports the parts register
       printex_parts.json    134 parts, transcribed
-  migrations/      guarded SQL — see SETUP_GUIDE Part 3
+  migrations/      guarded SQL â€” see SETUP_GUIDE Part 3
 frontend/
   app/             App Router pages (storefront + /admin)
   components/      shared and v2 design-system components

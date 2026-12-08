@@ -1,5 +1,6 @@
 import uuid
-from sqlalchemy import Column, String, Text, DateTime, ForeignKey, func
+from sqlalchemy import Column, Text, DateTime, ForeignKey, func
+from sqlalchemy.dialects.postgresql import UUID
 from app.database import Base
 
 
@@ -24,7 +25,12 @@ class AdminAIMemory(Base):
     """
     __tablename__ = "admin_ai_memories"
 
-    id = Column(String, primary_key=True, default=gen_uuid)
-    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    # UUID(as_uuid=False), like every other model in this app. These were
+    # plain String, but migration 011 creates the columns as uuid — so EVERY
+    # assistant request died on "operator does not exist: uuid = character
+    # varying" (and, because the error was swallowed, left the transaction
+    # aborted for whatever ran next).
+    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    user_id = Column(UUID(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     content = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

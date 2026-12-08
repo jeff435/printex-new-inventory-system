@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Fraunces } from "next/font/google";
 import "./globals.css";
 import "./globals-v2.css";
@@ -21,6 +21,12 @@ const fraunces = Fraunces({
 // tags, Open Graph image, etc.) resolves against this.
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.printexengineers.co.ke";
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#ff3d00",
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
@@ -33,7 +39,10 @@ export const metadata: Metadata = {
   },
   description: "Genuine printing press spare parts — valves, cylinders, bearings, grippers and more — in stock in Nairobi.",
   alternates: { canonical: "/" },
-  icons: { icon: "/favicon.ico" },
+  icons: { icon: "/favicon.ico", apple: "/icons/apple-touch-icon.png" },
+  // Installed-app behaviour on iPhone/iPad (the manifest covers Android/desktop).
+  appleWebApp: { capable: true, title: "Printex", statusBarStyle: "default" },
+  applicationName: "Printex Inventory",
   openGraph: {
     type: "website",
     siteName: "Printex Engineers",

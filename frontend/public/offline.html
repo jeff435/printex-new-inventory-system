@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Printex — offline</title>
+  <style>
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f1f1f3;font-family:Inter,Segoe UI,Arial,sans-serif;color:#14151a;text-align:center;padding:24px}
+    .card{background:#fff;border-radius:28px;padding:40px 32px;max-width:360px;box-shadow:0 10px 40px rgba(20,21,26,.08)}
+    .logo{width:56px;height:56px;border-radius:18px;background:#ff3d00;color:#fff;font-weight:900;font-size:26px;display:grid;place-items:center;margin:0 auto 18px}
+    button{margin-top:20px;background:#14151a;color:#fff;border:0;border-radius:14px;padding:12px 22px;font-weight:600;font-size:14px;cursor:pointer}
+    p{color:#6b7078;line-height:1.5;font-size:14px}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">P</div>
+    <h1 style="font-size:20px;margin:0 0 8px">You're offline</h1>
+    <p>The Printex inventory needs a connection to the office server so stock figures are always live. Check your Wi-Fi and try again.</p>
+    <button onclick="location.reload()">Try again</button>
+  </div>
+</body>
+</html>

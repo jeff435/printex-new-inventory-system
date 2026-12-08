@@ -223,6 +223,9 @@ export const proformaApi = {
 // ── Analytics (director / admin full view, secretary: stock-status only) ──
 
 export const analyticsApi = {
+  // One role-shaped payload for the Overview page (secretaries get no money).
+  dashboard: (params?: Record<string, unknown>) =>
+    api.get("/analytics/dashboard", { params }),
   summary: (params?: Record<string, unknown>) =>
     api.get("/analytics/summary", { params }),
   stockStatus: (params?: Record<string, unknown>) =>

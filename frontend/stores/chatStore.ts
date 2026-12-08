@@ -80,8 +80,14 @@ export const useChatStore = create<ChatState>()(
                         // private mode / storage disabled — nothing to clean up
                     }
                 }
-                // Not `state?.setHasHydrated(...)` — on the error path there is no state.
-                useChatStore.setState({ _hasHydrated: true });
+                // localStorage is synchronous, so zustand runs this callback WHILE
+                // `create()` is still executing — before `useChatStore` has been
+                // assigned. Touching it directly here threw "Cannot access
+                // 'useChatStore' before initialization" on every page load. Use
+                // the state we're handed when there is one; otherwise defer a tick
+                // until the store exists.
+                if (state) state.setHasHydrated(true);
+                else queueMicrotask(() => useChatStore.setState({ _hasHydrated: true }));
             },
         }
     )

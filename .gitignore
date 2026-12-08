@@ -1,4 +1,4 @@
-# Secrets — never commit
+﻿# Secrets â€” never commit
 .env
 .env.local
 *.env
@@ -28,3 +28,11 @@ pgdata/
 .DS_Store
 Thumbs.db
 *Zone.Identifier
+
+# Photos uploaded without cloud storage (see backend/app/uploads)
+backend/media/
+
+# Vercel CLI pulls (contain auth tokens)
+.env.vercel-check
+.env.verify
+.env.*.local

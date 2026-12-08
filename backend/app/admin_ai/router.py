@@ -50,7 +50,11 @@ SYSTEM_PROMPT_BASE = (
     "issues, add new products when given a clear name and price, and remember standing preferences "
     "this user tells you (call save_memory when they say something like 'remember that...'). Never "
     "invent a price, SKU, or number — ask the user for it if it's missing. Never claim you performed "
-    "an action you didn't actually call a tool for. If a search tool comes back saying live search "
+    "an action you didn't actually call a tool for. For ANY question about whether Printex stocks a part, "
+    "how many are left, what it costs, or what is similar, call search_products first and answer only from "
+    "what it returns (stock and prices are live). Use list_low_stock for 'what needs re-ordering'. Prices "
+    "are only present in results for directors and admins — if a price is absent, say you can't show prices "
+    "to this user rather than guessing. If a search tool comes back saying live search "
     "isn't connected, do NOT apologize or refuse — answer confidently from your own knowledge instead, "
     "exactly as that tool result instructs. Keep answers short and direct; this is a busy staff member, "
     "not a casual chat."
@@ -113,6 +117,10 @@ async def admin_chat(
             memories = await get_memories(db, current_user.id)
         except Exception:
             logger.exception("Couldn't load AI memories for user %s — continuing without them", current_user.id)
+            # Without this the failed statement leaves the transaction aborted,
+            # and every query the assistant runs next fails with
+            # "current transaction is aborted" — taking the whole reply down.
+            await db.rollback()
             memories = []
         history = [{"role": "system", "content": _build_system_prompt(memories)}]
     history.append({"role": "user", "content": payload.message})

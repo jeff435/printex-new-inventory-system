@@ -275,8 +275,12 @@ async def list_products(
     in_stock: Optional[bool] = Query(None),
     is_online_exclusive: Optional[bool] = Query(None),
     status: Optional[str] = Query(None),
+    stock_status: Optional[str] = Query(None, description="in_stock | low_stock | out_of_stock (staff only)"),
     page: int = Query(1, ge=1),
-    limit: int = Query(24, ge=1, le=100),
+    # le=500: the Purchases page and the proforma part-picker ask for up to 200
+    # parts at once; the old cap of 100 answered those with a 422 and the part
+    # list silently came back empty.
+    limit: int = Query(24, ge=1, le=500),
 ):
     # Any signed-in staff member (super_admin / director / secretary — see
     # STAFF_ROLES in app.core.deps) sees the full catalog in every status,
@@ -287,6 +291,7 @@ async def list_products(
     # including inside the proforma-invoice product-search box, which calls
     # this same endpoint.
     is_manager = current_user is not None and current_user.role in STAFF_ROLES
+    sees_cost = current_user is not None and current_user.role in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR)
 
     query = select(Product).options(
         selectinload(Product.category), selectinload(Product.brand),
@@ -327,6 +332,27 @@ async def list_products(
     if is_online_exclusive is not None:
         query = query.where(Product.is_online_exclusive == is_online_exclusive)
 
+    # Stock filter (in_stock / low_stock / out_of_stock), summed over branches —
+    # the same rule the badges use, so a filter and its badge never disagree.
+    if is_manager and stock_status in ("in_stock", "low_stock", "out_of_stock"):
+        inv = (
+            select(
+                InventoryItem.product_id.label("pid"),
+                func.coalesce(func.sum(InventoryItem.quantity_on_hand), 0).label("q"),
+                func.coalesce(func.sum(InventoryItem.quantity_reserved), 0).label("r"),
+                func.coalesce(func.max(InventoryItem.reorder_point), 0).label("rp"),
+            ).group_by(InventoryItem.product_id).subquery()
+        )
+        query = query.outerjoin(inv, inv.c.pid == Product.id)
+        avail = func.coalesce(inv.c.q - inv.c.r, 0)
+        rp = func.coalesce(inv.c.rp, 0)
+        if stock_status == "out_of_stock":
+            query = query.where(avail <= 0)
+        elif stock_status == "low_stock":
+            query = query.where(avail > 0, avail <= rp)
+        else:
+            query = query.where(avail > rp)
+
     # Total count
     count_q = select(func.count()).select_from(query.subquery())
     total = (await db.execute(count_q)).scalar()
@@ -335,7 +361,9 @@ async def list_products(
     offset = (page - 1) * limit
     used_fallback = False
     try:
-        result = await db.execute(query.offset(offset).limit(limit))
+        # Stable order: without one, Postgres may return a different slice each
+        # time, so parts could repeat or vanish between pages.
+        result = await db.execute(query.order_by(Product.name, Product.id).offset(offset).limit(limit))
         products = result.scalars().all()
     except (ProgrammingError, OperationalError):
         # product_suppliers migration (009_product_suppliers.sql) hasn't been
@@ -373,7 +401,7 @@ async def list_products(
             fallback_query = fallback_query.where(Product.price_kes <= max_price)
         if is_online_exclusive is not None:
             fallback_query = fallback_query.where(Product.is_online_exclusive == is_online_exclusive)
-        result = await db.execute(fallback_query.offset(offset).limit(limit))
+        result = await db.execute(fallback_query.order_by(Product.name, Product.id).offset(offset).limit(limit))
         products = result.scalars().all()
         used_fallback = True
 
@@ -392,6 +420,41 @@ async def list_products(
     else:
         items = [ProductListItem.model_validate(p) for p in products]
 
+    # Attach stock (summed over branches) + category to each row.
+    ids = [p.id for p in products]
+    stock_map: dict = {}
+    if ids:
+        rows = await db.execute(
+            select(
+                InventoryItem.product_id,
+                func.coalesce(func.sum(InventoryItem.quantity_on_hand), 0),
+                func.coalesce(func.sum(InventoryItem.quantity_reserved), 0),
+                func.coalesce(func.max(InventoryItem.reorder_point), 0),
+            ).where(InventoryItem.product_id.in_(ids)).group_by(InventoryItem.product_id)
+        )
+        for pid, qty, reserved, rp in rows.all():
+            stock_map[pid] = (int(qty), int(reserved), int(rp))
+    by_id = {p.id: p for p in products}
+    enriched = []
+    for it in items:
+        qty, reserved, rp = stock_map.get(it.id, (0, 0, 0))
+        avail = max(0, qty - reserved)
+        status_val = "out_of_stock" if avail <= 0 else ("low_stock" if avail <= rp else "in_stock")
+        src = by_id.get(it.id)
+        cat = src.category if src is not None else None
+        enriched.append(it.model_copy(update={
+            # Purchase cost is for the administrator and directors only — it
+            # used to go out to every caller, including the public storefront
+            # and secretaries.
+            **({} if sees_cost else {"buying_price_usd": None}),
+            "quantity_on_hand": qty,
+            "reorder_point": rp,
+            "stock_status": status_val,
+            "category_id": cat.id if cat else None,
+            "category_name": cat.name if cat else None,
+        }))
+    items = enriched
+
     return {
         "items": items,
         "total": total,
@@ -402,7 +465,36 @@ async def list_products(
 
 
 @router.get("/{slug_or_id}", response_model=ProductOut)
-async def get_product(slug_or_id: str, db: AsyncSession = Depends(get_db)):
+async def get_product(
+    slug_or_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
+):
+    product = await _get_product_inner(slug_or_id, db)
+    out = ProductOut.model_validate(product)
+    update: dict = {}
+
+    # Live stock (summed over branches) for the part's detail view.
+    row = (await db.execute(
+        select(
+            func.coalesce(func.sum(InventoryItem.quantity_on_hand), 0),
+            func.coalesce(func.sum(InventoryItem.quantity_reserved), 0),
+            func.coalesce(func.max(InventoryItem.reorder_point), 0),
+        ).where(InventoryItem.product_id == out.id)
+    )).one()
+    qty, reserved, rp = int(row[0]), int(row[1]), int(row[2])
+    avail = max(0, qty - reserved)
+    update.update(
+        quantity_on_hand=qty, reorder_point=rp,
+        stock_status="out_of_stock" if avail <= 0 else ("low_stock" if avail <= rp else "in_stock"),
+    )
+    if current_user is None or current_user.role not in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR):
+        # Purchase cost is admin/director-only; never ship it to anyone else.
+        update["buying_price_usd"] = None
+    return out.model_copy(update=update)
+
+
+async def _get_product_inner(slug_or_id: str, db: AsyncSession):
     import re
     is_uuid = bool(re.match(
         r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
@@ -497,13 +589,15 @@ async def update_product(
     product_id: str,
     body: ProductUpdate,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_catalog_manager),
+    current_user: User = Depends(require_catalog_manager),
 ):
     product = await db.get(Product, product_id)
     if not product:
         raise NotFoundError("Product")
 
     update_data = body.model_dump(exclude_none=True)
+    if current_user.role not in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR):
+        update_data.pop("buying_price_usd", None)  # cost is admin/director-only
     status_value = update_data.pop("status", None)
     suppliers_value = update_data.pop("suppliers", None)
 

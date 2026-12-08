@@ -1,14 +1,15 @@
 """
 The "always works" assistant. No API key, no network call to any AI
-provider — it pattern-matches the message against a handful of intents
-and calls the SAME real tool functions in admin_ai.tools that the
-Groq/xAI-powered loop uses, then formats the result as plain text.
+provider — it reads what you typed, works out the intent, and calls the SAME
+real tool functions in admin_ai.tools that the Gemini/Groq/xAI-powered loop
+uses, then formats the result as plain text.
 
-This is deliberately simple and honest about being simple: it can't hold
-a nuanced multi-turn conversation the way a real LLM can, but every number
-and fact it reports is real, live data from your own database — never
-fabricated — and it never depends on a third-party service being up,
-configured, or paid for.
+It is deliberately simple and honest about being simple: it can't hold a
+nuanced multi-turn conversation the way a real LLM can, but every number and
+fact it reports is real, live data from your own database — never fabricated —
+and it never depends on a third-party service being up, configured, or paid
+for. Anything it doesn't recognise as a command is treated as a PART SEARCH, so
+typing just "solenoid valve" or "M2.184.1111" works.
 """
 import re
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,62 +17,134 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.admin_ai import tools as t
 
 HELP_TEXT = (
-    "I can help with, in plain words:\n"
-    "• \"stats\" / \"dashboard\" — overall numbers (stock, orders, revenue)\n"
-    "• \"invoices\" — recent proforma & finalized invoices\n"
-    "• \"payments\" — recent payment totals by status/method\n"
-    "• \"find <part name>\" / \"search <part name>\" — look up a product\n"
-    "• \"add product <name>, sku <SKU>, price <number>\" — create a product\n"
-    "• \"errors\" / \"issues\" / \"problems\" — scan for data-quality issues\n"
-    "\nThis offline mode doesn't need any AI provider key — it reads your "
-    "system's real data directly. For open-ended web/Alibaba search, "
-    "switch to Groq or xAI Grok above (once configured)."
+    "Ask me in plain words, for example:\n"
+    "• \"do we have rubber sucker 35?\" / \"M2.184.1111\" / \"solenoid valve\" — find a part, with live stock\n"
+    "• \"price of control valve\" — price (directors & admins)\n"
+    "• \"what's running low?\" / \"out of stock\" — parts that need re-ordering\n"
+    "• \"stats\" — stock and proforma overview\n"
+    "• \"invoices\" — recent proforma invoices\n"
+    "• \"issues\" — scan for data problems\n"
+    "• \"add product <name>, sku <SKU>, price <number>\" — create a part\n"
+    "• \"remember that …\" — I'll keep that preference\n"
+    "\nOffline mode needs no AI key — it reads your system's real data directly. "
+    "For open-ended web or supplier research, switch the model picker to Gemini, Groq or xAI once configured."
 )
+
+_STATUS_LABEL = {"in_stock": "in stock", "low_stock": "LOW", "out_of_stock": "OUT OF STOCK"}
 
 
 def _fmt_kes(v) -> str:
     return f"KSh {v:,.2f}"
 
 
+def _line(p: dict) -> str:
+    pn = f" · {p['part_number']}" if p.get("part_number") else ""
+    stock = f"{p['quantity_on_hand']} on hand ({_STATUS_LABEL.get(p['stock_status'], p['stock_status'])})"
+    price = ""
+    if p.get("price_kes") is not None:
+        price = " · " + (_fmt_kes(p["price_kes"]) if p["price_kes"] else "not priced yet")
+    return f"  • {p['name']}{pn} — {stock}{price}"
+
+
+def _format_search(data: dict, query: str) -> str:
+    results = data["results"]
+    if not results:
+        return (
+            f"I couldn't find anything for \"{query}\" in the catalogue. Try a shorter name "
+            "(\"sucker\", \"valve\"), a part number, or part of one."
+        )
+    head = f"Found {data['total_matches']} match(es) for \"{query}\""
+    if not data.get("matched_every_word"):
+        head += " (closest matches — no part contained every word)"
+    lines = [head + ":"] + [_line(p) for p in results]
+    if data["total_matches"] > len(results):
+        lines.append(f"  …and {data['total_matches'] - len(results)} more — narrow it down with a size or part number.")
+    top = results[0]
+    if top.get("description"):
+        lines.append(f"\nAbout the first one: {top['description']}")
+    if data.get("similar_parts"):
+        lines.append("\nSimilar parts:")
+        lines += [_line(p) for p in data["similar_parts"]]
+    lines.append(f"\nOpen it in the catalogue: {top['open_in_app']}")
+    return "\n".join(lines)
+
+
+_SEARCH_PREFIX = re.compile(
+    r"^(?:please\s+)?(?:can you\s+)?(?:do we (?:have|stock)|have we got|is there|are there|got any|"
+    r"how many|what(?:'s| is| are)? (?:the )?(?:price|cost|stock)(?: of| for)?|price (?:of|for)|stock (?:of|for)|"
+    r"find|search(?: for)?|look ?up|lookup|show(?: me)?|check|tell me about|do you have)\s+",
+    re.IGNORECASE,
+)
+
+
 async def run_mock(message: str, db: AsyncSession, user_id: str | None = None) -> str:
-    msg = message.lower().strip()
+    raw = message.strip()
+    msg = raw.lower()
 
     if any(w in msg for w in ("help", "what can you do", "capabilities")):
         return HELP_TEXT
 
     if re.fullmatch(r"(hi|hello|hey|hola|sasa|habari|morning|good morning|good afternoon|good evening)[!. ]*", msg):
-        return "Hi! I'm running in offline mode right now — real conversation needs Groq, Gemini, xAI, or a local model (see the switcher above). I can still pull real numbers for you though. Type \"help\" to see what I can look up."
+        return "Hi! I'm in offline mode, so I answer from your live system data. Try \"do we have rubber sucker?\" or \"what's running low?\" — type \"help\" for more."
 
     if any(w in msg for w in ("thank", "thanks", "cheers")):
         return "You're welcome!"
 
-    m = re.search(r"remember (?:that\s+)?(.+)", msg, re.IGNORECASE)
+    m = re.search(r"remember (?:that\s+)?(.+)", raw, re.IGNORECASE)
     if m and user_id:
         content = m.group(1).strip()
         await t.save_memory(db, user_id=user_id, content=content)
-        return f"Got it, I'll remember: \"{content}\". This works even in offline mode — I'll bring it up again once you switch to a real model that can actually hold a conversation."
+        return f"Got it, I'll remember: \"{content}\". It's saved, and a real AI model will use it in future conversations."
 
-    if any(w in msg for w in ("stat", "dashboard", "how many", "overview", "revenue")):
-        data = await t.get_dashboard_stats(db)
+    # ── stock alerts ────────────────────────────────────────────────────────
+    if re.search(r"out of stock|ran out|run out|sold out|zero stock", msg):
+        data = await t.list_low_stock(db, user_id=user_id, kind="out")
+        if not data["total"]:
+            return "Nothing is out of stock right now."
+        return f"{data['total']} part(s) are out of stock:\n" + "\n".join(_line(p) for p in data["parts"])
+    if re.search(r"low stock|running low|reorder|re-order|restock|running out|need(?:s)? (?:ordering|re-?stocking)", msg):
+        data = await t.list_low_stock(db, user_id=user_id, kind="both")
+        if not data["total"]:
+            return "Everything is comfortably stocked."
+        shown = len(data["parts"])
+        extra = f"\n  …and {data['total'] - shown} more." if data["total"] > shown else ""
+        return f"{data['total']} part(s) are low or out of stock (lowest first):\n" + "\n".join(_line(p) for p in data["parts"]) + extra
+
+    # ── overview numbers ────────────────────────────────────────────────────
+    if re.search(r"\b(stats?|statistics|dashboard|overview|summary|how are we doing)\b", msg):
+        d = await t.get_dashboard_stats(db, user_id=user_id)
         lines = [
-            f"Active products: {data['active_products']}",
-            f"Low stock items: {data['low_stock_items']}",
-            f"Out of stock: {data['out_of_stock_items']}",
-            f"Orders in the last {data['orders_last_n_days']} days:",
+            f"Parts in the catalogue: {d['parts_in_catalogue']}",
+            f"  • In stock: {d['in_stock_parts']}   • Low: {d['low_stock_parts']}   • Out: {d['out_of_stock_parts']}",
+            f"Units on hand: {d['total_units_on_hand']:,}",
         ]
-        for row in data["orders_by_status"]:
-            lines.append(f"  • {row['status']}: {row['count']} orders, {_fmt_kes(row['revenue_kes'])}")
+        if "total_stock_value_kes" in d:
+            lines.append(f"Stock value (selling price): {_fmt_kes(d['total_stock_value_kes'])}")
+            if d.get("parts_without_a_selling_price"):
+                lines.append(f"Parts with no selling price yet: {d['parts_without_a_selling_price']}")
+        pis = d["proforma_invoices_by_status"]
+        lines.append(
+            "Proforma invoices ("
+            + d["scope_of_proformas"] + "): "
+            + (", ".join(f"{k} {v}" for k, v in pis.items()) if pis else "none yet")
+        )
         return "\n".join(lines)
 
-    if "invoice" in msg:
-        data = await t.get_invoices_summary(db)
+    if re.search(r"invoice|proforma|quote|quotation", msg):
+        data = await t.get_invoices_summary(db, user_id=user_id)
+        rows = data["recent_proforma_invoices"]
+        if not rows:
+            return "No proforma invoices found yet."
         lines = ["Recent proforma invoices:"]
-        for pi in data["recent_proforma_invoices"][:5]:
-            lines.append(f"  • {pi['pi_number']} — {pi['customer']} — {pi['status']} — {_fmt_kes(pi['total_kes'])}")
-        return "\n".join(lines) if len(lines) > 1 else "No invoices found yet."
+        for pi in rows[:6]:
+            amt = f" — {_fmt_kes(pi['total_kes'])}" if "total_kes" in pi else ""
+            lines.append(f"  • {pi['pi_number']} — {pi['customer']} — {pi['status']}{amt}")
+        return "\n".join(lines)
 
     if "payment" in msg:
-        data = await t.get_payments_summary(db)
+        data = await t.get_payments_summary(db, user_id=user_id)
+        if "error" in data:
+            return data["error"]
         if not data["breakdown"]:
             return f"No payments recorded in the last {data['days']} days."
         lines = [f"Payments in the last {data['days']} days:"]
@@ -79,29 +152,19 @@ async def run_mock(message: str, db: AsyncSession, user_id: str | None = None) -
             lines.append(f"  • {row['method']} / {row['status']}: {row['count']} — {_fmt_kes(row['total_kes'])}")
         return "\n".join(lines)
 
-    if any(w in msg for w in ("error", "issue", "problem", "wrong", "broken")):
+    if re.search(r"\b(errors?|issues?|problems?|broken|data quality)\b", msg):
         data = await t.detect_data_errors(db)
         return "\n".join(f"• {i}" for i in data["issues"])
 
-    m = re.search(r"(?:find|search|look ?up|lookup)\s+(.+)", msg)
-    if m:
-        query = m.group(1).strip()
-        data = await t.search_products(db, query)
-        if not data["results"]:
-            return f"No products matched \"{query}\"."
-        lines = [f"Found {len(data['results'])} match(es) for \"{query}\":"]
-        for p in data["results"][:10]:
-            lines.append(f"  • {p['name']} ({p['sku']}) — {_fmt_kes(p['price_kes'])} — {p['status']}")
-        return "\n".join(lines)
-
-    if "add" in msg and ("product" in msg or "part" in msg):
-        name_m = re.search(r"add (?:product|part)\s+([^,]+)", msg, re.IGNORECASE)
-        sku_m = re.search(r"sku[:\s]+([a-z0-9\-_]+)", msg, re.IGNORECASE)
-        price_m = re.search(r"price[:\s]+([\d.]+)", msg, re.IGNORECASE)
+    # ── add a part ──────────────────────────────────────────────────────────
+    if re.search(r"\badd\b", msg) and re.search(r"\b(product|part)\b", msg):
+        name_m = re.search(r"add (?:product|part)\s+([^,]+)", raw, re.IGNORECASE)
+        sku_m = re.search(r"sku[:\s]+([a-z0-9\-_]+)", raw, re.IGNORECASE)
+        price_m = re.search(r"price[:\s]+([\d.]+)", raw, re.IGNORECASE)
         if not (name_m and sku_m and price_m):
             return (
-                "To add a product in offline mode, give me all three in one message, e.g.:\n"
-                "\"add product Toner Cartridge 305A, sku CE305A, price 4500\""
+                "To add a part, give me all three in one message, e.g.:\n"
+                "\"add product Rubber Sucker 40 x 13 x 1 mm, sku PX-RS-40, price 350\""
             )
         result = await t.add_product(db, name=name_m.group(1).strip(), sku=sku_m.group(1).strip(), price_kes=float(price_m.group(1)))
         if "error" in result:
@@ -109,13 +172,21 @@ async def run_mock(message: str, db: AsyncSession, user_id: str | None = None) -
         return f"Added \"{result['name']}\" ({result['sku']}) at {_fmt_kes(result['price_kes'])}."
 
     if "alibaba" in msg:
-        return "Alibaba search needs API credentials configured first (ALIBABA_APP_KEY/SECRET) — this offline mode can only read your own system's data, not the open web."
-
+        return "Alibaba search needs API credentials configured first (ALIBABA_APP_KEY/SECRET) — offline mode only reads your own system's data."
     if "google" in msg or "web search" in msg:
-        return "Web search needs Google API credentials configured first (GOOGLE_SEARCH_API_KEY/CX) — this offline mode can only read your own system's data, not the open web."
+        return "Web search needs Google API credentials configured first (GOOGLE_SEARCH_API_KEY/CX) — offline mode only reads your own system's data."
 
+    # ── everything else is a part search ────────────────────────────────────
+    query = _SEARCH_PREFIX.sub("", raw).strip(" ?!.\"'")
+    in_stock_only = bool(re.search(r"\bin stock\b|\bavailable\b", msg))
+    data = await t.search_products(db, query or raw, user_id=user_id, in_stock_only=in_stock_only)
+    if data["results"]:
+        text = _format_search(data, query or raw)
+        asked_price = re.search(r"\b(price|cost|how much|selling)\b", msg)
+        if asked_price and all(p.get("price_kes") is None for p in data["results"]):
+            text = "Prices are only visible to directors and administrators, so I can show stock but not cost.\n\n" + text
+        return text
     return (
-        "I didn't recognize that in offline mode — I only understand a fixed set of requests here, "
-        "not free conversation. Type \"help\" to see what I can do, or switch to Groq/xAI Grok above "
-        "for open-ended questions."
+        f"I couldn't match \"{raw}\" to a part or a command. Try a part name or number "
+        "(\"sucker\", \"M2.184.1111\"), or type \"help\" to see what I can do."
     )

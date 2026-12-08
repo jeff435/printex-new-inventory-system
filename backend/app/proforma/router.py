@@ -123,6 +123,7 @@ def _serialize(inv: ProformaInvoice) -> ProformaInvoiceOut:
                 "id": it.id,
                 "product_id": it.product_id,
                 "description": it.description,
+                "part_number": it.part_number,
                 "quantity": it.quantity,
                 "unit_price_kes": it.unit_price_kes,
                 "line_total_kes": it.line_total_kes,
@@ -133,9 +134,54 @@ def _serialize(inv: ProformaInvoice) -> ProformaInvoiceOut:
 
 
 async def _next_pi_number(db: AsyncSession) -> str:
-    result = await db.execute(select(func.count()).select_from(ProformaInvoice))
-    count = result.scalar_one() or 0
-    return f"PI-{count + 1:06d}"
+    """Next free PI number, from the highest one ever issued — NOT from a row
+    count. Counting rows broke as soon as a draft was deleted: with PI-000001..3
+    on file and #2 deleted, count()+1 gave PI-000003 again and the insert died
+    on the unique constraint with a bare 500."""
+    result = await db.execute(select(func.max(ProformaInvoice.pi_number)))
+    highest = result.scalar_one_or_none()
+    n = 0
+    if highest:
+        digits = "".join(ch for ch in highest if ch.isdigit())
+        n = int(digits) if digits else 0
+    return f"PI-{n + 1:06d}"
+
+
+async def _restore_stock_for_pi(db: AsyncSession, pi_number: str, user_id: str, why: str) -> None:
+    """Put back whatever this proforma has taken off the shelf.
+
+    Works from the ledger rather than from the invoice lines: it sums every
+    SALE/RETURN movement already recorded against this PI number, per part and
+    branch, and returns the net amount still outstanding. That makes it safe to
+    call more than once (a second call finds nothing left to return) and
+    correct after edits, where the lines on the invoice no longer match what
+    was originally deducted."""
+    rows = await db.execute(
+        select(
+            StockMovement.product_id, StockMovement.branch_id,
+            func.sum(StockMovement.quantity_delta),
+        ).where(
+            StockMovement.reference == pi_number,
+            StockMovement.reason.in_([StockMovementReason.SALE, StockMovementReason.RETURN]),
+        ).group_by(StockMovement.product_id, StockMovement.branch_id)
+    )
+    for product_id, branch_id, net in rows.all():
+        outstanding = -int(net or 0)
+        if outstanding <= 0:
+            continue
+        result = await db.execute(select(InventoryItem).where(
+            InventoryItem.product_id == product_id, InventoryItem.branch_id == branch_id))
+        inv_item = result.scalar_one_or_none()
+        if not inv_item:
+            continue
+        inv_item.quantity_on_hand += outstanding
+        inv_item.update_stock_status()
+        db.add(StockMovement(
+            id=str(uuid.uuid4()), product_id=product_id, branch_id=branch_id,
+            quantity_delta=outstanding, quantity_after=inv_item.quantity_on_hand,
+            reason=StockMovementReason.RETURN, reference=pi_number,
+            note=f"Stock returned — proforma invoice {pi_number} {why}", user_id=user_id,
+        ))
 
 
 async def _deduct_stock_for_items(
@@ -314,9 +360,17 @@ async def update_proforma_invoice(
         # ProformaInvoice.items in models.py) takes care of deleting the old
         # rows once they're no longer referenced — reassigning the
         # collection is enough, no explicit db.delete() needed.
+        # Stock follows the lines: hand back what the old lines took, then
+        # take what the new ones need. Without this every edit left the shelf
+        # count permanently out by the difference.
+        await _restore_stock_for_pi(db, inv.pi_number, current_user.id, "edited")
         items, subtotal = await _build_items(body.items, db)
         inv.items = items
         inv.subtotal_kes = subtotal
+        if body.branch_id is not None:
+            inv.branch_id = body.branch_id
+        await db.flush()
+        await _deduct_stock_for_items(db, items, inv.branch_id, inv.pi_number, current_user.id)
     else:
         subtotal = inv.subtotal_kes
 
@@ -343,7 +397,16 @@ async def update_proforma_status(
         raise ValidationError(f"Invalid status: {body.status}")
 
     inv = await _get_owned_or_visible(db, pi_id, current_user)
-    inv.status = ProformaStatus(body.status)
+    old_status, new_status = inv.status, ProformaStatus(body.status)
+    inv.status = new_status
+
+    # A void or expired quote never becomes a sale, so the parts it reserved
+    # go back on the shelf. Re-opening it takes them off again.
+    releasing = (ProformaStatus.VOID, ProformaStatus.EXPIRED)
+    if new_status in releasing and old_status not in releasing:
+        await _restore_stock_for_pi(db, inv.pi_number, current_user.id, f"marked {new_status.value}")
+    elif old_status in releasing and new_status not in releasing:
+        await _deduct_stock_for_items(db, list(inv.items), inv.branch_id, inv.pi_number, current_user.id)
     await db.commit()
 
     result = await db.execute(_load_query().where(ProformaInvoice.id == inv.id))
@@ -361,6 +424,7 @@ async def delete_proforma_invoice(
     inv = await _get_owned_or_visible(db, pi_id, current_user)
     if inv.status != ProformaStatus.DRAFT:
         raise ForbiddenError("Only a draft proforma invoice can be deleted")
+    await _restore_stock_for_pi(db, inv.pi_number, current_user.id, "deleted")
     await db.delete(inv)
     await db.commit()
 

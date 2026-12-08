@@ -1,60 +1,285 @@
 "use client";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAdminBranchStore, usePendingPiStore, useAuthStore } from "@/stores";
 import toast from "react-hot-toast";
-import { Plus, Search, ToggleLeft, ToggleRight, Pencil, Package, FileText } from "lucide-react";
+import {
+    Plus, Search, Pencil, Package, FileText, LayoutGrid, List, X, ChevronLeft, ChevronRight,
+    Power, Tag, Ruler, Boxes,
+} from "lucide-react";
 import Link from "next/link";
+import PartThumb, { imageUrls } from "@/components/admin/PartThumb";
 
-const STATUS_STYLE: Record<string, string> = {
-    active: "bg-green-100 text-green-700",
-    inactive: "bg-gray-100 text-gray-500",
-    discontinued: "bg-red-100 text-red-600",
+const INK = "#14151a";
+const ACCENT = "#ff3d00";
+
+const STOCK_BADGE: Record<string, { label: string; cls: string }> = {
+    in_stock: { label: "In stock", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+    low_stock: { label: "Low", cls: "bg-amber-50 text-amber-700 ring-amber-200" },
+    out_of_stock: { label: "Out of stock", cls: "bg-red-50 text-red-600 ring-red-200" },
 };
 
-const INP = "px-3 py-2 text-sm bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400 text-gray-800 placeholder:text-gray-400";
+const STOCK_FILTERS = [
+    { id: "all", label: "All" },
+    { id: "in_stock", label: "In stock" },
+    { id: "low_stock", label: "Low" },
+    { id: "out_of_stock", label: "Out" },
+];
 
-export default function AdminProductsPage() {
+const kes = (cents: number | null | undefined) =>
+    cents ? `KSh ${(cents / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : "Not priced yet";
+
+function StockBadge({ status, qty }: { status: string; qty?: number }) {
+    const b = STOCK_BADGE[status] ?? STOCK_BADGE.out_of_stock;
+    return (
+        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${b.cls}`}>
+            {b.label}{qty != null && status !== "out_of_stock" ? ` · ${qty}` : ""}
+        </span>
+    );
+}
+
+/** Image that tilts toward the pointer — the "alive" feel on cards and in the viewer. */
+function TiltImage({ src, alt, strength = 8, className = "" }: { src?: string | null; alt: string; strength?: number; className?: string }) {
+    const ref = useRef<HTMLDivElement>(null);
+    const [failed, setFailed] = useState(false);
+    const move = (e: React.PointerEvent) => {
+        const el = ref.current;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width - 0.5;
+        const y = (e.clientY - r.top) / r.height - 0.5;
+        el.style.transform = `perspective(700px) rotateY(${x * strength}deg) rotateX(${-y * strength}deg) scale(1.03)`;
+    };
+    const reset = () => { if (ref.current) ref.current.style.transform = ""; };
+    return (
+        <div className={`overflow-hidden ${className}`} onPointerMove={move} onPointerLeave={reset}>
+            <div ref={ref} className="h-full w-full transition-transform duration-200 ease-out will-change-transform">
+                {src && !failed ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={src} alt={alt} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
+                ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-[#f1f2f4] text-[#a0a4ab]"><Package size={28} /></div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+function PartDrawer({
+    partId, onClose, canManage, canSeeCost, onAddToPi, onToggle,
+}: {
+    partId: string; onClose: () => void; canManage: boolean; canSeeCost: boolean;
+    onAddToPi: (p: any) => void; onToggle: (p: any) => void;
+}) {
+    const [active, setActive] = useState(0);
+    const { data: p, isLoading } = useQuery({
+        queryKey: ["admin-product", partId],
+        queryFn: () => api.get(`/products/${partId}`).then((r) => r.data),
+    });
+
+    useEffect(() => { setActive(0); }, [partId]);
+    useEffect(() => {
+        const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+        window.addEventListener("keydown", h);
+        return () => window.removeEventListener("keydown", h);
+    }, [onClose]);
+
+    const imgs = p ? imageUrls(p) : [];
+    const labels = ["Studio render", "Technical blueprint", "Detail", "Detail"];
+    const tags: string[] = (p?.tags ?? []).map((t: any) => (typeof t === "string" ? t : t?.name)).filter(Boolean);
+
+    return (
+        <div className="fixed inset-0 z-[70] flex justify-end">
+            <button aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" />
+            <aside className="relative flex h-full w-full max-w-[520px] flex-col overflow-y-auto bg-white shadow-2xl">
+                <button onClick={onClose} className="absolute right-4 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[#14151a] shadow ring-1 ring-black/5 hover:bg-white">
+                    <X size={16} />
+                </button>
+                {isLoading || !p ? (
+                    <div className="space-y-4 p-6">
+                        <div className="aspect-square animate-pulse rounded-3xl bg-[#f1f2f4]" />
+                        <div className="h-6 w-2/3 animate-pulse rounded bg-[#f1f2f4]" />
+                        <div className="h-20 animate-pulse rounded bg-[#f1f2f4]" />
+                    </div>
+                ) : (
+                    <>
+                        <div className="bg-gradient-to-b from-[#f1f2f4] to-white p-5 pb-2">
+                            <TiltImage src={imgs[active]} alt={p.name} strength={10} className="aspect-square w-full rounded-3xl bg-white shadow-sm ring-1 ring-black/5" />
+                            {imgs.length > 1 && (
+                                <div className="mt-3 flex gap-2">
+                                    {imgs.map((u, i) => (
+                                        <button
+                                            key={u + i}
+                                            onClick={() => setActive(i)}
+                                            className={`group relative h-16 w-16 overflow-hidden rounded-2xl ring-2 transition ${i === active ? "ring-[#ff3d00]" : "ring-transparent hover:ring-black/10"}`}
+                                            title={labels[i] ?? `Image ${i + 1}`}
+                                        >
+                                            <PartThumb src={u} alt={`${p.name} ${i + 1}`} className="h-full w-full" />
+                                        </button>
+                                    ))}
+                                    <span className="ml-1 self-center text-xs text-[#6b7078]">{labels[active] ?? `Image ${active + 1}`}</span>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="space-y-5 p-6 pt-3">
+                            <div>
+                                <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                                    <StockBadge status={p.stock_status ?? "out_of_stock"} qty={p.quantity_on_hand} />
+                                    {p.category?.name && <span className="rounded-full bg-[#f1f2f4] px-2 py-0.5 text-[11px] font-medium text-[#4b5058]">{p.category.name}</span>}
+                                    {p.status !== "active" && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium capitalize text-gray-500">{p.status}</span>}
+                                </div>
+                                <h2 className="text-2xl font-bold leading-tight" style={{ color: INK }}>{p.name}</h2>
+                                <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                                    {p.part_number && <span className="rounded-lg bg-blue-50 px-2 py-1 font-mono text-blue-700">Part no. {p.part_number}</span>}
+                                    <span className="rounded-lg bg-[#f1f2f4] px-2 py-1 font-mono text-[#4b5058]">SKU {p.sku}</span>
+                                </div>
+                            </div>
+
+                            <div className="flex items-end justify-between rounded-2xl p-4 text-white" style={{ background: INK }}>
+                                <div>
+                                    <p className="text-xs text-white/60">Selling price</p>
+                                    <p className="text-2xl font-bold">{kes(p.price_kes)}</p>
+                                </div>
+                                {canSeeCost && p.buying_price_usd != null && (
+                                    <div className="text-right">
+                                        <p className="text-xs text-white/60">Buying cost</p>
+                                        <p className="text-base font-semibold">${(p.buying_price_usd / 100).toLocaleString()}</p>
+                                    </div>
+                                )}
+                            </div>
+
+                            {(p.description || p.short_description) && (
+                                <div>
+                                    <h3 className="mb-1 text-sm font-semibold" style={{ color: INK }}>About this part</h3>
+                                    <p className="text-sm leading-relaxed text-[#4b5058]">{p.description || p.short_description}</p>
+                                </div>
+                            )}
+
+                            <dl className="grid grid-cols-2 gap-3 text-sm">
+                                {p.unit && (
+                                    <div className="rounded-2xl bg-[#f7f7f8] p-3">
+                                        <dt className="flex items-center gap-1 text-xs text-[#8b8f97]"><Ruler size={12} /> Unit</dt>
+                                        <dd className="mt-0.5 font-medium capitalize" style={{ color: INK }}>{p.unit_value ? `${p.unit_value} ` : ""}{p.unit}</dd>
+                                    </div>
+                                )}
+                                <div className="rounded-2xl bg-[#f7f7f8] p-3">
+                                    <dt className="flex items-center gap-1 text-xs text-[#8b8f97]"><Boxes size={12} /> On hand</dt>
+                                    <dd className="mt-0.5 font-medium" style={{ color: INK }}>{p.quantity_on_hand ?? 0} units</dd>
+                                </div>
+                            </dl>
+
+                            {tags.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                    {tags.map((t) => (
+                                        <span key={t} className="inline-flex items-center gap-1 rounded-full border border-[#e6e8eb] px-2.5 py-1 text-xs text-[#4b5058]">
+                                            <Tag size={10} /> {t}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+
+                            <div className="flex flex-wrap gap-2 pt-1">
+                                <button onClick={() => onAddToPi(p)} className="flex flex-1 items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold text-white" style={{ background: ACCENT }}>
+                                    <FileText size={16} /> Add to proforma invoice
+                                </button>
+                                {canManage && (
+                                    <>
+                                        <Link href={`/admin/products/new?edit=${p.id}`} className="flex items-center justify-center gap-2 rounded-2xl border border-[#e6e8eb] px-4 py-3 text-sm font-semibold hover:bg-[#f7f7f8]" style={{ color: INK }}>
+                                            <Pencil size={15} /> Edit
+                                        </Link>
+                                        <button onClick={() => onToggle(p)} className="flex items-center justify-center gap-2 rounded-2xl border border-[#e6e8eb] px-4 py-3 text-sm font-semibold hover:bg-[#f7f7f8]" style={{ color: INK }}>
+                                            <Power size={15} /> {p.status === "active" ? "Deactivate" : "Activate"}
+                                        </button>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    </>
+                )}
+            </aside>
+        </div>
+    );
+}
+
+function ProductsInner() {
     const queryClient = useQueryClient();
     const router = useRouter();
-    const { selectedBranchId } = useAdminBranchStore();
+    const params = useSearchParams();
     const { addPart } = usePendingPiStore();
     const { user } = useAuthStore();
-    // Secretaries manage the catalogue too (adding parts, correcting stock,
-    // etc.) — the backend already allows this via require_catalog_manager,
-    // so the frontend gate mirrors that instead of blocking them.
-    const canManageCatalog =
-        user?.role === "super_admin" || user?.role === "director" || user?.role === "secretary";
-    const [search, setSearch] = useState("");
-    const [statusFilter, setStatusFilter] = useState("all");
-    const [page, setPage] = useState(1);
+    useAdminBranchStore(); // keep the store subscribed so branch switches re-render
 
-    const { data, isLoading, isError, error } = useQuery({
-        queryKey: ["admin-products", search, statusFilter, page],
+    const canManage = user?.role === "super_admin" || user?.role === "director" || user?.role === "secretary";
+    const canSeeCost = user?.role === "super_admin" || user?.role === "director";
+
+    const [search, setSearch] = useState(params.get("search") ?? "");
+    const [debounced, setDebounced] = useState(search);
+    const [stock, setStock] = useState(params.get("stock") ?? "all");
+    const [statusFilter, setStatusFilter] = useState("all");
+    const [categoryId, setCategoryId] = useState<string>(params.get("category") ?? "");
+    const [view, setView] = useState<"grid" | "list">("grid");
+    const [page, setPage] = useState(1);
+    const [openId, setOpenId] = useState<string | null>(params.get("open"));
+
+    // Remember the viewing style; default to the list on very narrow screens' sibling (grid reads better on phones too).
+    useEffect(() => {
+        const v = localStorage.getItem("px-catalogue-view");
+        if (v === "grid" || v === "list") setView(v);
+    }, []);
+    useEffect(() => { localStorage.setItem("px-catalogue-view", view); }, [view]);
+    useEffect(() => {
+        const t = setTimeout(() => { setDebounced(search); setPage(1); }, 250);
+        return () => clearTimeout(t);
+    }, [search]);
+    // The header search box navigates here with ?search=…; follow it.
+    useEffect(() => {
+        const s = params.get("search");
+        if (s !== null && s !== search) setSearch(s);
+        const o = params.get("open");
+        if (o) setOpenId(o);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [params]);
+
+    const { data: cats } = useQuery({
+        queryKey: ["admin-categories-chips"],
+        queryFn: () => api.get("/categories").then((r) => r.data),
+        staleTime: 5 * 60_000,
+    });
+    const categories: any[] = useMemo(() => {
+        const raw = Array.isArray(cats) ? cats : cats?.items ?? [];
+        return raw.filter((c: any) => c && c.name);
+    }, [cats]);
+
+    const { data, isLoading, isError, error, isFetching } = useQuery({
+        queryKey: ["admin-products", debounced, stock, statusFilter, categoryId, page],
         queryFn: () =>
             api.get("/products", {
                 params: {
-                    search: search || undefined,
+                    search: debounced || undefined,
+                    stock_status: stock === "all" ? undefined : stock,
                     status: statusFilter === "all" ? undefined : statusFilter,
+                    category_id: categoryId || undefined,
                     page,
-                    limit: 20,
+                    limit: 24,
                 },
             }).then((r) => r.data),
+        placeholderData: (prev) => prev,
     });
 
     const toggleMutation = useMutation({
-        mutationFn: ({ id, status }: { id: string; status: string }) =>
-            api.patch(`/products/${id}`, { status }),
-        onSuccess: () => {
+        mutationFn: ({ id, status }: { id: string; status: string }) => api.patch(`/products/${id}`, { status }),
+        onSuccess: (_d, v) => {
             queryClient.invalidateQueries({ queryKey: ["admin-products"] });
+            queryClient.invalidateQueries({ queryKey: ["admin-product", v.id] });
             toast.success("Status updated");
         },
-        onError: (err: any) => toast.error((err.response?.data?.detail || err.response?.data?.message) || "Update failed"),
+        onError: (err: any) => toast.error(err.response?.data?.detail || err.response?.data?.message || "Update failed"),
     });
 
-    const products = data?.items ?? [];
+    const products: any[] = data?.items ?? [];
     const totalPages = data?.pages ?? 1;
 
     const handleAddToPi = (p: any) => {
@@ -62,190 +287,183 @@ export default function AdminProductsPage() {
         toast.success(`${p.name} added — opening Proforma Invoice`);
         router.push("/admin/proforma-invoices?fromProducts=1");
     };
+    const handleToggle = (p: any) =>
+        toggleMutation.mutate({ id: p.id, status: p.status === "active" ? "inactive" : "active" });
+
+    const filtersActive = !!(debounced || stock !== "all" || statusFilter !== "all" || categoryId);
 
     return (
         <div className="space-y-4">
             {/* Toolbar */}
-            <div className="admin-toolbar flex items-center gap-3 flex-wrap">
-                <div className="relative flex-1 min-w-[200px]">
-                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                    <input
-                        value={search}
-                        onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                        placeholder="Search by part number, name, or SKU..."
-                        className={`w-full pl-9 pr-4 ${INP}`}
-                    />
-                </div>
-                <select
-                    value={statusFilter}
-                    onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-                    className={INP}
-                >
-                    <option value="all">All statuses</option>
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                    <option value="discontinued">Discontinued</option>
-                </select>
-                {canManageCatalog && (
-                    <Link
-                        href="/admin/products/new"
-                        className="glass-btn text-sm flex items-center gap-1.5 flex-shrink-0"
-                    >
-                        <Plus size={15} />
-                        Add Product
-                    </Link>
-                )}
-            </div>
+            <div className="rounded-3xl bg-white p-3 shadow-sm ring-1 ring-black/5 sm:p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-[200px] flex-1">
+                        <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8b8f97]" />
+                        <input
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Search by name, part number or SKU…"
+                            className="w-full rounded-2xl border border-[#e6e8eb] bg-[#f7f7f8] py-2.5 pl-10 pr-9 text-sm text-[#14151a] placeholder:text-[#a0a4ab] focus:border-[#ff3d00] focus:outline-none focus:ring-2 focus:ring-[#ff3d00]/20"
+                        />
+                        {search && (
+                            <button onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8b8f97] hover:text-[#14151a]" aria-label="Clear search"><X size={14} /></button>
+                        )}
+                    </div>
 
-            {/* Table */}
-            {isLoading ? (
-                <div className="space-y-2">
-                    {[1, 2, 3, 4, 5].map((i) => (
-                        <div key={i} className="h-16 bg-gray-100 animate-pulse rounded-2xl" />
-                    ))}
-                </div>
-            ) : isError ? (
-                <div className="admin-card p-16 text-center">
-                    <Package size={32} className="mx-auto text-red-300 mb-3" />
-                    <p className="text-sm text-red-500 font-medium">Couldn't load products</p>
-                    <p className="text-xs text-gray-400 mt-1">
-                        {(error as any)?.response?.data?.detail || (error as any)?.response?.data?.message || (error as any)?.message || "Unknown error — check the backend logs."}
-                    </p>
-                </div>
-            ) : products.length === 0 ? (
-                <div className="admin-card p-16 text-center">
-                    <Package size={32} className="mx-auto text-gray-300 mb-3" />
-                    <p className="text-sm text-gray-400">
-                        {search || statusFilter !== "all" ? "No products match your filters." : "No products yet."}
-                    </p>
-                    {!search && statusFilter === "all" && canManageCatalog && (
-                        <Link href="/admin/products/new" className="mt-4 inline-flex items-center gap-1.5 text-sm text-blue-600 hover:underline">
-                            <Plus size={14} /> Add your first product
+                    <div className="flex rounded-2xl bg-[#f1f2f4] p-1">
+                        {STOCK_FILTERS.map((f) => (
+                            <button
+                                key={f.id}
+                                onClick={() => { setStock(f.id); setPage(1); }}
+                                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${stock === f.id ? "bg-[#14151a] text-white shadow" : "text-[#4b5058] hover:text-[#14151a]"}`}
+                            >{f.label}</button>
+                        ))}
+                    </div>
+
+                    <select
+                        value={statusFilter}
+                        onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+                        className="rounded-2xl border border-[#e6e8eb] bg-white px-3 py-2.5 text-xs font-medium text-[#4b5058] focus:outline-none focus:ring-2 focus:ring-[#ff3d00]/20"
+                        aria-label="Listing status"
+                    >
+                        <option value="all">Any listing</option>
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                        <option value="discontinued">Discontinued</option>
+                    </select>
+
+                    <div className="flex rounded-2xl bg-[#f1f2f4] p-1">
+                        <button onClick={() => setView("grid")} aria-label="Grid view" className={`rounded-xl p-2 ${view === "grid" ? "bg-white shadow" : "text-[#8b8f97]"}`}><LayoutGrid size={15} /></button>
+                        <button onClick={() => setView("list")} aria-label="List view" className={`rounded-xl p-2 ${view === "list" ? "bg-white shadow" : "text-[#8b8f97]"}`}><List size={15} /></button>
+                    </div>
+
+                    {canManage && (
+                        <Link href="/admin/products/new" className="flex flex-shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-semibold text-white" style={{ background: INK }}>
+                            <Plus size={15} /> Add part
                         </Link>
                     )}
                 </div>
-            ) : (
-                <div className="admin-card overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <thead>
-                                <tr className="border-b border-gray-100 bg-gray-50/80">
-                                    <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Product</th>
-                                    <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide hidden sm:table-cell">Part No.</th>
-                                    <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide hidden sm:table-cell">SKU</th>
-                                    <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Price</th>
-                                    <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide hidden lg:table-cell">Buying (USD)</th>
-                                    <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Status</th>
-                                    <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100">
-                                {products.map((p: any) => (
-                                    <tr key={p.id} className="hover:bg-blue-50/40 transition-colors">
-                                        <td className="px-4 py-3">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-9 h-9 rounded-lg bg-gray-100 flex-shrink-0 flex items-center justify-center overflow-hidden">
-                                                    {p.thumbnail_url
-                                                        ? <img src={p.thumbnail_url} alt={p.name} className="w-full h-full object-cover" />
-                                                        : <span className="text-base">🔧</span>}
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <p className="font-medium text-gray-900 line-clamp-1">{p.name}</p>
-                                                    {p.unit && <p className="text-xs text-gray-400">{p.unit}</p>}
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3 hidden sm:table-cell">
-                                            {p.part_number
-                                                ? <span className="font-mono text-xs text-blue-700 bg-blue-50 px-2 py-0.5 rounded-lg">{p.part_number}</span>
-                                                : <span className="text-xs text-gray-300">—</span>}
-                                        </td>
-                                        <td className="px-4 py-3 hidden sm:table-cell">
-                                            <span className="font-mono text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-lg">{p.sku}</span>
-                                        </td>
-                                        <td className="px-4 py-3 text-right">
-                                            <p className="font-bold text-gray-900">KES {(p.price_kes / 100).toLocaleString()}</p>
-                                        </td>
-                                        <td className="px-4 py-3 text-right hidden lg:table-cell text-gray-500">
-                                            {p.buying_price_usd != null ? `$${(p.buying_price_usd / 100).toLocaleString()}` : "—"}
-                                        </td>
-                                        <td className="px-4 py-3 text-center">
-                                            <span className={`text-xs font-semibold px-2.5 py-1 rounded-full capitalize ${STATUS_STYLE[p.status] ?? "bg-gray-100 text-gray-500"}`}>
-                                                {p.status}
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <div className="flex items-center justify-end gap-2">
-                                                {canManageCatalog && (
-                                                    <>
-                                                        {/* Toggle active / inactive */}
-                                                        <button
-                                                            title={p.status === "active" ? "Deactivate" : "Activate"}
-                                                            disabled={toggleMutation.isPending}
-                                                            onClick={() =>
-                                                                toggleMutation.mutate({
-                                                                    id: p.id,
-                                                                    status: p.status === "active" ? "inactive" : "active",
-                                                                })
-                                                            }
-                                                            className="glass-icon-btn w-8 h-8 disabled:opacity-40"
-                                                        >
-                                                            {p.status === "active"
-                                                                ? <ToggleRight size={15} className="text-green-600" />
-                                                                : <ToggleLeft size={15} className="text-gray-400" />}
-                                                        </button>
 
-                                                        <Link
-                                                            href={`/admin/products/new?edit=${p.id}`}
-                                                            className="glass-icon-btn w-8 h-8 flex items-center justify-center text-blue-600"
-                                                            title="Edit product"
-                                                        >
-                                                            <Pencil size={13} />
-                                                        </Link>
-                                                    </>
-                                                )}
-
-                                                <button
-                                                    onClick={() => handleAddToPi(p)}
-                                                    className="glass-icon-btn w-8 h-8 flex items-center justify-center text-green-600"
-                                                    title="Add to Proforma Invoice"
-                                                >
-                                                    <FileText size={13} />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                {categories.length > 0 && (
+                    <div className="no-scrollbar -mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1">
+                        <button
+                            onClick={() => { setCategoryId(""); setPage(1); }}
+                            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold ring-1 transition ${!categoryId ? "bg-[#ff3d00] text-white ring-[#ff3d00]" : "bg-white text-[#4b5058] ring-[#e6e8eb] hover:ring-[#14151a]/30"}`}
+                        >All parts</button>
+                        {categories.map((c: any) => (
+                            <button
+                                key={c.id}
+                                onClick={() => { setCategoryId(categoryId === c.id ? "" : c.id); setPage(1); }}
+                                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold ring-1 transition ${categoryId === c.id ? "bg-[#ff3d00] text-white ring-[#ff3d00]" : "bg-white text-[#4b5058] ring-[#e6e8eb] hover:ring-[#14151a]/30"}`}
+                            >{c.name}</button>
+                        ))}
                     </div>
+                )}
+            </div>
 
-                    {/* Pagination */}
-                    {totalPages > 1 && (
-                        <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 bg-gray-50/60">
-                            <p className="text-xs text-gray-400">
-                                Page {page} of {totalPages} · {data?.total} products
-                            </p>
-                            <div className="flex gap-1.5">
-                                <button
-                                    disabled={page === 1}
-                                    onClick={() => setPage(page - 1)}
-                                    className="px-3 py-1.5 text-xs font-medium bg-white border border-gray-200 rounded-xl text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                                >
-                                    Prev
-                                </button>
-                                <button
-                                    disabled={page === totalPages}
-                                    onClick={() => setPage(page + 1)}
-                                    className="px-3 py-1.5 text-xs font-medium bg-white border border-gray-200 rounded-xl text-gray-700 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                                >
-                                    Next
-                                </button>
-                            </div>
+            <div className="flex items-center justify-between px-1 text-xs text-[#6b7078]">
+                <span>
+                    {data ? `${data.total.toLocaleString()} part${data.total === 1 ? "" : "s"}` : "Loading…"}
+                    {isFetching && !isLoading ? " · updating…" : ""}
+                </span>
+                {filtersActive && (
+                    <button
+                        onClick={() => { setSearch(""); setStock("all"); setStatusFilter("all"); setCategoryId(""); setPage(1); }}
+                        className="font-semibold text-[#ff3d00] hover:underline"
+                    >Clear filters</button>
+                )}
+            </div>
+
+            {isLoading ? (
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+                    {Array.from({ length: 8 }).map((_, i) => <div key={i} className="aspect-[4/5] animate-pulse rounded-3xl bg-[#eceef0]" />)}
+                </div>
+            ) : isError ? (
+                <div className="rounded-3xl bg-white p-14 text-center ring-1 ring-black/5">
+                    <Package size={32} className="mx-auto mb-3 text-red-300" />
+                    <p className="text-sm font-medium text-red-500">Couldn't load parts</p>
+                    <p className="mt-1 text-xs text-[#8b8f97]">
+                        {(error as any)?.response?.data?.detail || (error as any)?.message || "Check that the backend is running."}
+                    </p>
+                </div>
+            ) : products.length === 0 ? (
+                <div className="rounded-3xl bg-white p-14 text-center ring-1 ring-black/5">
+                    <Package size={32} className="mx-auto mb-3 text-[#c4c7cd]" />
+                    <p className="text-sm text-[#6b7078]">{filtersActive ? "No parts match those filters." : "No parts yet."}</p>
+                </div>
+            ) : view === "grid" ? (
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+                    {products.map((p) => (
+                        <div key={p.id} className="group relative overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-lg">
+                            <button onClick={() => setOpenId(p.id)} className="block w-full text-left">
+                                <div className="relative">
+                                    <TiltImage src={p.thumbnail_url} alt={p.name} className="aspect-square w-full bg-[#f1f2f4]" />
+                                    <div className="absolute left-2.5 top-2.5"><StockBadge status={p.stock_status} qty={p.quantity_on_hand} /></div>
+                                </div>
+                                <div className="p-3.5">
+                                    {p.category_name && <p className="mb-0.5 text-[11px] font-medium uppercase tracking-wide text-[#8b8f97]">{p.category_name}</p>}
+                                    <p className="line-clamp-2 text-sm font-semibold leading-snug text-[#14151a]">{p.name}</p>
+                                    {p.part_number && <p className="mt-1 truncate font-mono text-[11px] text-[#6b7078]">{p.part_number}</p>}
+                                    <p className="mt-2 text-sm font-bold" style={{ color: p.price_kes ? INK : "#a0a4ab" }}>{kes(p.price_kes)}</p>
+                                </div>
+                            </button>
+                            <button
+                                onClick={() => handleAddToPi(p)}
+                                title="Add to proforma invoice"
+                                aria-label={`Add ${p.name} to proforma invoice`}
+                                className="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full text-white opacity-100 shadow-md transition sm:opacity-0 sm:group-hover:opacity-100"
+                                style={{ background: ACCENT }}
+                            ><FileText size={15} /></button>
                         </div>
-                    )}
+                    ))}
+                </div>
+            ) : (
+                <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-black/5">
+                    <ul className="divide-y divide-[#eef0f2]">
+                        {products.map((p) => (
+                            <li key={p.id} className="flex items-center gap-3 px-3 py-2.5 hover:bg-[#fafafa] sm:px-4">
+                                <button onClick={() => setOpenId(p.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                                    <PartThumb src={p.thumbnail_url} alt={p.name} className="h-12 w-12 rounded-2xl" />
+                                    <span className="min-w-0">
+                                        <span className="block truncate text-sm font-semibold text-[#14151a]">{p.name}</span>
+                                        <span className="block truncate font-mono text-[11px] text-[#6b7078]">{p.part_number || p.sku}{p.category_name ? ` · ${p.category_name}` : ""}</span>
+                                    </span>
+                                </button>
+                                <div className="hidden sm:block"><StockBadge status={p.stock_status} qty={p.quantity_on_hand} /></div>
+                                <p className="w-28 text-right text-sm font-bold text-[#14151a]">{kes(p.price_kes)}</p>
+                                <button onClick={() => handleAddToPi(p)} title="Add to proforma invoice" className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f1f2f4] text-[#ff3d00] hover:bg-[#ff3d00] hover:text-white"><FileText size={14} /></button>
+                            </li>
+                        ))}
+                    </ul>
                 </div>
             )}
+
+            {totalPages > 1 && (
+                <div className="flex items-center justify-center gap-3 pt-1">
+                    <button disabled={page === 1} onClick={() => setPage(page - 1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white ring-1 ring-black/10 disabled:opacity-40" aria-label="Previous page"><ChevronLeft size={16} /></button>
+                    <span className="text-xs font-medium text-[#4b5058]">Page {page} of {totalPages}</span>
+                    <button disabled={page === totalPages} onClick={() => setPage(page + 1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white ring-1 ring-black/10 disabled:opacity-40" aria-label="Next page"><ChevronRight size={16} /></button>
+                </div>
+            )}
+
+            {openId && (
+                <PartDrawer
+                    partId={openId}
+                    onClose={() => setOpenId(null)}
+                    canManage={canManage}
+                    canSeeCost={canSeeCost}
+                    onAddToPi={handleAddToPi}
+                    onToggle={handleToggle}
+                />
+            )}
         </div>
+    );
+}
+
+export default function AdminProductsPage() {
+    return (
+        <Suspense fallback={<div className="h-40 animate-pulse rounded-3xl bg-[#eceef0]" />}>
+            <ProductsInner />
+        </Suspense>
     );
 }

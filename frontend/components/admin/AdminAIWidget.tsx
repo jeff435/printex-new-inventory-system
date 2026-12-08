@@ -4,8 +4,29 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { Bot, X, Send, Paperclip, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
+import Link from "next/link";
 
 type Msg = { role: "user" | "assistant"; content: string };
+
+const SUGGESTIONS = ["What's running low?", "Out of stock", "Show me stats", "Recent invoices", "Solenoid valve"];
+
+/** Turns in-app paths like /admin/products?open=… in a reply into real links. */
+function Linkified({ text, onNavigate }: { text: string; onNavigate: () => void }) {
+    const parts = text.split(/(\/admin\/[^\s)]+)/g);
+    return (
+        <>
+            {parts.map((part, i) =>
+                part.startsWith("/admin/") ? (
+                    <Link key={i} href={part} onClick={onNavigate} className="font-semibold text-[#ff3d00] underline underline-offset-2">
+                        open part ↗
+                    </Link>
+                ) : (
+                    <span key={i}>{part}</span>
+                )
+            )}
+        </>
+    );
+}
 type Provider = "groq" | "xai" | "gemini" | "ollama" | "mock";
 
 // The second, privileged "AI" described in the system: unlike the public
@@ -49,8 +70,8 @@ export default function AdminAIWidget() {
         scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
     }, [messages, isLoading]);
 
-    const send = async () => {
-        const trimmed = input.trim();
+    const send = async (override?: string) => {
+        const trimmed = (override ?? input).trim();
         if (!trimmed || isLoading) return;
         setMessages((m) => [...m, { role: "user", content: trimmed }]);
         setInput("");
@@ -95,9 +116,11 @@ export default function AdminAIWidget() {
     };
 
     return (
-        <div className="fixed bottom-5 left-5 z-50 flex flex-col items-start gap-3">
+        // Bottom-RIGHT: bottom-left sat on top of the navigation rail. On a phone
+        // the open panel fills the width and sits above the browser chrome.
+        <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-3 sm:bottom-5 sm:right-5">
             {isOpen && (
-                <div className="flex h-[560px] w-[380px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl">
+                <div className="flex h-[min(560px,calc(100dvh-6rem))] w-[400px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl">
                     <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gray-900 text-white">
                         <div className="flex items-center gap-2">
                             <Bot size={16} />
@@ -139,17 +162,24 @@ export default function AdminAIWidget() {
 
                     <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
                         {messages.length === 0 && (
-                            <p className="text-xs text-gray-400">
-                                Ask about stats, invoices, payments, or products — or upload a supplier invoice (PDF) to add parts automatically. Tell it "remember that..." and it'll keep that preference for next time.
-                                {provider === "mock" && (
-                                    <> <br /><br />You're in offline mode — real conversation and invoice-reading need Gemini, Groq, xAI, or a free local model (see the picker above).</>
-                                )}
-                            </p>
+                            <div className="space-y-3">
+                                <p className="text-xs text-gray-500">
+                                    Ask about a part, stock, proforma invoices or stats. Type a part name or number — “rubber sucker 35”, “M2.184.1111” — and I'll check live stock.
+                                    {provider === "mock" && " You're in offline mode: answers come straight from your system's data, no AI key needed."}
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {SUGGESTIONS.map((s) => (
+                                        <button key={s} onClick={() => send(s)} className="rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:border-gray-900">
+                                            {s}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
                         )}
                         {messages.map((m, i) => (
                             <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                                <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap ${m.role === "user" ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-800"}`}>
-                                    {m.content}
+                                <div className={`max-w-[88%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap break-words ${m.role === "user" ? "bg-gray-900 text-white" : "bg-gray-100 text-gray-800"}`}>
+                                    {m.role === "assistant" ? <Linkified text={m.content} onNavigate={() => setIsOpen(false)} /> : m.content}
                                 </div>
                             </div>
                         ))}
@@ -177,7 +207,7 @@ export default function AdminAIWidget() {
                             rows={1}
                             className="flex-1 resize-none text-sm border border-gray-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-gray-300"
                         />
-                        <button onClick={send} disabled={isLoading || !input.trim()} className="p-2 bg-gray-900 text-white rounded-xl disabled:opacity-40">
+                        <button onClick={() => send()} disabled={isLoading || !input.trim()} className="p-2 bg-gray-900 text-white rounded-xl disabled:opacity-40">
                             <Send size={16} />
                         </button>
                     </div>

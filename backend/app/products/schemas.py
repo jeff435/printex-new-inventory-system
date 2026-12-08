@@ -93,6 +93,10 @@ class ProductOut(BaseModel):
     category: Optional[CategoryOut]
     brand: Optional[BrandOut]
     suppliers: List[ProductSupplierOut] = []
+    # Filled in by get_product (not ORM columns) — live stock summed over branches.
+    quantity_on_hand: int = 0
+    reorder_point: int = 0
+    stock_status: str = "out_of_stock"
     model_config = {"from_attributes": True}
 
 
@@ -115,6 +119,15 @@ class ProductListItem(BaseModel):
     rating_avg: Optional[float] = None
     rating_count: int = 0
     suppliers: List[ProductSupplierOut] = []
+    short_description: Optional[str] = None
+    # Filled in by list_products (not ORM columns): stock summed across every
+    # branch, so the catalogue can show "12 in stock" / "Low" / "Out" badges
+    # and filter on them without a second request per part.
+    category_id: Optional[str] = None
+    category_name: Optional[str] = None
+    quantity_on_hand: int = 0
+    reorder_point: int = 0
+    stock_status: str = "out_of_stock"
     model_config = {"from_attributes": True}
 
 

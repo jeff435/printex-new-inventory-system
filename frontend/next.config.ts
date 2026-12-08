@@ -14,6 +14,14 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
 
   compress: true,
+
+  // Photos uploaded without cloud storage are saved by the backend and served
+  // from /media. Proxy that path so a relative "/media/…" URL works from any
+  // device (laptop, phone on the LAN, a domain) without hard-coding a host.
+  async rewrites() {
+    const backend = process.env.BACKEND_INTERNAL_URL || "http://localhost:8000";
+    return [{ source: "/media/:path*", destination: `${backend}/media/:path*` }];
+  },
 };
 
 export default nextConfig;

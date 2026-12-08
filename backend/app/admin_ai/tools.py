@@ -19,7 +19,8 @@ import httpx
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.products.models import Product, InventoryItem, ProductStatus
+from app.products.models import Product, InventoryItem, ProductStatus, Category
+from app.auth.models import User, UserRole
 from app.orders.models import Order, Payment, PaymentStatus
 from app.proforma.models import ProformaInvoice
 from app.admin_ai.models import AdminAIMemory
@@ -30,7 +31,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "get_dashboard_stats",
-            "description": "Overall system numbers: total products, low/out-of-stock counts, order counts by status, and revenue for a recent period.",
+            "description": "Live inventory numbers: parts in the catalogue, in-stock / low / out-of-stock counts, total units, proforma invoices by status (and stock value for directors/admins).",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -59,10 +60,14 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "search_products",
-            "description": "Search the product catalogue by name, SKU, or part number.",
+            "description": "Search the parts catalogue in plain words — name, part number (with or without dots/dashes), SKU, description or category, e.g. 'rubber sucker 35', 'M2.184.1111', 'solenoid valve'. Returns live stock, a photo, a link to open the part, and similar parts. Use this for any question like 'do we have…', 'how many…', 'price of…'.",
             "parameters": {
                 "type": "object",
-                "properties": {"query": {"type": "string"}},
+                "properties": {
+                    "query": {"type": "string"},
+                    "in_stock_only": {"type": "boolean", "description": "Only parts with units on hand."},
+                    "limit": {"type": "integer", "description": "Max results, default 8."},
+                },
                 "required": ["query"],
             },
         },
@@ -82,6 +87,20 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "description": {"type": "string"},
                 },
                 "required": ["name", "sku", "price_kes"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_low_stock",
+            "description": "List parts that are low on stock and/or out of stock, lowest first.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "enum": ["low", "out", "both"], "description": "Default both."},
+                    "limit": {"type": "integer"},
+                },
             },
         },
     },
@@ -124,48 +143,111 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
 ]
 
 
-async def get_dashboard_stats(db: AsyncSession, days: int = 30) -> dict:
-    since = datetime.now(timezone.utc) - timedelta(days=days)
+_STOPWORDS = {
+    "a", "an", "the", "do", "we", "you", "have", "has", "got", "any", "is", "are", "there", "in", "on", "of", "for",
+    "to", "me", "my", "show", "find", "search", "look", "up", "lookup", "please", "stock", "stocks", "price", "prices",
+    "cost", "how", "many", "much", "what", "whats", "which", "part", "parts", "number", "no", "available", "availability",
+    "can", "i", "get", "need", "want", "with", "and", "or", "check", "tell", "about", "left", "remaining", "quantity",
+    "qty", "units", "unit", "pieces", "pcs", "us", "our", "it", "that", "this", "if", "list", "all",
+}
 
-    total_products = (await db.execute(select(func.count(Product.id)).where(Product.status == ProductStatus.ACTIVE))).scalar()
-    low_stock = (await db.execute(
-        select(func.count(InventoryItem.id)).where(InventoryItem.quantity_on_hand <= InventoryItem.reorder_point)
-    )).scalar()
-    out_of_stock = (await db.execute(select(func.count(InventoryItem.id)).where(InventoryItem.quantity_on_hand == 0))).scalar()
 
-    orders_result = await db.execute(
-        select(Order.status, func.count(Order.id), func.coalesce(func.sum(Order.total_kes), 0))
-        .where(Order.created_at >= since)
-        .group_by(Order.status)
+def _tokens(query: str) -> list[str]:
+    import re
+    raw = re.findall(r"[a-z0-9][a-z0-9./\-]*", (query or "").lower())
+    toks = [t.strip(".-/") for t in raw]
+    return [t for t in toks if t and t not in _STOPWORDS]
+
+
+async def _is_privileged(db: AsyncSession, user_id: str | None) -> bool:
+    """super_admin / director may see prices, costs and every invoice; a
+    secretary may not (same rule as /analytics/stock-status). Unknown user ->
+    treated as NOT privileged, so the assistant fails closed."""
+    if not user_id:
+        return False
+    role = (await db.execute(select(User.role).where(User.id == user_id))).scalar_one_or_none()
+    return role in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR)
+
+
+def _stock_status(qty: int, reserved: int, reorder: int) -> str:
+    avail = max(0, int(qty) - int(reserved))
+    return "out_of_stock" if avail <= 0 else ("low_stock" if avail <= int(reorder) else "in_stock")
+
+
+def _inventory_subquery():
+    return (
+        select(
+            InventoryItem.product_id.label("pid"),
+            func.coalesce(func.sum(InventoryItem.quantity_on_hand), 0).label("qty"),
+            func.coalesce(func.sum(InventoryItem.quantity_reserved), 0).label("reserved"),
+            func.coalesce(func.max(InventoryItem.reorder_point), 0).label("rp"),
+        ).group_by(InventoryItem.product_id).subquery()
     )
-    orders_by_status = [{"status": s.value if hasattr(s, "value") else s, "count": c, "revenue_kes": r / 100} for s, c, r in orders_result.all()]
 
-    return {
-        "active_products": total_products,
-        "low_stock_items": low_stock,
-        "out_of_stock_items": out_of_stock,
-        "orders_last_n_days": days,
-        "orders_by_status": orders_by_status,
+
+async def get_dashboard_stats(db: AsyncSession, user_id: str | None = None, days: int = 30) -> dict:
+    """Live inventory + proforma numbers, shaped by the caller's role."""
+    privileged = await _is_privileged(db, user_id)
+    inv = _inventory_subquery()
+    rows = (await db.execute(
+        select(Product.price_kes, Product.buying_price_usd, Product.needs_pricing,
+               func.coalesce(inv.c.qty, 0), func.coalesce(inv.c.reserved, 0), func.coalesce(inv.c.rp, 0))
+        .outerjoin(inv, inv.c.pid == Product.id)
+        .where(Product.status == ProductStatus.ACTIVE)
+    )).all()
+    in_stock = low = out = units = unpriced = 0
+    value = 0
+    for price, _cost, needs_pricing, qty, reserved, rp in rows:
+        st = _stock_status(qty, reserved, rp)
+        in_stock += st == "in_stock"
+        low += st == "low_stock"
+        out += st == "out_of_stock"
+        units += max(int(qty), 0)
+        unpriced += 1 if (needs_pricing or not price) else 0
+        value += max(int(qty), 0) * int(price or 0)
+
+    pi_q = select(ProformaInvoice.status, func.count(ProformaInvoice.id))
+    if not privileged and user_id:
+        pi_q = pi_q.where(ProformaInvoice.created_by_id == user_id)
+    pi_rows = (await db.execute(pi_q.group_by(ProformaInvoice.status))).all()
+    proformas = {(s.value if hasattr(s, "value") else str(s)).lower(): c for s, c in pi_rows}
+
+    out_data = {
+        "parts_in_catalogue": len(rows),
+        "in_stock_parts": in_stock,
+        "low_stock_parts": low,
+        "out_of_stock_parts": out,
+        "total_units_on_hand": units,
+        "proforma_invoices_by_status": proformas,
+        "scope_of_proformas": "all staff" if privileged else "only the ones this user raised",
     }
+    if privileged:
+        out_data["total_stock_value_kes"] = round(value / 100, 2)
+        out_data["parts_without_a_selling_price"] = unpriced
+    return out_data
 
 
-async def get_invoices_summary(db: AsyncSession, limit: int = 10) -> dict:
+async def get_invoices_summary(db: AsyncSession, user_id: str | None = None, limit: int = 10) -> dict:
     """Only reports on app.proforma.models.ProformaInvoice — the real,
     live proforma invoice feature this whole app actually uses (see the
-    Proforma Invoices admin page). app.invoices is a separate, older
-    module that's never actually wired into main.py — it's dead code, not
-    a second real invoice type, so there's nothing there worth reporting.
-    """
-    pi_result = await db.execute(
-        select(ProformaInvoice.pi_number, ProformaInvoice.status, ProformaInvoice.total_kes, ProformaInvoice.customer_name)
-        .order_by(ProformaInvoice.created_at.desc()).limit(limit)
-    )
-    proformas = [{"pi_number": n, "status": s.value if hasattr(s, "value") else s, "total_kes": t / 100, "customer": c} for n, s, t, c in pi_result.all()]
-
+    Proforma Invoices admin page). A secretary only ever sees the ones they
+    raised, exactly like the Proforma Invoices page itself."""
+    privileged = await _is_privileged(db, user_id)
+    q = select(ProformaInvoice.pi_number, ProformaInvoice.status, ProformaInvoice.total_kes, ProformaInvoice.customer_name)
+    if not privileged:
+        q = q.where(ProformaInvoice.created_by_id == (user_id or ""))
+    pi_result = await db.execute(q.order_by(ProformaInvoice.created_at.desc()).limit(limit))
+    proformas = [
+        {"pi_number": n, "status": s.value if hasattr(s, "value") else s, "customer": c,
+         **({"total_kes": t / 100} if privileged else {})}
+        for n, s, t, c in pi_result.all()
+    ]
     return {"recent_proforma_invoices": proformas}
 
 
-async def get_payments_summary(db: AsyncSession, days: int = 30) -> dict:
+async def get_payments_summary(db: AsyncSession, user_id: str | None = None, days: int = 30) -> dict:
+    if not await _is_privileged(db, user_id):
+        return {"error": "Payment figures are visible to directors and administrators only."}
     since = datetime.now(timezone.utc) - timedelta(days=days)
     result = await db.execute(
         select(Payment.status, Payment.method, func.count(Payment.id), func.coalesce(func.sum(Payment.amount_kes), 0))
@@ -180,17 +262,131 @@ async def get_payments_summary(db: AsyncSession, days: int = 30) -> dict:
     return {"days": days, "breakdown": rows}
 
 
-async def search_products(db: AsyncSession, query: str) -> dict:
-    from sqlalchemy import or_
-    result = await db.execute(
-        select(Product.name, Product.sku, Product.part_number, Product.price_kes, Product.status)
-        .where(or_(Product.name.ilike(f"%{query}%"), Product.sku.ilike(f"%{query}%"), Product.part_number.ilike(f"%{query}%")))
-        .limit(15)
+def _part_row(prod, qty, reserved, rp, privileged: bool) -> dict:
+    row = {
+        "id": prod.id,
+        "name": prod.name,
+        "part_number": prod.part_number,
+        "sku": prod.sku,
+        "category": prod.category.name if getattr(prod, "category", None) else None,
+        "quantity_on_hand": int(qty),
+        "stock_status": _stock_status(qty, reserved, rp),
+        "description": (prod.description or "")[:180] or None,
+        "photo": prod.thumbnail_url,
+        "open_in_app": f"/admin/products?open={prod.id}",
+        "status": prod.status.value if hasattr(prod.status, "value") else prod.status,
+    }
+    if privileged:
+        row["price_kes"] = (prod.price_kes or 0) / 100
+        row["needs_pricing"] = bool(prod.needs_pricing)
+    return row
+
+
+async def search_products(
+    db: AsyncSession, query: str, user_id: str | None = None,
+    in_stock_only: bool = False, limit: int = 8,
+) -> dict:
+    """Natural-language part search across name, part number, SKU, description,
+    category and tags. Every word must match (so "rubber sucker 35" narrows
+    down); if nothing matches all the words, it falls back to the best partial
+    matches. Part numbers match with or without punctuation ("M2.184.1111" or
+    "m21841111"). Each hit carries live stock; prices only for directors/admins.
+    Also returns similar parts so staff can find an alternative at a glance."""
+    import re
+    from sqlalchemy import or_, and_, cast, String
+    from sqlalchemy.orm import selectinload
+
+    privileged = await _is_privileged(db, user_id)
+    toks = _tokens(query)
+    if not toks:
+        return {"query": query, "results": [], "note": "Give me a part name or number to look for."}
+    limit = max(1, min(int(limit or 8), 20))
+
+    inv = _inventory_subquery()
+    pn_clean = func.regexp_replace(func.lower(func.coalesce(Product.part_number, "")), "[^a-z0-9]", "", "g")
+    hay = func.lower(func.concat_ws(
+        " ", Product.name, Product.part_number, Product.sku, Product.short_description,
+        Product.description, cast(Product.tags, String), Category.name))
+
+    def tok_cond(t: str):
+        conds = [hay.like(f"%{t}%")]
+        clean = re.sub(r"[^a-z0-9]", "", t)
+        if len(clean) >= 4:
+            conds.append(pn_clean.like(f"%{clean}%"))
+        return or_(*conds)
+
+    base = (
+        select(Product, func.coalesce(inv.c.qty, 0), func.coalesce(inv.c.reserved, 0), func.coalesce(inv.c.rp, 0))
+        .outerjoin(inv, inv.c.pid == Product.id)
+        .outerjoin(Category, Category.id == Product.category_id)
+        .options(selectinload(Product.category))
     )
-    return {"results": [
-        {"name": n, "sku": sku, "part_number": pn, "price_kes": p / 100, "status": st.value if hasattr(st, "value") else st}
-        for n, sku, pn, p, st in result.all()
-    ]}
+    if in_stock_only:
+        base = base.where(func.coalesce(inv.c.qty, 0) - func.coalesce(inv.c.reserved, 0) > 0)
+
+    matched_all = True
+    rows = (await db.execute(base.where(and_(*[tok_cond(t) for t in toks])).limit(200))).all()
+    if not rows:
+        matched_all = False
+        rows = (await db.execute(base.where(or_(*[tok_cond(t) for t in toks])).limit(300))).all()
+
+    qn = re.sub(r"[^a-z0-9]", "", (query or "").lower())
+
+    def score(r):
+        p = r[0]
+        text = " ".join(filter(None, [p.name, p.part_number, p.sku, p.short_description])).lower()
+        s = sum(1 for t in toks if t in text)
+        if p.part_number and re.sub(r"[^a-z0-9]", "", p.part_number.lower()) == qn:
+            s += 10
+        if (p.name or "").lower().startswith(toks[0]):
+            s += 1
+        return (-s, (p.name or "").lower())
+
+    rows.sort(key=score)
+    shown = rows[:limit]
+    results = [_part_row(p, q, rs, rp, privileged) for p, q, rs, rp in shown]
+
+    similar = []
+    if results:
+        top = shown[0][0]
+        first_word = (top.name or "").split(" ")[0]
+        ids = {r["id"] for r in results}
+        sim_q = (
+            select(Product, func.coalesce(inv.c.qty, 0), func.coalesce(inv.c.reserved, 0), func.coalesce(inv.c.rp, 0))
+            .outerjoin(inv, inv.c.pid == Product.id)
+            .options(selectinload(Product.category))
+            .where(Product.category_id == top.category_id, ~Product.id.in_(ids), Product.name.ilike(f"%{first_word}%"))
+            .limit(4)
+        )
+        similar = [_part_row(p, q, rs, rp, privileged) for p, q, rs, rp in (await db.execute(sim_q)).all()]
+
+    return {
+        "query": query,
+        "matched_every_word": matched_all,
+        "total_matches": len(rows),
+        "results": results,
+        "similar_parts": similar,
+    }
+
+
+async def list_low_stock(db: AsyncSession, user_id: str | None = None, kind: str = "both", limit: int = 15) -> dict:
+    """Parts that are out of stock and/or running low, lowest stock first."""
+    privileged = await _is_privileged(db, user_id)
+    from sqlalchemy.orm import selectinload
+    inv = _inventory_subquery()
+    rows = (await db.execute(
+        select(Product, func.coalesce(inv.c.qty, 0), func.coalesce(inv.c.reserved, 0), func.coalesce(inv.c.rp, 0))
+        .outerjoin(inv, inv.c.pid == Product.id)
+        .options(selectinload(Product.category))
+        .where(Product.status == ProductStatus.ACTIVE)
+    )).all()
+    want = {"low": {"low_stock"}, "out": {"out_of_stock"}}.get((kind or "both").lower(), {"low_stock", "out_of_stock"})
+    hits = [r for r in rows if _stock_status(r[1], r[2], r[3]) in want]
+    hits.sort(key=lambda r: (int(r[1]) - int(r[2]), (r[0].name or "").lower()))
+    return {
+        "kind": kind, "total": len(hits),
+        "parts": [_part_row(p, q, rs, rp, privileged) for p, q, rs, rp in hits[: max(1, min(int(limit or 15), 40))]],
+    }
 
 
 async def add_product(db: AsyncSession, name: str, sku: str, price_kes: float, part_number: str | None = None, description: str | None = None) -> dict:
@@ -309,6 +505,7 @@ TOOL_IMPLEMENTATIONS = {
     "get_invoices_summary": get_invoices_summary,
     "get_payments_summary": get_payments_summary,
     "search_products": search_products,
+    "list_low_stock": list_low_stock,
     "add_product": add_product,
     "detect_data_errors": detect_data_errors,
     "search_alibaba": search_alibaba,

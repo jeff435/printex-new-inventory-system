@@ -1,517 +1,463 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { api, analyticsApi } from "@/lib/api";
-import { downloadBlob, openPdfBlob, printPdfBlob } from "@/lib/file-export";
-import { useAuthStore, useAdminBranchStore } from "@/stores";
-import toast from "react-hot-toast";
 import {
-    ShoppingBag, TrendingUp, AlertTriangle, Clock, CheckCircle, Truck, XCircle,
-    Download, Printer, FileSpreadsheet, PackageX, PackageMinus, Wallet, Users,
+    Area, AreaChart, Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from "recharts";
+import {
+    AlertTriangle, ArrowUpRight, Download, FileText, FileSpreadsheet, Loader2, PackageX, SlidersHorizontal,
 } from "lucide-react";
+import toast from "react-hot-toast";
+import { analyticsApi } from "@/lib/api";
+import { downloadBlob } from "@/lib/file-export";
+import { useAuthStore } from "@/stores";
+import PartThumb from "@/components/admin/PartThumb";
 
-type StatCardProps = { label: string; value: string | number; icon: React.ElementType; color: string; sub?: string };
+// ── formatting ──────────────────────────────────────────────────────────────
+// Every money figure from /analytics/dashboard is already whole shillings /
+// whole dollars (see the MONEY CONVENTION in backend/app/analytics/router.py),
+// so nothing here divides by 100.
+const nf = new Intl.NumberFormat("en-KE");
+const compact = new Intl.NumberFormat("en-KE", { notation: "compact", maximumFractionDigits: 2 });
+const kes = (n: number | undefined | null) => `KSh ${nf.format(Math.round(Number(n ?? 0)))}`;
+const kesCompact = (n: number | undefined | null) => `KSh ${compact.format(Number(n ?? 0))}`;
+const usd = (n: number | undefined | null) => `$${nf.format(Math.round(Number(n ?? 0)))}`;
 
-function StatCard({ label, value, icon: Icon, color, sub }: StatCardProps) {
-    return (
-        <div className="admin-card p-5">
-            <div className="flex items-start justify-between mb-3">
-                <p className="text-sm text-gray-500 font-medium">{label}</p>
-                <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${color}`}>
-                    <Icon size={16} className="text-white" />
-                </div>
-            </div>
-            <p className="text-3xl font-bold text-gray-900">{value}</p>
-            {sub && <p className="text-xs text-gray-400 mt-1">{sub}</p>}
-        </div>
-    );
-}
+const INK = "#14151a";
+const ORANGE = "#ff3d00";
+const PALETTE = [INK, ORANGE, "#8b8f97", "#c4c7cd", "#e6e8eb", "#ffb199"];
 
-type StatusCfg = { label: string; icon: React.ElementType; color: string };
-const STATUS_CONFIG: Record<string, StatusCfg> = {
-    pending_payment: { label: "Pending Payment", icon: Clock, color: "text-yellow-600 bg-yellow-50" },
-    confirmed: { label: "Confirmed", icon: CheckCircle, color: "text-blue-600 bg-blue-50" },
-    picking: { label: "Picking", icon: ShoppingBag, color: "text-purple-600 bg-purple-50" },
-    packed: { label: "Packed", icon: ShoppingBag, color: "text-indigo-600 bg-indigo-50" },
-    dispatched: { label: "Dispatched", icon: Truck, color: "text-orange-600 bg-orange-50" },
-    delivered: { label: "Delivered", icon: CheckCircle, color: "text-green-600 bg-green-50" },
-    cancelled: { label: "Cancelled", icon: XCircle, color: "text-red-600 bg-red-50" },
+const STOCK_STYLE: Record<string, { label: string; cls: string }> = {
+    in_stock: { label: "In stock", cls: "bg-emerald-50 text-emerald-700" },
+    low_stock: { label: "Low", cls: "bg-amber-50 text-amber-700" },
+    out_of_stock: { label: "Out", cls: "bg-red-50 text-red-600" },
 };
 
-// TWO formatters on purpose, because this page reads from two APIs that use
-// two different conventions, and using the wrong one is exactly what made the
-// same figure show up differently here and on /admin/directors/analytics.
-//
-//   kes()          -> /analytics/* responses. Already whole shillings; the
-//                     analytics router converts once at the boundary (see the
-//                     MONEY CONVENTION note in backend/app/analytics/router.py).
-//   kesFromCents() -> raw ORM fields read straight off other endpoints
-//                     (Order.total_kes, Product.price_kes), which are still
-//                     integer cents.
-//
-// If you are formatting something that came out of analyticsApi, it is kes().
-function kes(amount: number | string | undefined | null) {
-    const n = Number(amount ?? 0);
-    return `KSh ${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// ── small building blocks ───────────────────────────────────────────────────
+function CardShell({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+    return <div className={`rounded-[28px] p-5 ${className}`}>{children}</div>;
 }
 
-function kesFromCents(cents: number | undefined | null) {
-    return kes(Number(cents ?? 0) / 100);
+function Skeleton({ className = "" }: { className?: string }) {
+    return <div className={`animate-pulse rounded-2xl bg-black/5 ${className}`} />;
 }
 
-// ── Export button row, reused by the stock-status and customer-purchases cards ──
-
-function ExportRow({
-    onDownload, onPrint, onExcel, busy,
-}: { onDownload: () => void; onPrint: () => void; onExcel: () => void; busy: boolean }) {
+function SegmentedToggle<T extends string>({
+    value, onChange, options, dark = false,
+}: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[]; dark?: boolean }) {
     return (
-        <div className="flex items-center gap-1.5">
-            <button onClick={onDownload} disabled={busy} title="Open / download PDF"
-                className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg disabled:opacity-40">
-                <Download size={14} />
-            </button>
-            <button onClick={onPrint} disabled={busy} title="Print"
-                className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg disabled:opacity-40">
-                <Printer size={14} />
-            </button>
-            <button onClick={onExcel} disabled={busy} title="Export to Excel"
-                className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg disabled:opacity-40">
-                <FileSpreadsheet size={14} />
-            </button>
-        </div>
-    );
-}
-
-// ── Stock status card — visible to secretary, director, and admin ──────────
-
-function StockStatusCard() {
-    const [busy, setBusy] = useState(false);
-    const { data, isLoading } = useQuery({
-        queryKey: ["admin-stock-status"],
-        queryFn: () => analyticsApi.stockStatus().then((r) => r.data),
-    });
-
-    const handleDownload = async () => {
-        setBusy(true);
-        try { openPdfBlob(await analyticsApi.stockStatusPdfBlob()); }
-        catch { toast.error("Couldn't load the report"); }
-        finally { setBusy(false); }
-    };
-    const handlePrint = async () => {
-        setBusy(true);
-        try { printPdfBlob(await analyticsApi.stockStatusPdfBlob()); }
-        catch { toast.error("Couldn't load the report"); }
-        finally { setBusy(false); }
-    };
-    const handleExcel = async () => {
-        setBusy(true);
-        try { downloadBlob(await analyticsApi.stockStatusExcelBlob(), `printex-stock-status.xlsx`); }
-        catch { toast.error("Couldn't export the report"); }
-        finally { setBusy(false); }
-    };
-
-    const categories = data?.categories ?? [];
-    const totalOut = data?.total_out_of_stock ?? 0;
-    const totalLow = data?.total_low_stock ?? 0;
-
-    return (
-        <div className="admin-card p-5">
-            <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-                <h2 className="font-bold text-gray-900 flex items-center gap-2">
-                    <AlertTriangle size={16} className="text-red-500" />
-                    Stock Status — Out of Stock &amp; Low Stock
-                </h2>
-                <ExportRow onDownload={handleDownload} onPrint={handlePrint} onExcel={handleExcel} busy={busy} />
-            </div>
-
-            {isLoading ? (
-                <p className="text-sm text-gray-400">Loading stock status...</p>
-            ) : totalOut === 0 && totalLow === 0 ? (
-                <p className="text-sm text-gray-400 text-center py-6">Everything is well stocked. Nothing out of stock or low right now.</p>
-            ) : (
-                <div className="space-y-4">
-                    {categories.map((cat: any) => (
-                        (cat.out_of_stock.length > 0 || cat.low_stock.length > 0) && (
-                            <div key={cat.category_id ?? "uncategorised"}>
-                                <p className="text-xs font-semibold text-gray-500 mb-2">{cat.category_name}</p>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    {cat.out_of_stock.length > 0 && (
-                                        <div className="rounded-xl border border-red-100 bg-red-50/60 p-3">
-                                            <p className="text-xs font-semibold text-red-600 flex items-center gap-1.5 mb-2">
-                                                <PackageX size={12} /> Out of stock ({cat.out_of_stock.length})
-                                            </p>
-                                            <ul className="space-y-1">
-                                                {cat.out_of_stock.map((p: any) => (
-                                                    <li key={p.product_id} className="text-xs text-gray-700 flex justify-between gap-2">
-                                                        <span className="truncate">{p.name}{p.needs_pricing ? " (unpriced)" : ""}</span>
-                                                        {p.price_kes != null && <span className="text-gray-400 flex-shrink-0">{kes(p.price_kes)}</span>}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </div>
-                                    )}
-                                    {cat.low_stock.length > 0 && (
-                                        <div className="rounded-xl border border-yellow-100 bg-yellow-50/60 p-3">
-                                            <p className="text-xs font-semibold text-yellow-700 flex items-center gap-1.5 mb-2">
-                                                <PackageMinus size={12} /> Low stock ({cat.low_stock.length})
-                                            </p>
-                                            <ul className="space-y-1">
-                                                {cat.low_stock.map((p: any) => (
-                                                    <li key={p.product_id} className="text-xs text-gray-700 flex justify-between gap-2">
-                                                        <span className="truncate">{p.name}{p.needs_pricing ? " (unpriced)" : ""} · {p.quantity_on_hand} left</span>
-                                                        {p.price_kes != null && <span className="text-gray-400 flex-shrink-0">{kes(p.price_kes)}</span>}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        )
-                    ))}
-                </div>
-            )}
-        </div>
-    );
-}
-
-// ── Customer purchases card — director / admin only ─────────────────────────
-
-function CustomerPurchasesCard() {
-    const [busy, setBusy] = useState(false);
-    const { data, isLoading } = useQuery({
-        queryKey: ["admin-customer-purchases"],
-        queryFn: () => analyticsApi.customerPurchases().then((r) => r.data),
-    });
-
-    const handleDownload = async () => {
-        setBusy(true);
-        try { openPdfBlob(await analyticsApi.customerPurchasesPdfBlob()); }
-        catch { toast.error("Couldn't load the report"); }
-        finally { setBusy(false); }
-    };
-    const handlePrint = async () => {
-        setBusy(true);
-        try { printPdfBlob(await analyticsApi.customerPurchasesPdfBlob()); }
-        catch { toast.error("Couldn't load the report"); }
-        finally { setBusy(false); }
-    };
-    const handleExcel = async () => {
-        setBusy(true);
-        try { downloadBlob(await analyticsApi.customerPurchasesExcelBlob(), "printex-customer-purchases.xlsx"); }
-        catch { toast.error("Couldn't export the report"); }
-        finally { setBusy(false); }
-    };
-
-    const rows = data ?? [];
-
-    return (
-        <div className="admin-card p-5">
-            <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-                <h2 className="font-bold text-gray-900 flex items-center gap-2">
-                    <Users size={16} className="text-blue-600" />
-                    Customer Purchases — who's buying what
-                </h2>
-                <ExportRow onDownload={handleDownload} onPrint={handlePrint} onExcel={handleExcel} busy={busy} />
-            </div>
-            {isLoading ? (
-                <p className="text-sm text-gray-400">Loading...</p>
-            ) : rows.length === 0 ? (
-                <p className="text-sm text-gray-400 text-center py-6">No completed sales yet — this fills in once proforma invoices are marked converted.</p>
-            ) : (
-                <div className="overflow-x-auto">
-                    <table className="w-full text-xs">
-                        <thead>
-                            <tr className="text-left text-gray-400 border-b border-gray-100">
-                                <th className="pb-2 font-medium">Customer</th>
-                                <th className="pb-2 font-medium">Part</th>
-                                <th className="pb-2 font-medium text-right">Qty</th>
-                                <th className="pb-2 font-medium text-right">Value</th>
-                                <th className="pb-2 font-medium text-right">Orders</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {rows.slice(0, 15).map((r: any, i: number) => (
-                                <tr key={i} className="border-b border-gray-50 text-gray-700">
-                                    <td className="py-1.5">{r.customer_name}</td>
-                                    <td className="py-1.5">{r.description}</td>
-                                    <td className="py-1.5 text-right">{r.total_quantity}</td>
-                                    <td className="py-1.5 text-right">{kes(r.total_value_kes)}</td>
-                                    <td className="py-1.5 text-right">{r.purchase_count}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            )}
-        </div>
-    );
-}
-
-// ── Full analytics summary card — director / admin only ─────────────────────
-// The overview stat cards above only surface a couple of headline numbers
-// (out-of/low-stock count, pending payments); this card is the "full
-// analysis" the director/admin need — goods received, sales, expenses,
-// purchases and net movement — with its own PDF/print/Excel export.
-
-function AnalyticsSummaryCard({ summary }: { summary: any }) {
-    const [busy, setBusy] = useState(false);
-
-    const handleDownload = async () => {
-        setBusy(true);
-        try { openPdfBlob(await analyticsApi.summaryPdfBlob()); }
-        catch { toast.error("Couldn't load the report"); }
-        finally { setBusy(false); }
-    };
-    const handlePrint = async () => {
-        setBusy(true);
-        try { printPdfBlob(await analyticsApi.summaryPdfBlob()); }
-        catch { toast.error("Couldn't load the report"); }
-        finally { setBusy(false); }
-    };
-    const handleExcel = async () => {
-        setBusy(true);
-        try { downloadBlob(await analyticsApi.summaryExcelBlob(), "printex-analytics-summary.xlsx"); }
-        catch { toast.error("Couldn't export the report"); }
-        finally { setBusy(false); }
-    };
-
-    if (!summary) return null;
-
-    const rows: [string, string][] = [
-        ["Total stock value", kes(summary.total_stock_value)],
-        ["Goods received", `${summary.goods_received_qty} units · ${kes(summary.goods_received_value)}`],
-        ["Sales", `${summary.sales_qty} units · ${kes(summary.sales_value)}`],
-        ["Total expenses", kes(summary.total_expenses)],
-        ["Total purchases (from suppliers)", kes(summary.total_purchases_value)],
-        ["Net movement (sales − goods received − manual stock added)", kes(summary.net_movement_value)],
-    ];
-
-    return (
-        <div className="admin-card p-5">
-            <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-                <h2 className="font-bold text-gray-900 flex items-center gap-2">
-                    <TrendingUp size={16} className="text-green-600" />
-                    Full Analytics — Stock, Sales &amp; Expenses
-                </h2>
-                <ExportRow onDownload={handleDownload} onPrint={handlePrint} onExcel={handleExcel} busy={busy} />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {rows.map(([label, value]) => (
-                    <div key={label} className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-gray-50">
-                        <span className="text-xs text-gray-500">{label}</span>
-                        <span className="text-sm font-semibold text-gray-900">{value}</span>
-                    </div>
-                ))}
-            </div>
+        <div className={`flex rounded-xl p-1 text-[11px] font-medium ${dark ? "bg-white/10" : "bg-[#f1f2f4]"}`}>
+            {options.map((o) => (
+                <button
+                    key={o.id}
+                    onClick={() => onChange(o.id)}
+                    className={`flex-1 rounded-lg px-3 py-1.5 transition-colors ${value === o.id ? "bg-[#ff3d00] text-white" : dark ? "text-white/70" : "text-[#4b5058]"
+                        }`}
+                >
+                    {o.label}
+                </button>
+            ))}
         </div>
     );
 }
 
 export default function AdminOverviewPage() {
     const { user } = useAuthStore();
-    const { selectedBranchId } = useAdminBranchStore();
-    const isSecretary = user?.role === "secretary";
-    const canSeeAll = user?.role === "super_admin" || user?.role === "director";
+    const [catMode, setCatMode] = useState<"units" | "value">("units");
+    const [exporting, setExporting] = useState(false);
 
-    const { data: ordersData, isLoading: ordersLoading } = useQuery({
-        queryKey: ["admin-orders-overview", selectedBranchId],
-        queryFn: () => api.get("/orders/admin/queue", { params: { branch_id: selectedBranchId || undefined } }).then((r) => r.data),
-        enabled: selectedBranchId !== null && !isSecretary,
-    });
-    const { data: productsData } = useQuery({
-        queryKey: ["admin-products-overview"],
-        queryFn: () => api.get("/products?limit=100").then((r) => r.data),
-    });
-    const { data: analyticsSummary } = useQuery({
-        queryKey: ["admin-analytics-summary"],
-        queryFn: () => analyticsApi.summary().then((r) => r.data),
-        enabled: canSeeAll,
-    });
-    // Shares its cache with the query inside StockStatusCard (same queryKey)
-    // — secretaries can call this endpoint (require_secretary, i.e. any
-    // staff role) even though /analytics/summary above is director-only,
-    // so this is the number every role's stat cards should read from.
-    const { data: stockStatusData } = useQuery({
-        queryKey: ["admin-stock-status"],
-        queryFn: () => analyticsApi.stockStatus().then((r) => r.data),
+    const { data, isLoading, isError, error } = useQuery({
+        queryKey: ["admin-dashboard"],
+        queryFn: () => analyticsApi.dashboard().then((r) => r.data),
+        refetchInterval: 60_000,
     });
 
-    const orders = ordersData ?? [];
-    const products = productsData?.items ?? [];
-    const totalParts = productsData?.total ?? products.length;
-    const totalOutOfStock = stockStatusData?.total_out_of_stock ?? 0;
-    const totalLowStock = stockStatusData?.total_low_stock ?? 0;
-    const stockCategories = stockStatusData?.categories ?? [];
-    const totalRevenue = orders
-        .filter((o: any) => o.status === "delivered")
-        .reduce((sum: number, o: any) => sum + o.total_kes, 0);
-
-    const statusCounts: Record<string, number> = {};
-    orders.forEach((o: any) => {
-        statusCounts[o.status] = (statusCounts[o.status] || 0) + 1;
-    });
+    const privileged: boolean = !!data?.privileged;
+    const parts = data?.parts;
+    const proforma = data?.proforma;
+    const money = data?.money;
+    const monthly: any[] = data?.monthly_movement ?? [];
+    const categories: any[] = data?.categories ?? [];
 
     const hour = new Date().getHours();
     const greeting = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
 
-    // Small stock analysis — worst-affected category and how much of the
-    // catalogue needs attention right now. Same source data as
-    // StockStatusCard below, just summarised into a couple of sentences.
-    const categoryIssueCounts = stockCategories
-        .map((c: any) => ({
-            name: c.category_name,
-            count: (c.out_of_stock?.length ?? 0) + (c.low_stock?.length ?? 0),
-        }))
-        .filter((c: any) => c.count > 0)
-        .sort((a: any, b: any) => b.count - a.count);
-    const worstCategory = categoryIssueCounts[0];
-    const affectedPct = totalParts > 0
-        ? Math.round(((totalOutOfStock + totalLowStock) / totalParts) * 100)
-        : 0;
+    const donut = useMemo(() => {
+        const key = catMode === "value" && privileged ? "value_kes" : "units";
+        const top = categories.slice().sort((a, b) => (b[key] ?? 0) - (a[key] ?? 0));
+        const head = top.slice(0, 5);
+        const rest = top.slice(5).reduce((s, c) => s + (c[key] ?? 0), 0);
+        const rows = [...head.map((c) => ({ name: c.name, value: c[key] ?? 0 })), ...(rest > 0 ? [{ name: "Other", value: rest }] : [])];
+        const total = rows.reduce((s, r) => s + r.value, 0) || 1;
+        return rows.map((r, i) => ({ ...r, pct: Math.round((r.value / total) * 100), color: PALETTE[i % PALETTE.length] }));
+    }, [categories, catMode, privileged]);
+
+    const openPct = proforma?.total ? Math.round((proforma.open_count / proforma.total) * 100) : 0;
+    const convertedPct = proforma?.total ? 100 - openPct : 0;
+    const weekdays: any[] = proforma?.weekday_last_30d ?? [];
+    const maxWeekday = Math.max(1, ...weekdays.map((w) => w.count));
+    const attention = (parts?.low_stock ?? 0) + (parts?.out_of_stock ?? 0);
+    const currentMonth = monthly[monthly.length - 1]?.month;
+    const hasMovement = monthly.some((m) => m.received || m.out);
+
+    const stockHealth = [
+        { id: "in_stock", label: "In stock", value: parts?.in_stock ?? 0, color: INK },
+        { id: "low_stock", label: "Low", value: parts?.low_stock ?? 0, color: ORANGE },
+        { id: "out_of_stock", label: "Out", value: parts?.out_of_stock ?? 0, color: "#8b8f97" },
+    ];
+    const stockMax = Math.max(1, ...stockHealth.map((s) => s.value));
+    const total = parts?.total ?? 0;
+
+    const handleExport = async () => {
+        setExporting(true);
+        try {
+            if (privileged) downloadBlob(await analyticsApi.summaryExcelBlob(), "printex-statistics.xlsx");
+            else downloadBlob(await analyticsApi.stockStatusExcelBlob(), "printex-stock-status.xlsx");
+            toast.success("Statistics exported");
+        } catch {
+            toast.error("Couldn't export the statistics");
+        } finally {
+            setExporting(false);
+        }
+    };
+
+    if (isError) {
+        return (
+            <div className="rounded-[28px] bg-white p-10 text-center">
+                <AlertTriangle className="mx-auto mb-3 text-red-400" />
+                <p className="font-semibold text-[#14151a]">The dashboard couldn't load</p>
+                <p className="mt-1 text-sm text-[#6b7078]">
+                    {(error as any)?.response?.data?.detail || (error as any)?.message || "Check that the backend is running."}
+                </p>
+            </div>
+        );
+    }
 
     return (
-        <div className="space-y-6">
-            <div>
-                <h1 className="text-2xl font-bold text-gray-900">
-                    Good {greeting}, {user?.full_name?.split(" ")[0]}
-                </h1>
-                <p className="text-gray-500 text-sm mt-0.5">Here's what's happening at Printex today.</p>
+        <div className="mx-auto max-w-[1400px] space-y-5">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-bold tracking-tight text-[#14151a]">
+                        Good {greeting}, {user?.full_name?.split(" ")[0]}
+                    </h1>
+                    <p className="mt-0.5 text-sm text-[#6b7078]">
+                        {privileged ? "Whole-business view" : "Your stock & quotes at a glance"} · updated live
+                    </p>
+                </div>
+                <Link
+                    href="/admin/proforma-invoices"
+                    className="inline-flex items-center gap-2 rounded-2xl bg-[#14151a] px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-black/10 transition hover:bg-[#2a2c33]"
+                >
+                    <FileText size={15} /> New proforma invoice
+                </Link>
             </div>
 
-            {/* Stat cards — full business view for admin/director, lighter for secretary */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                {!isSecretary && (
-                    <>
-                        <StatCard
-                            label="Total Orders"
-                            value={ordersLoading ? "—" : orders.length}
-                            icon={ShoppingBag}
-                            color="bg-blue-600"
-                            sub="All time"
-                        />
-                        <StatCard
-                            label="Revenue"
-                            value={kesFromCents(totalRevenue)}
-                            icon={TrendingUp}
-                            color="bg-green-600"
-                            sub="From delivered orders"
-                        />
-                    </>
-                )}
-                <StatCard
-                    label="Total Parts"
-                    value={totalParts}
-                    icon={ShoppingBag}
-                    color="bg-purple-600"
-                    sub="In the catalogue"
-                />
-                <StatCard
-                    label="Out of Stock"
-                    value={totalOutOfStock}
-                    icon={PackageX}
-                    color="bg-red-500"
-                    sub="Zero units on hand"
-                />
-                <StatCard
-                    label="Low Stock"
-                    value={totalLowStock}
-                    icon={PackageMinus}
-                    color="bg-yellow-500"
-                    sub="Running low — see below"
-                />
-                {canSeeAll && (
-                    <StatCard
-                        label="Pending Payments"
-                        value={analyticsSummary ? kes(analyticsSummary.pending_payments_value ?? 0) : "—"}
-                        icon={Wallet}
-                        color="bg-amber-500"
-                        sub={analyticsSummary ? `${analyticsSummary.pending_payments_count ?? 0} sent/accepted PIs awaiting conversion` : undefined}
-                    />
-                )}
-            </div>
+            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+                {/* ───────────── left column ───────────── */}
+                <div className="space-y-5 min-w-0">
+                    {/* stat trio */}
+                    <div className="grid gap-4 md:grid-cols-3">
+                        {/* dark card */}
+                        <CardShell className="bg-[#1b1c20] text-white">
+                            <div className="flex items-start justify-between text-sm text-white/80">
+                                <span>{privileged ? "Stock value" : "Units on hand"}</span>
+                                <SlidersHorizontal size={14} className="opacity-60" />
+                            </div>
+                            {isLoading ? <Skeleton className="mt-3 h-10 w-40 !bg-white/10" /> : (
+                                <p className="mt-2 text-[34px] font-semibold leading-none tracking-tight">
+                                    {privileged ? kesCompact(money?.stock_value_kes) : nf.format(parts?.units_on_hand ?? 0)}
+                                    <span className="ml-2 align-middle text-[11px] font-medium text-emerald-400">
+                                        {parts?.in_stock ?? 0} in stock
+                                    </span>
+                                </p>
+                            )}
+                            <p className="mt-1.5 text-[11px] text-white/60">
+                                {privileged
+                                    ? `${usd(money?.stock_cost_usd)} at cost · ${nf.format(parts?.units_on_hand ?? 0)} units`
+                                    : `${parts?.total ?? 0} parts in the catalogue`}
+                            </p>
+                            <div className="mt-4 h-[84px] -mx-2">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <AreaChart data={monthly}>
+                                        <defs>
+                                            <linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="0" stopColor="#fff" stopOpacity=".28" />
+                                                <stop offset="1" stopColor="#fff" stopOpacity="0" />
+                                            </linearGradient>
+                                        </defs>
+                                        <Tooltip
+                                            cursor={{ stroke: "#fff", strokeOpacity: 0.4 }}
+                                            contentStyle={{ background: "#fff", border: 0, borderRadius: 10, fontSize: 11, color: INK }}
+                                            formatter={(v: any) => [`${v} units`, "Received"]}
+                                            labelFormatter={(l: any) => String(l)}
+                                        />
+                                        <XAxis dataKey="label" hide />
+                                        <Area type="monotone" dataKey="received" stroke="#fff" strokeWidth={1.6} fill="url(#gArea)" />
+                                    </AreaChart>
+                                </ResponsiveContainer>
+                            </div>
+                            <div className="mt-1 flex justify-between px-1 font-mono text-[10px] text-white/50">
+                                <span>{monthly[0]?.label}</span><span>{monthly[Math.floor(monthly.length / 2)]?.label}</span><span>{monthly[monthly.length - 1]?.label}</span>
+                            </div>
+                        </CardShell>
 
-            {!isSecretary && (
-                <>
-                    {/* Orders by status */}
-                    <div className="admin-card p-5">
-                        <h2 className="font-bold text-gray-900 mb-4">Orders by Status</h2>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            {Object.entries(STATUS_CONFIG).map(([status, { label, icon: Icon, color }]) => (
-                                <div key={status} className={`flex items-center gap-3 p-3 rounded-xl ${color}`}>
-                                    <Icon size={16} />
-                                    <div>
-                                        <p className="text-xs font-medium">{label}</p>
-                                        <p className="text-xl font-bold">{statusCounts[status] || 0}</p>
+                        {/* orange card */}
+                        <CardShell className="bg-[#ff3d00] text-white">
+                            <div className="flex items-start justify-between text-sm text-white/90">
+                                <span>Proforma invoices</span>
+                                <SlidersHorizontal size={14} className="opacity-70" />
+                            </div>
+                            {isLoading ? <Skeleton className="mt-3 h-10 w-32 !bg-white/20" /> : (
+                                <p className="mt-2 text-[34px] font-semibold leading-none tracking-tight">
+                                    {nf.format(proforma?.total ?? 0)}
+                                    <span className="ml-2 align-middle text-[11px] font-medium text-white/85">
+                                        {proforma?.converted_count ?? 0} converted
+                                    </span>
+                                </p>
+                            )}
+                            <p className="mt-1.5 text-[11px] text-white/80">
+                                {privileged ? "Raised by every secretary" : "Raised by you"}
+                            </p>
+                            <div className="mt-5 flex h-[66px] overflow-hidden rounded-xl text-[13px] font-semibold">
+                                <div className="flex items-end bg-white px-3 pb-2 text-[#14151a]" style={{ width: `${Math.max(openPct, proforma?.total ? 18 : 50)}%` }}>
+                                    {openPct}%
+                                </div>
+                                <div className="flex flex-1 items-end bg-[#14151a] px-3 pb-2 text-white/90">
+                                    {convertedPct}%
+                                </div>
+                            </div>
+                            <div className="mt-2 flex justify-between text-[11px] text-white/85">
+                                <span className="flex items-center gap-1.5"><i className="h-1.5 w-1.5 rounded-full bg-white" /> Open</span>
+                                <span className="flex items-center gap-1.5"><i className="h-1.5 w-1.5 rounded-full bg-[#14151a]" /> Converted</span>
+                            </div>
+                        </CardShell>
+
+                        {/* grey card */}
+                        <CardShell className="bg-[#dcdde0] text-[#14151a]">
+                            <div className="flex items-start justify-between text-sm text-[#4b5058]">
+                                <span>{privileged ? "Pending payments" : "Needs attention"}</span>
+                                <SlidersHorizontal size={14} className="opacity-60" />
+                            </div>
+                            {isLoading ? <Skeleton className="mt-3 h-10 w-36" /> : (
+                                <p className="mt-2 text-[34px] font-semibold leading-none tracking-tight">
+                                    {privileged ? kesCompact(money?.pending_payments_kes) : nf.format(attention)}
+                                    <span className="ml-2 align-middle text-[11px] font-medium text-[#ff3d00]">
+                                        {privileged ? `${money?.pending_payments_count ?? 0} quotes open` : `${parts?.out_of_stock ?? 0} out`}
+                                    </span>
+                                </p>
+                            )}
+                            <p className="mt-1.5 text-[11px] text-[#6b7078]">
+                                {privileged ? "Sent / accepted, not yet converted" : "Low or out-of-stock parts"}
+                            </p>
+                            <div className="mt-4 flex h-[78px] items-end gap-1.5">
+                                {weekdays.map((w) => (
+                                    <div key={w.label} className="flex flex-1 flex-col items-center gap-1">
+                                        <div
+                                            className="w-full rounded-md"
+                                            style={{
+                                                height: `${8 + (w.count / maxWeekday) * 56}px`,
+                                                background: w.count ? INK : "repeating-linear-gradient(135deg,#bfc2c8 0 2px,#dcdde0 2px 5px)",
+                                            }}
+                                            title={`${w.count} quote(s)`}
+                                        />
                                     </div>
+                                ))}
+                            </div>
+                            <div className="mt-1 flex justify-between font-mono text-[10px] text-[#6b7078]">
+                                {weekdays.map((w) => <span key={w.label} className="flex-1 text-center">{w.label}</span>)}
+                            </div>
+                        </CardShell>
+                    </div>
+
+                    {/* movement chart */}
+                    <CardShell className="bg-white shadow-[0_1px_2px_rgba(20,21,26,.04)]">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-[15px] font-semibold text-[#14151a]">Stock movement</h2>
+                            <div className="flex items-center gap-4 text-[11px] text-[#6b7078]">
+                                <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm border border-[#14151a]" style={{ background: "repeating-linear-gradient(135deg,#14151a 0 1px,transparent 1px 3px)" }} /> Received</span>
+                                <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-[#14151a]" /> Out</span>
+                            </div>
+                        </div>
+                        <div className="relative mt-3 h-[250px]">
+                            {isLoading ? <Skeleton className="h-full w-full" /> : (
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={monthly} barCategoryGap="22%" margin={{ top: 8, right: 4, left: -22, bottom: 0 }}>
+                                        <defs>
+                                            <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                                                <rect width="6" height="6" fill="#fff" />
+                                                <line x1="0" y1="0" x2="0" y2="6" stroke={INK} strokeWidth="2" />
+                                            </pattern>
+                                        </defs>
+                                        <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "#6b7078" }} />
+                                        <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: "#a0a4ab" }} allowDecimals={false} />
+                                        <Tooltip
+                                            cursor={{ fill: "rgba(20,21,26,.04)" }}
+                                            contentStyle={{ background: INK, border: 0, borderRadius: 12, fontSize: 12, color: "#fff" }}
+                                            labelStyle={{ color: "#fff", fontWeight: 600 }}
+                                            itemStyle={{ color: "#fff" }}
+                                            formatter={(v: any, n: any) => [`${v} units`, n === "received" ? "Received" : "Out"]}
+                                        />
+                                        <Bar dataKey="out" stackId="a" radius={[0, 0, 4, 4]}>
+                                            {monthly.map((m) => <Cell key={m.month} fill={INK} />)}
+                                        </Bar>
+                                        <Bar dataKey="received" stackId="a" radius={[4, 4, 0, 0]}>
+                                            {monthly.map((m) => <Cell key={m.month} fill={m.month === currentMonth ? ORANGE : "url(#hatch)"} stroke={m.month === currentMonth ? ORANGE : INK} strokeWidth={m.month === currentMonth ? 0 : 0.6} />)}
+                                        </Bar>
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            )}
+                            {!isLoading && !hasMovement && (
+                                <p className="pointer-events-none absolute inset-x-0 top-1/3 text-center text-xs text-[#9ca0a8]">
+                                    No stock movement recorded yet — receipts, sales and adjustments will appear here.
+                                </p>
+                            )}
+                        </div>
+                    </CardShell>
+
+                    {/* top parts */}
+                    <CardShell className="bg-white shadow-[0_1px_2px_rgba(20,21,26,.04)]">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-[15px] font-semibold text-[#14151a]">Top parts by stock</h2>
+                            <Link href="/admin/products" className="rounded-lg p-1.5 text-[#6b7078] hover:bg-[#f1f2f4]" title="Open catalogue"><ArrowUpRight size={16} /></Link>
+                        </div>
+                        <div className="mt-3 overflow-x-auto">
+                            <table className="w-full min-w-[520px] text-sm">
+                                <thead>
+                                    <tr className="text-left text-[11px] text-[#9ca0a8]">
+                                        <th className="pb-2 font-medium">Item</th>
+                                        <th className="pb-2 text-right font-medium">Stock</th>
+                                        {privileged && <th className="pb-2 text-right font-medium">Cost (USD)</th>}
+                                        {privileged && <th className="pb-2 text-right font-medium">Price</th>}
+                                        <th className="pb-2 text-right font-medium">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {isLoading && [1, 2, 3, 4].map((i) => (
+                                        <tr key={i}><td colSpan={5} className="py-1.5"><Skeleton className="h-10" /></td></tr>
+                                    ))}
+                                    {(data?.top_parts ?? []).map((p: any) => (
+                                        <tr key={p.id} className="border-t border-[#f0f1f3]">
+                                            <td className="py-2.5">
+                                                <Link href={`/admin/products?open=${p.id}`} className="flex items-center gap-3">
+                                                    <PartThumb src={p.thumbnail_url} alt={p.name} className="h-10 w-10 rounded-xl" />
+                                                    <span className="min-w-0">
+                                                        <span className="block truncate font-medium text-[#14151a]">{p.name}</span>
+                                                        <span className="block font-mono text-[11px] text-[#9ca0a8]">{p.part_number || p.sku}</span>
+                                                    </span>
+                                                </Link>
+                                            </td>
+                                            <td className="py-2.5 text-right font-semibold tabular-nums">{nf.format(p.quantity_on_hand)}</td>
+                                            {privileged && <td className="py-2.5 text-right tabular-nums text-[#6b7078]">${p.buying_price_usd?.toFixed(2)}</td>}
+                                            {privileged && <td className="py-2.5 text-right tabular-nums">{kes(p.price_kes)}</td>}
+                                            <td className="py-2.5 text-right">
+                                                <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${STOCK_STYLE[p.stock_status]?.cls}`}>{STOCK_STYLE[p.stock_status]?.label}</span>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </CardShell>
+                </div>
+
+                {/* ───────────── right column ───────────── */}
+                <div className="space-y-5">
+                    <CardShell className="bg-white shadow-[0_1px_2px_rgba(20,21,26,.04)]">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-[15px] font-semibold text-[#14151a]">Top categories</h2>
+                            <Link href="/admin/categories" className="rounded-lg p-1.5 text-[#6b7078] hover:bg-[#f1f2f4]" title="Manage categories"><ArrowUpRight size={16} /></Link>
+                        </div>
+                        <div className="relative mx-auto mt-2 h-[200px] w-[200px]">
+                            {isLoading ? <Skeleton className="h-full w-full !rounded-full" /> : (
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <PieChart>
+                                        <Pie data={donut} dataKey="value" nameKey="name" innerRadius={52} outerRadius={92} paddingAngle={2} stroke="none" startAngle={90} endAngle={-270}>
+                                            {donut.map((d) => <Cell key={d.name} fill={d.color} />)}
+                                        </Pie>
+                                        <Tooltip
+                                            contentStyle={{ background: INK, border: 0, borderRadius: 10, fontSize: 11, color: "#fff" }}
+                                            itemStyle={{ color: "#fff" }}
+                                            formatter={(v: any, n: any) => [catMode === "value" && privileged ? kes(v) : `${nf.format(v)} units`, n]}
+                                        />
+                                    </PieChart>
+                                </ResponsiveContainer>
+                            )}
+                            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                                <span className="text-xl font-semibold text-[#14151a]">{donut[0]?.pct ?? 0}%</span>
+                                <span className="max-w-[78px] truncate text-[10px] text-[#9ca0a8]">{donut[0]?.name?.split(",")[0]}</span>
+                            </div>
+                        </div>
+                        <ul className="mt-3 space-y-1.5">
+                            {donut.map((d) => (
+                                <li key={d.name} className="flex items-center gap-2 text-[12px] text-[#4b5058]">
+                                    <i className="h-2 w-2 shrink-0 rounded-full" style={{ background: d.color }} />
+                                    <span className="min-w-0 flex-1 truncate">{d.name}</span>
+                                    <b className="tabular-nums text-[#14151a]">{d.pct}%</b>
+                                </li>
+                            ))}
+                        </ul>
+                        {privileged && (
+                            <div className="mt-4">
+                                <SegmentedToggle value={catMode} onChange={(v) => setCatMode(v === "value" ? "value" : "units")} options={[{ id: "units", label: "By units" }, { id: "value", label: "By value" }]} />
+                            </div>
+                        )}
+                    </CardShell>
+
+                    <CardShell className="bg-white shadow-[0_1px_2px_rgba(20,21,26,.04)]">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-[15px] font-semibold text-[#14151a]">Stock health</h2>
+                            <Link href="/admin/inventory" className="rounded-lg p-1.5 text-[#6b7078] hover:bg-[#f1f2f4]" title="Open inventory"><ArrowUpRight size={16} /></Link>
+                        </div>
+                        <div className="mt-4 flex h-[150px] items-end justify-around gap-3">
+                            {stockHealth.map((s) => (
+                                <div key={s.id} className="flex flex-1 flex-col items-center gap-1.5">
+                                    <span className="text-[11px] font-semibold tabular-nums text-[#14151a]">
+                                        {total ? Math.round((s.value / total) * 100) : 0}%
+                                    </span>
+                                    <div className="w-full max-w-[44px] rounded-t-lg" style={{ height: `${Math.max(6, (s.value / stockMax) * 110)}px`, background: s.color }} />
                                 </div>
                             ))}
                         </div>
-                    </div>
-
-                    {/* Recent orders */}
-                    <div className="admin-card p-5">
-                        <div className="flex items-center justify-between mb-4">
-                            <h2 className="font-bold text-gray-900">Recent Orders</h2>
-                            <a href="/admin/orders" className="text-xs text-blue-600 hover:underline">View all</a>
+                        <div className="mt-1 flex justify-around border-t border-[#f0f1f3] pt-2 text-[11px] text-[#6b7078]">
+                            {stockHealth.map((s) => <span key={s.id} className="flex-1 text-center">{s.label} · {s.value}</span>)}
                         </div>
-                        {ordersLoading ? (
-                            <div className="space-y-2">
-                                {[1, 2, 3].map((i) => <div key={i} className="h-12 bg-gray-100 animate-pulse rounded-xl" />)}
-                            </div>
-                        ) : orders.length === 0 ? (
-                            <p className="text-sm text-gray-400 text-center py-6">No orders yet.</p>
-                        ) : (
-                            <div className="divide-y divide-gray-100">
-                                {orders.slice(0, 8).map((order: any) => {
-                                    const cfg = STATUS_CONFIG[order.status];
-                                    return (
-                                        <div key={order.id} className="flex items-center justify-between py-3">
-                                            <div>
-                                                <p className="text-sm font-semibold text-gray-900">{order.order_number}</p>
-                                                <p className="text-xs text-gray-400">{order.items?.length} items</p>
-                                            </div>
-                                            <div className="flex items-center gap-3">
-                                                <p className="text-sm font-bold text-gray-900">
-                                                    {kesFromCents(order.total_kes)}
-                                                </p>
-                                                {cfg && (
-                                                    <span className={`text-xs font-semibold px-2 py-1 rounded-full ${cfg.color}`}>
-                                                        {cfg.label}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
-                </>
-            )}
+                        <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-[#f1f2f4] p-1 text-[11px] font-medium">
+                            <Link href="/admin/inventory?status=LOW_STOCK" className="rounded-lg bg-[#ff3d00] py-1.5 text-center text-white">Low</Link>
+                            <Link href="/admin/inventory?status=OUT_OF_STOCK" className="rounded-lg py-1.5 text-center text-[#4b5058]">Out</Link>
+                            <Link href="/admin/inventory" className="rounded-lg py-1.5 text-center text-[#4b5058]">All</Link>
+                        </div>
+                    </CardShell>
 
-            {/* Small stock analysis — every role, sits right above the full breakdown */}
-            {(totalOutOfStock > 0 || totalLowStock > 0) && (
-                <div className="admin-card p-4 flex items-start gap-3 border-l-4 border-l-red-400">
-                    <AlertTriangle size={18} className="text-red-500 flex-shrink-0 mt-0.5" />
-                    <p className="text-sm text-gray-700">
-                        <b>{affectedPct}% of the catalogue</b> ({totalOutOfStock + totalLowStock} of {totalParts} parts) needs attention —{" "}
-                        <b>{totalOutOfStock} out of stock</b>, <b>{totalLowStock} running low</b>.
-                        {worstCategory && (
-                            <> Worst affected: <b>{worstCategory.name}</b> ({worstCategory.count} parts).</>
-                        )}
-                    </p>
+                    {privileged && (proforma?.recent?.length ?? 0) > 0 && (
+                        <CardShell className="bg-white shadow-[0_1px_2px_rgba(20,21,26,.04)]">
+                            <h2 className="text-[15px] font-semibold text-[#14151a]">Recent proformas</h2>
+                            <ul className="mt-2 divide-y divide-[#f0f1f3]">
+                                {proforma.recent.map((p: any) => (
+                                    <li key={p.id} className="flex items-center justify-between py-2 text-[12px]">
+                                        <span className="min-w-0"><b className="block text-[#14151a]">{p.pi_number}</b><span className="block truncate text-[#9ca0a8]">{p.customer_name}</span></span>
+                                        <span className="text-right"><b className="block tabular-nums">{kes(p.total_kes)}</b><span className="capitalize text-[#9ca0a8]">{p.status}</span></span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </CardShell>
+                    )}
+
+                    <button
+                        onClick={handleExport}
+                        disabled={exporting}
+                        className="flex w-full items-center justify-center gap-2 rounded-[22px] bg-[#14151a] py-4 text-sm font-semibold text-white shadow-lg shadow-black/10 transition hover:bg-[#2a2c33] disabled:opacity-60"
+                    >
+                        {exporting ? <Loader2 size={15} className="animate-spin" /> : privileged ? <FileSpreadsheet size={15} /> : <Download size={15} />}
+                        Export statistics
+                    </button>
+                    {!privileged && (
+                        <p className="flex items-center gap-1.5 px-2 text-[11px] text-[#9ca0a8]">
+                            <PackageX size={12} /> Prices, costs and business totals are visible to directors and administrators only.
+                        </p>
+                    )}
                 </div>
-            )}
-
-            {/* Stock status — every role (secretary, director, admin) */}
-            <StockStatusCard />
-
-            {/* Full analytics summary — director & admin only, per the full-analysis view */}
-            {canSeeAll && <AnalyticsSummaryCard summary={analyticsSummary} />}
-
-            {/* Customer purchases — director & admin only, per the full-analysis view */}
-            {canSeeAll && <CustomerPurchasesCard />}
+            </div>
         </div>
     );
 }

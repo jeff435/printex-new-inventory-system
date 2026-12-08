@@ -1,5 +1,6 @@
 import io
 import uuid
+from pathlib import Path
 
 from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Depends, File, Query, UploadFile
@@ -12,6 +13,10 @@ from app.core.exceptions import AppException, ValidationError
 from app.core.storage import get_r2_client, public_url_for_key
 
 router = APIRouter(prefix="/uploads", tags=["Uploads"])
+
+# Local-disk store used when R2 isn't configured. Lives under backend/ so the
+# docker bind mount keeps it on the host; served by app.main at /media.
+MEDIA_DIR = Path(__file__).resolve().parents[2] / "media"
 
 ALLOWED_IMAGE_TYPES = {
     "image/jpeg": ("jpg", "JPEG"),
@@ -66,6 +71,17 @@ async def upload_image(
     buffer.seek(0)
 
     key = f"{folder}/{uuid.uuid4()}.{ext}"
+
+    # No cloud storage configured (the default for a fresh install): keep the
+    # photo on this server's own disk and hand back a relative /media/ URL. The
+    # frontend proxies /media/* to the backend, so the same URL works from the
+    # laptop, a phone on the LAN, or behind a domain. Without this fallback,
+    # "upload photo" always failed with a storage error until R2 was set up.
+    if not (settings.R2_ACCOUNT_ID and settings.R2_ACCESS_KEY_ID and settings.R2_SECRET_ACCESS_KEY):
+        target = MEDIA_DIR / key
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(buffer.getvalue())
+        return {"url": f"/media/{key}", "key": key}
 
     try:
         client = get_r2_client()

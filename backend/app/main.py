@@ -46,6 +46,16 @@ async def lifespan(app: FastAPI):
     # manual, easy-to-forget step that left new features (proforma invoices,
     # purchases/suppliers/expenses) silently 500ing on any non-dev deploy.
     await apply_sql_migrations()
+    # Give every part its artwork + description if it has none yet. Fill-blanks
+    # only, so real photos and hand-written text are never overwritten, and a
+    # failure here must never stop the API from booting.
+    try:
+        from app.scripts.apply_part_media import apply_part_media
+        n = await apply_part_media()
+        if n:
+            print(f"🖼️  Filled media/description on {n} parts")
+    except Exception as exc:  # noqa: BLE001
+        print(f"⚠️  part media skipped: {exc}")
     await get_redis()
     print("✅ Ready")
     yield
@@ -134,6 +144,12 @@ app.include_router(analytics_router, prefix=API_PREFIX)
 app.include_router(purchases_router, prefix=API_PREFIX)
 app.include_router(suppliers_router, prefix=API_PREFIX)
 app.include_router(expenses_router, prefix=API_PREFIX)
+
+# ── Locally stored uploads (used when cloud storage isn't configured) ────────
+from fastapi.staticfiles import StaticFiles
+from app.uploads.router import MEDIA_DIR
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 
 # ── Health check ──────────────────────────────────────────────────────────────
 

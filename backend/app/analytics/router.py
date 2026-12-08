@@ -83,6 +83,180 @@ def _period_filter(query, column, start: Optional[datetime], end: Optional[datet
     return query
 
 
+_MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+@router.get("/dashboard")
+async def get_dashboard(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_secretary),
+    months: int = Query(12, ge=1, le=24),
+):
+    """One call that feeds the Overview page for EVERY role, shaped by role.
+
+    super_admin / director  -> everything, including stock value, cost, prices,
+                               pending money and every proforma on file.
+    secretary               -> units, counts and statuses only (never a price or
+                               a cost — same rule as /analytics/stock-status),
+                               and only the proformas they raised themselves.
+    Money fields are whole shillings / whole dollars (see MONEY CONVENTION)."""
+    privileged = current_user.role in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR)
+
+    # ── parts with stock, one row per product ───────────────────────────────
+    inv = (
+        select(
+            InventoryItem.product_id.label("pid"),
+            func.coalesce(func.sum(InventoryItem.quantity_on_hand), 0).label("qty"),
+            func.coalesce(func.sum(InventoryItem.quantity_reserved), 0).label("reserved"),
+            func.coalesce(func.max(InventoryItem.reorder_point), 0).label("rp"),
+        ).group_by(InventoryItem.product_id).subquery()
+    )
+    rows = (await db.execute(
+        select(Product, func.coalesce(inv.c.qty, 0), func.coalesce(inv.c.reserved, 0),
+               func.coalesce(inv.c.rp, 0))
+        .outerjoin(inv, inv.c.pid == Product.id)
+        .options(selectinload(Product.category))
+    )).all()
+
+    in_stock = low = n_out = 0
+    units = 0
+    stock_value = Decimal(0)
+    stock_cost_usd = Decimal(0)
+    cats: dict = {}
+    top = []
+    for prod, qty, reserved, rp in rows:
+        qty = max(int(qty), 0)
+        avail = max(0, qty - int(reserved))
+        state = "out_of_stock" if avail <= 0 else ("low_stock" if avail <= int(rp) else "in_stock")
+        if state == "out_of_stock":
+            n_out += 1
+        elif state == "low_stock":
+            low += 1
+        else:
+            in_stock += 1
+        units += qty
+        stock_value += Decimal(qty) * Decimal(prod.price_kes or 0)
+        stock_cost_usd += Decimal(qty) * Decimal(prod.buying_price_usd or 0)
+        cname = prod.category.name if prod.category else "Uncategorised"
+        c = cats.setdefault(cname, {"name": cname, "parts": 0, "units": 0, "value_kes": Decimal(0)})
+        c["parts"] += 1
+        c["units"] += qty
+        c["value_kes"] += Decimal(qty) * Decimal(prod.price_kes or 0)
+        top.append((qty, prod, state))
+
+    total_units = units or 1
+    categories = sorted(cats.values(), key=lambda c: c["units"], reverse=True)
+    categories_out = [{
+        "name": c["name"], "parts": c["parts"], "units": c["units"],
+        "share_pct": round(c["units"] * 100 / total_units, 1),
+        **({"value_kes": _money(c["value_kes"])} if privileged else {}),
+    } for c in categories]
+
+    top.sort(key=lambda t: t[0], reverse=True)
+    top_parts = []
+    for qty, prod, state in top[:8]:
+        row = {
+            "id": prod.id, "name": prod.name, "part_number": prod.part_number, "sku": prod.sku,
+            "thumbnail_url": prod.thumbnail_url, "quantity_on_hand": qty, "stock_status": state,
+            "category_name": prod.category.name if prod.category else None,
+        }
+        if privileged:
+            row["price_kes"] = _money(prod.price_kes)
+            row["buying_price_usd"] = _money(prod.buying_price_usd)
+        top_parts.append(row)
+
+    # ── monthly stock movement (in vs out) for the bar chart ────────────────
+    now = datetime.now(timezone.utc)
+    first = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+    y, m = first.year, first.month - (months - 1)
+    while m <= 0:
+        m += 12
+        y -= 1
+    window_start = datetime(y, m, 1, tzinfo=timezone.utc)
+    bucket = func.date_trunc("month", StockMovement.created_at)
+    mv = (await db.execute(
+        select(
+            bucket.label("b"),
+            func.coalesce(func.sum(func.greatest(StockMovement.quantity_delta, 0)), 0).label("received"),
+            func.coalesce(func.sum(func.greatest(-StockMovement.quantity_delta, 0)), 0).label("out"),
+        ).where(
+            StockMovement.created_at >= window_start,
+            StockMovement.reason != StockMovementReason.OPENING_BALANCE,
+        ).group_by(bucket)
+    )).all()
+    by_month = {(r.b.year, r.b.month): (int(r.received), int(r.out)) for r in mv}
+    monthly = []
+    yy, mm = window_start.year, window_start.month
+    for _ in range(months):
+        rec, outq = by_month.get((yy, mm), (0, 0))
+        monthly.append({"month": f"{yy}-{mm:02d}", "label": _MONTH_LABELS[mm - 1],
+                        "received": rec, "out": outq})
+        mm += 1
+        if mm > 12:
+            mm, yy = 1, yy + 1
+
+    # ── proformas (own only for a secretary) ────────────────────────────────
+    pi_filter = []
+    if not privileged:
+        pi_filter.append(ProformaInvoice.created_by_id == current_user.id)
+    st_rows = (await db.execute(
+        select(ProformaInvoice.status, func.count(ProformaInvoice.id),
+               func.coalesce(func.sum(ProformaInvoice.total_kes), 0))
+        .where(*pi_filter).group_by(ProformaInvoice.status)
+    )).all()
+    pi_status = {(s.value if hasattr(s, "value") else str(s)).lower(): (int(c), int(v)) for s, c, v in st_rows}
+    pi_total = sum(c for c, _ in pi_status.values())
+    pending = [pi_status.get(k, (0, 0)) for k in ("sent", "accepted")]
+    window_30 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    from datetime import timedelta
+    last30 = window_30 - timedelta(days=29)
+    dow_rows = (await db.execute(
+        select(func.extract("isodow", ProformaInvoice.created_at), func.count(ProformaInvoice.id))
+        .where(*pi_filter, ProformaInvoice.created_at >= last30)
+        .group_by(func.extract("isodow", ProformaInvoice.created_at))
+    )).all()
+    dow = {int(d): int(c) for d, c in dow_rows}
+    weekdays = [{"label": lbl, "count": dow.get(i + 1, 0)}
+                for i, lbl in enumerate(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])]
+    recent = (await db.execute(
+        select(ProformaInvoice).where(*pi_filter)
+        .order_by(ProformaInvoice.created_at.desc()).limit(5)
+    )).scalars().all()
+
+    payload = {
+        "role": current_user.role.value,
+        "privileged": privileged,
+        "generated_at": now.isoformat(),
+        "parts": {"total": len(rows), "in_stock": in_stock, "low_stock": low,
+                  "out_of_stock": n_out, "units_on_hand": units},
+        "categories": categories_out,
+        "monthly_movement": monthly,
+        "top_parts": top_parts,
+        "proforma": {
+            "total": pi_total,
+            "by_status": {k: v[0] for k, v in pi_status.items()},
+            "open_count": sum(pi_status.get(k, (0, 0))[0] for k in ("draft", "sent", "accepted")),
+            "converted_count": pi_status.get("converted", (0, 0))[0],
+            "weekday_last_30d": weekdays,
+            "recent": [{
+                "id": p.id, "pi_number": p.pi_number, "customer_name": p.customer_name,
+                "status": p.status.value if hasattr(p.status, "value") else str(p.status),
+                **({"total_kes": _money(p.total_kes)} if privileged else {}),
+                "created_at": p.created_at.isoformat() if p.created_at else None,
+            } for p in recent],
+        },
+    }
+    if privileged:
+        payload["money"] = {
+            "stock_value_kes": _money(stock_value),
+            "stock_cost_usd": _money(stock_cost_usd),
+            "pending_payments_kes": _money(pending[0][1] + pending[1][1]),
+            "pending_payments_count": pending[0][0] + pending[1][0],
+            "proforma_total_kes": _money(sum(v for _, v in pi_status.values())),
+        }
+    return payload
+
+
 @router.get("/summary", response_model=AnalyticsSummary)
 async def get_summary(
     db: AsyncSession = Depends(get_db),
@@ -135,7 +309,7 @@ async def get_summary(
             func.sum(
                 func.greatest(InventoryItem.quantity_on_hand, 0) * Product.price_kes
             ), 0)
-    ).join(Product, InventoryItem.product_id == Product.id)
+    ).select_from(InventoryItem).join(Product, InventoryItem.product_id == Product.id)
     total_stock_value = (await db.execute(stock_value_q)).scalar() or 0
 
     def movement_qty_value(reason: StockMovementReason, positive: bool):
@@ -290,7 +464,7 @@ async def get_stock_movements(
     if branch_id:
         query = query.where(StockMovement.branch_id == branch_id)
     if reason:
-        query = query.where(StockMovement.reason == reason.lower())
+        query = query.where(StockMovement.reason == reason.upper())
     query = _period_filter(query, StockMovement.created_at, start, end)
     query = query.order_by(StockMovement.created_at.desc()).limit(limit)
 
@@ -690,14 +864,22 @@ async def export_excel(
     end: Optional[datetime] = Query(None),
 ):
     summary = await get_summary(db=db, _=current_user, start=start, end=end)
+    # Direct calls bypass FastAPI's dependency injection, so every Query(...)
+    # default must be passed explicitly or the parameter arrives as a Query
+    # object (which crashed this export with AttributeError).
     movements = await get_stock_movements(
-        db=db, _=current_user, start=start, end=end, limit=1000)
-    top_parts = await get_top_parts(db=db, _=current_user, start=start, end=end)
+        db=db, _=current_user, product_id=None, branch_id=None, reason=None,
+        start=start, end=end, limit=1000)
+    top_parts = await get_top_parts(
+        db=db, _=current_user, start=start, end=end, limit=15)
 
     xlsx_bytes = render_analytics_excel(
         summary.model_dump(),
-        [m.model_dump() for m in movements],
-        [p.model_dump() for p in top_parts],
+        # get_stock_movements returns raw ORM rows (FastAPI normally converts
+        # them through response_model) — convert here, or this export 500s as
+        # soon as the ledger has a single row.
+        [StockMovementOut.model_validate(m).model_dump() for m in movements],
+        [TopPartRow.model_validate(p).model_dump() for p in top_parts],
     )
     filename = f"printex-analytics-{datetime.now(timezone.utc).date()}.xlsx"
     return Response(

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAdminBranchStore } from "@/stores";
@@ -38,6 +38,13 @@ export default function AdminInventoryPage() {
     const { selectedBranchId } = useAdminBranchStore();
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState("all");
+    // Links such as the dashboard's "Low" / "Out" buttons arrive as ?status=LOW_STOCK.
+    useEffect(() => {
+        const s = new URLSearchParams(window.location.search).get("status")?.toUpperCase();
+        if (s === "IN_STOCK" || s === "LOW_STOCK" || s === "OUT_OF_STOCK") setFilter(s);
+        const q = new URLSearchParams(window.location.search).get("search");
+        if (q) setSearch(q);
+    }, []);
     const [adjustQtys, setAdjustQtys] = useState<Record<string, string>>({});
     const [exporting, setExporting] = useState(false);
 

@@ -69,6 +69,15 @@ services:
       # browser's own host at runtime (see lib/api.ts) so phones and other
       # laptops on the network reach the API correctly without editing this.
       NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+      # Server-side address of the backend inside the compose network (used to
+      # proxy uploaded photos at /media).
+      BACKEND_INTERNAL_URL: http://backend:8000
+      # Docker Desktop on Windows/macOS doesn't forward file-change events from
+      # the host into a bind mount, so Next's dev server never noticed edits and
+      # you had to `docker restart printex-frontend` after every change. Polling
+      # makes hot reload work again (small CPU cost, dev only).
+      WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
     ports:
       - "3000:3000"
     volumes:

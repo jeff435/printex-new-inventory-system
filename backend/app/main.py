@@ -133,6 +133,42 @@ app.add_exception_handler(AppException, app_exception_handler)
 from fastapi.exceptions import RequestValidationError
 app.add_exception_handler(RequestValidationError, request_validation_error_handler)
 
+# Database unreachable (deleted/paused Supabase project, wrong DATABASE_URL,
+# network drop). Handled here — inside the CORS middleware — so the browser gets
+# a readable 503 with CORS headers. An unhandled exception is turned into a bare
+# 500 *outside* CORS, which the browser reports as a network failure ("cannot
+# reach server") and hides the real cause.
+import socket as _socket
+import asyncpg as _asyncpg
+from fastapi import Request as _Request
+from fastapi.responses import JSONResponse as _JSONResponse
+from sqlalchemy import exc as _sa_exc
+
+_DB_DOWN_ERRORS = (
+    _sa_exc.OperationalError,
+    _sa_exc.InterfaceError,
+    _asyncpg.exceptions.InternalServerError,
+    _asyncpg.exceptions.InvalidPasswordError,
+    _asyncpg.exceptions.InvalidAuthorizationSpecificationError,
+    _asyncpg.exceptions.CannotConnectNowError,
+    _asyncpg.exceptions.ConnectionDoesNotExistError,
+    ConnectionError,
+    _socket.gaierror,
+)
+
+
+async def _database_unavailable_handler(request: _Request, exc: Exception):
+    print(f"❌ Database unavailable on {request.method} {request.url.path}: {type(exc).__name__}: {exc}")
+    msg = "The service is temporarily unavailable (database connection problem). Please try again shortly."
+    return _JSONResponse(
+        status_code=503,
+        content={"success": False, "code": "DATABASE_UNAVAILABLE", "detail": msg, "message": msg},
+    )
+
+
+for _exc_type in _DB_DOWN_ERRORS:
+    app.add_exception_handler(_exc_type, _database_unavailable_handler)
+
 # ── Routers ───────────────────────────────────────────────────────────────────
 API_PREFIX = "/api/v1"
 app.include_router(auth_router,       prefix=API_PREFIX)

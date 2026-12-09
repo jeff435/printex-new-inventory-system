@@ -9,6 +9,8 @@ export type Slide = {
     label: string;
     value: string;
     badge?: string;
+    // Which currency the headline figure is in - shown as a coloured chip.
+    unit?: "USD" | "KES";
     sub: string;
     trend?: { delta: number; text: string };
 };
@@ -47,11 +49,18 @@ export default function SwipeFigure({ slides, loading, onActivate, testId = "swi
                     {slides.map((sl, k) => (
                         <div key={k} className="w-full shrink-0" aria-hidden={k !== i}>
                             <div className="flex items-start justify-between text-sm text-white/80">
-                                <span>{sl.label}</span>
+                                <span className="flex items-center gap-2">
+                                    {sl.label}
+                                    {sl.unit && (
+                                        <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${sl.unit === "USD" ? "bg-sky-300 text-sky-950" : "bg-lime-300 text-lime-950"}`}>
+                                            {sl.unit === "USD" ? "USD" : "KES"}
+                                        </span>
+                                    )}
+                                </span>
                                 <SlidersHorizontal size={14} className="opacity-60" />
                             </div>
                             {loading ? <div className="mt-3 h-10 w-40 animate-pulse rounded-lg bg-white/15" /> : (
-                                <p className={`mt-2 font-semibold leading-none tracking-tight ${sl.value.length > 11 ? "text-[27px]" : "text-[34px]"}`}>
+                                <p className={`mt-2 font-semibold leading-none tracking-tight ${sl.value.length > 13 ? "text-[24px]" : sl.value.length > 11 ? "text-[27px]" : "text-[34px]"}`}>
                                     {sl.value}
                                     {sl.badge && <span className="ml-2 align-middle text-[11px] font-medium text-emerald-400">{sl.badge}</span>}
                                 </p>

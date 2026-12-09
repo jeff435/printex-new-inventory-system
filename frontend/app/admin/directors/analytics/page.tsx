@@ -385,11 +385,20 @@ export default function DirectorAnalyticsPage() {
                     stock; qty x selling price (KES) is what it could sell for. Parts
                     with no price recorded can't be valued, so they are counted. */}
                 <KpiCard
-                    label="Stock Value at Cost"
+                    label="Total Stock Value at Cost"
+                    unit="USD"
                     value={summaryLoading ? null : `$${Number(summary?.total_stock_cost_usd ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                     icon={<Warehouse size={16} />}
                     color="blue"
-                    sub={summaryLoading ? "" : `Potential sales ${kes(summary?.total_stock_value)} · ${summary?.total_parts ?? 0} parts${(summary?.unpriced_cost_items ?? 0) > 0 ? ` · ${summary.unpriced_cost_items} stocked parts have no buying price` : ""}`}
+                    sub={summaryLoading ? "" : `Quantity x buying price · ${summary?.total_parts ?? 0} parts${(summary?.unpriced_cost_items ?? 0) > 0 ? ` · ${summary.unpriced_cost_items} stocked parts have no buying price` : ""}`}
+                />
+                <KpiCard
+                    label="Total Stock Value at Selling Price"
+                    unit="KES"
+                    value={summaryLoading ? null : kes(summary?.total_stock_value)}
+                    icon={<Warehouse size={16} />}
+                    color="green"
+                    sub={summaryLoading ? "" : `Quantity x selling price${(summary?.unpriced_sales_items ?? 0) > 0 ? ` · ${summary.unpriced_sales_items} stocked parts have no selling price` : ""}`}
                 />
                 <KpiCard
                     label="Low / Out of Stock"
@@ -540,8 +549,8 @@ export default function DirectorAnalyticsPage() {
                                         <th className="px-5 py-2.5 font-medium">Category</th>
                                         <th className="px-5 py-2.5 font-medium text-right">Line Items</th>
                                         <th className="px-5 py-2.5 font-medium text-right">Total Qty</th>
-                                        <th className="px-5 py-2.5 font-medium text-right">Stock Value at Cost (USD)</th>
-                                        <th className="px-5 py-2.5 font-medium text-right">Potential Sales (KES)</th>
+                                        <th className="px-5 py-2.5 font-medium text-right">Stock Value at Cost <span className="ml-1 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">USD</span></th>
+                                        <th className="px-5 py-2.5 font-medium text-right">Value at Selling Price <span className="ml-1 rounded-full bg-lime-100 px-1.5 py-0.5 text-[10px] font-bold text-lime-700">KES</span></th>
                                         <th className="px-5 py-2.5 font-medium text-right" title="Parts on the shelf with no buying price - missing from the USD column">No buying price</th>
                                         <th className="px-5 py-2.5 font-medium text-right" title="Parts on the shelf with no selling price - missing from the KES column">No selling price</th>
                                     </tr>
@@ -758,8 +767,9 @@ const KPI_COLORS: Record<string, string> = {
 };
 
 function KpiCard({
-    label, value, icon, color, sub,
+    label, value, icon, color, sub, unit,
 }: {
+    unit?: "USD" | "KES";
     label: string;
     value: string | null;
     icon: React.ReactNode;
@@ -769,7 +779,14 @@ function KpiCard({
     return (
         <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 print:shadow-none print:border-gray-300 print:break-inside-avoid">
             <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{label}</span>
+                <span className="flex items-center gap-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                    {label}
+                    {unit && (
+                        <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide ${unit === "USD" ? "bg-sky-100 text-sky-700" : "bg-lime-100 text-lime-700"}`}>
+                            {unit === "USD" ? "USD" : "KES"}
+                        </span>
+                    )}
+                </span>
                 <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${KPI_COLORS[color]}`}>
                     {icon}
                 </div>

@@ -25,6 +25,7 @@ const compact = new Intl.NumberFormat("en-KE", { notation: "compact", maximumFra
 const kes = (n: number | undefined | null) => `KSh ${nf.format(Math.round(Number(n ?? 0)))}`;
 const kesCompact = (n: number | undefined | null) => `KSh ${compact.format(Number(n ?? 0))}`;
 const usd = (n: number | undefined | null) => `$${nf.format(Math.round(Number(n ?? 0)))}`;
+const usdExact = (n: number | undefined | null) => `$${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n ?? 0))}`;
 
 const INK = "#14151a";
 const ORANGE = "#ff3d00";
@@ -129,9 +130,10 @@ export default function AdminOverviewPage() {
         },
         privileged
             ? {
-                label: "Total stock value",
-                value: kesCompact(money?.stock_value_kes),
-                sub: `${kes(money?.stock_value_kes)} · ${usd(money?.stock_cost_usd)} at cost`,
+                label: "Stock value at selling price",
+                unit: "KES" as const,
+                value: kes(money?.stock_value_kes),
+                sub: "What the stock on the shelf sells for",
                 trend: valueTrend,
             }
             : {
@@ -140,6 +142,12 @@ export default function AdminOverviewPage() {
                 sub: `across ${nf.format(parts?.total ?? 0)} parts in the catalogue`,
                 trend: unitsTrend,
             },
+        ...(privileged ? [{
+            label: "Stock value at cost",
+            unit: "USD" as const,
+            value: usdExact(money?.stock_cost_usd),
+            sub: "What the stock on the shelf cost to buy",
+        }] : []),
     ];
 
     const donut = useMemo(() => {

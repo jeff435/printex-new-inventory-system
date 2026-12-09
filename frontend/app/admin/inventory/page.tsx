@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAdminBranchStore, useAuthStore } from "@/stores";
@@ -105,6 +105,7 @@ function OnHandCell({ item, branchId }: { item: any; branchId: string }) {
 }
 
 const PAGE_SIZE = 50;
+const nf = new Intl.NumberFormat("en-US");
 
 export default function AdminInventoryPage() {
     const queryClient = useQueryClient();
@@ -119,10 +120,14 @@ export default function AdminInventoryPage() {
         if (s === "IN_STOCK" || s === "LOW_STOCK" || s === "OUT_OF_STOCK") setFilter(s);
         const q = new URLSearchParams(window.location.search).get("search");
         if (q) setSearch(q);
+        const l = new URLSearchParams(window.location.search).get("letter")?.toUpperCase();
+        if (l && (l === "OTHER" || /^[A-Z]$/.test(l))) setLetter(l === "OTHER" ? "other" : l);
     }, []);
+    // "" = every category, "A".."Z" = one register category, "other" = older price-list parts.
+    const [letter, setLetter] = useState("");
     const [page, setPage] = useState(1);
-    // A new search, filter or branch always starts again from page 1.
-    useEffect(() => { setPage(1); }, [search, filter, selectedBranchId]);
+    // A new search, filter, category or branch always starts again from page 1.
+    useEffect(() => { setPage(1); }, [search, filter, selectedBranchId, letter]);
     const [adjustQtys, setAdjustQtys] = useState<Record<string, string>>({});
     const [exporting, setExporting] = useState(false);
 
@@ -130,10 +135,33 @@ export default function AdminInventoryPage() {
         branch_id: selectedBranchId || undefined,
         search: search || undefined,
         stock_status: filter === "all" ? undefined : filter,
+        register_column: letter || undefined,
     };
 
+    // The A-Z tabs: parts / units / value per register letter, for the same
+    // branch, search and status as the table (so a tab's count = what opens).
+    const lettersQuery = useQuery({
+        queryKey: ["admin-inventory-letters", search, filter, selectedBranchId],
+        queryFn: () =>
+            api.get("/inventory/letters", {
+                params: { branch_id: selectedBranchId || undefined, search: search || undefined, stock_status: filter === "all" ? undefined : filter },
+            }).then((r) => r.data),
+        enabled: selectedBranchId !== null,
+        placeholderData: keepPreviousData,
+        refetchInterval: 15_000,
+        refetchOnWindowFocus: true,
+    });
+    // Choosing a category brings the parts table into view, wherever you are on the page.
+    const pickLetter = (l: string) => {
+        setLetter(l);
+        setTimeout(() => document.getElementById("inventory-table")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+    };
+    const letterRows: any[] = lettersQuery.data?.letters ?? [];
+    const letterInfo = (l: string) => letterRows.find((r) => r.letter === l);
+    const current = letter ? letterInfo(letter) : null;
+
     const { data, isLoading } = useQuery({
-        queryKey: ["admin-inventory", search, filter, selectedBranchId, page],
+        queryKey: ["admin-inventory", search, filter, selectedBranchId, letter, page],
         queryFn: () =>
             api.get("/inventory", {
                 params: { limit: PAGE_SIZE, page, ...filters },
@@ -224,6 +252,43 @@ export default function AdminInventoryPage() {
                 <p className="text-xs text-gray-500">Generated {new Date().toLocaleString()}</p>
             </div>
 
+            {/* Categories A-Z: click a letter to see only that category's parts */}
+            <div className="admin-card p-3 print:hidden" data-testid="letter-tabs">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Categories</p>
+                    <p className="text-[11px] text-gray-400">
+                        {lettersQuery.data ? `${nf.format(lettersQuery.data.total_parts)} parts · ${nf.format(lettersQuery.data.total_units)} units` : ""}
+                    </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                    <button
+                        onClick={() => pickLetter("")}
+                        aria-pressed={letter === ""}
+                        className={`flex h-12 min-w-[64px] flex-col items-center justify-center rounded-xl px-3 text-xs font-bold transition ${letter === "" ? "bg-[#14151a] text-white shadow" : "bg-gray-100 text-gray-700 hover:bg-gray-200"}`}
+                    >
+                        All
+                        <span className={`text-[10px] font-medium ${letter === "" ? "text-white/70" : "text-gray-400"}`}>{lettersQuery.data ? nf.format(lettersQuery.data.total_parts) : "–"}</span>
+                    </button>
+                    {letterRows.map((r) => {
+                        const active = letter === r.letter;
+                        const empty = r.parts === 0;
+                        return (
+                            <button
+                                key={r.letter}
+                                onClick={() => pickLetter(active ? "" : r.letter)}
+                                disabled={empty && !active}
+                                aria-pressed={active}
+                                title={`${r.name ?? ""} · ${r.parts} parts · ${nf.format(r.units)} units`}
+                                className={`flex h-12 flex-col items-center justify-center rounded-xl text-sm font-bold transition ${r.letter === "other" ? "min-w-[64px] px-3" : "w-11"} ${active ? "bg-[#ff3d00] text-white shadow" : empty ? "bg-gray-50 text-gray-300 cursor-not-allowed" : "bg-gray-100 text-gray-800 hover:bg-gray-200"}`}
+                            >
+                                {r.letter === "other" ? "Other" : r.letter}
+                                <span className={`text-[10px] font-medium ${active ? "text-white/80" : "text-gray-400"}`}>{r.parts}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
             {/* Analytics dashboard: health, weekly movement, categories, fast movers, replenishment radar */}
             <InventoryAnalytics
                 branchId={selectedBranchId}
@@ -274,6 +339,28 @@ export default function AdminInventoryPage() {
                 </button>
             </div>
 
+            {current && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl admin-card bg-white px-4 py-2.5 text-xs text-gray-600">
+                    <span className="text-sm font-bold text-[#14151a]">
+                        {current.letter === "other" ? "Other" : `Category ${current.letter}`}{current.name ? ` — ${current.name}` : ""}
+                    </span>
+                    <span>{current.parts} parts</span>
+                    <span>{nf.format(current.units)} units</span>
+                    {current.value_kes !== undefined && (
+                        <span className="flex items-center gap-1.5">
+                            <span className="rounded-full bg-lime-100 px-1.5 py-0.5 text-[10px] font-bold text-lime-700">KES</span>
+                            <b className="text-[#14151a]">KSh {nf.format(Math.round(current.value_kes))}</b> at selling price
+                        </span>
+                    )}
+                    {showUsd && current.cost_usd !== undefined && (
+                        <span className="flex items-center gap-1.5">
+                            <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">USD</span>
+                            <b className="text-[#14151a]">${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(current.cost_usd)}</b> at cost
+                        </span>
+                    )}
+                </div>
+            )}
+
             {/* Table */}
             {isLoading ? (
                 <div className="space-y-2">
@@ -305,11 +392,25 @@ export default function AdminInventoryPage() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
-                                {items.map((item: any) => {
+                                {items.map((item: any, idx: number) => {
                                     const available = Math.max(0, item.quantity_on_hand - item.quantity_reserved);
                                     const status = String(item.stock_status).toUpperCase() as StockStatus;
+                                    // In the "All" view the rows run A, B, C ... so a heading marks where each category starts.
+                                    const rowLetter: string = item.product?.register_column ?? "other";
+                                    const prevLetter: string | undefined = idx > 0 ? (items[idx - 1].product?.register_column ?? "other") : undefined;
+                                    const heading = !letter && rowLetter !== prevLetter ? letterInfo(rowLetter) : null;
                                     return (
-                                        <tr key={item.id} className="hover:bg-blue-50/40 transition-colors">
+                                        <Fragment key={item.id}>
+                                        {heading && (
+                                            <tr className="bg-gray-50">
+                                                <td colSpan={7} className="px-4 py-2 text-xs font-bold uppercase tracking-wide text-gray-600">
+                                                    <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-md bg-[#14151a] text-[11px] text-white">{rowLetter === "other" ? "•" : rowLetter}</span>
+                                                    {heading.name ?? (rowLetter === "other" ? "Older price-list parts" : `Category ${rowLetter}`)}
+                                                    <span className="ml-2 font-medium normal-case tracking-normal text-gray-400">{heading.parts} parts · {nf.format(heading.units)} units</span>
+                                                </td>
+                                            </tr>
+                                        )}
+                                        <tr className="hover:bg-blue-50/40 transition-colors">
                                             <td className="px-4 py-3">
                                                 <div className="flex items-center gap-3">
                                                     <PartThumb src={item.product?.thumbnail_url} alt={item.product?.name ?? "Part"} className="h-11 w-11 rounded-xl" />
@@ -386,6 +487,7 @@ export default function AdminInventoryPage() {
                                                 )}
                                             </td>
                                         </tr>
+                                        </Fragment>
                                     );
                                 })}
                             </tbody>

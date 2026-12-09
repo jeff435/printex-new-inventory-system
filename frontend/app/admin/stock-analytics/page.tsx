@@ -53,6 +53,8 @@ const nf = new Intl.NumberFormat("en-KE");
 const compact = new Intl.NumberFormat("en-KE", { notation: "compact", maximumFractionDigits: 1 });
 const kes = (n: unknown) => `KSh ${nf.format(Math.round(Number(n ?? 0)))}`;
 const usdFull = (n: unknown) => `$${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Math.round(Number(n ?? 0)))}`;
+// Exact dollar figure with cents - used for the stock total so nothing is rounded away.
+const usdExact = (n: unknown) => `$${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n ?? 0))}`;
 const kesC = (n: unknown) => `KSh ${compact.format(Number(n ?? 0))}`;
 const matches = (s: Status, f: Filter) => f === "all" || (f === "attention" && s !== "in_stock") || (f === "low" && s === "low_stock") || (f === "out" && s === "out_of_stock") || (f === "in" && s === "in_stock");
 
@@ -211,13 +213,14 @@ export default function StockAnalyticsPage() {
     const blackSlides: Slide[] = [
         { label: "Total parts", value: nf.format(c.total), badge: `${nf.format(c.in_stock)} in stock`, sub: `${nf.format(c.units)} units on hand` },
         showPrice
-            ? { label: "Total stock value", value: kes(valueKes), sub: `${nf.format(c.units)} units · ${usdFull(costUsd)} at buying cost` }
+            ? { label: "Stock value at selling price", unit: "KES", value: kes(valueKes), sub: `${nf.format(c.units)} units · what the stock sells for` }
             : { label: "Units on hand", value: nf.format(c.units), sub: `across ${nf.format(c.total)} parts` },
+        ...(showPrice ? [{ label: "Stock value at cost", unit: "USD" as const, value: usdExact(costUsd), sub: `${nf.format(c.units)} units · what the stock cost to buy` }] : []),
     ];
     const purpleSlides: Slide[] = showPrice
         ? [
-            { label: "Stock value (selling price, KES)", value: kesC(valueKes), sub: `${kes(valueKes)} for ${nf.format(c.units)} units` },
-            { label: "Stock cost (buying price, USD)", value: usdFull(costUsd), sub: `${nf.format(c.units)} units · ${kes(valueKes)} at selling price` },
+            { label: "Total stock value at cost", unit: "USD", value: usdExact(costUsd), sub: `${nf.format(c.units)} units · quantity x buying price` },
+            { label: "Total stock value at selling price", unit: "KES", value: kes(valueKes), sub: `${nf.format(c.units)} units · quantity x selling price` },
         ]
         : [{ label: "Units on hand", value: nf.format(c.units), sub: `across ${nf.format(c.total)} parts` }];
 

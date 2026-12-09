@@ -207,6 +207,7 @@ class InventoryProductMini(BaseModel):
     sku: str
     part_number: Optional[str] = None
     thumbnail_url: Optional[str] = None
+    register_column: Optional[str] = None   # register letter A-Z (None = older price-list part)
     # Two independent recorded figures — never converted into one another.
     # price_kes (cents) is what a proforma quotes; buying_price_usd (USD cents)
     # is what the part costs to buy and is withheld from secretaries.

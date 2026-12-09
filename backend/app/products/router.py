@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, cast, Integer
 from sqlalchemy.orm import selectinload, joinedload
 from sqlalchemy.exc import ProgrammingError, OperationalError
 from typing import Optional, List
@@ -716,6 +716,41 @@ async def delete_product(
 
 # ── Inventory ─────────────────────────────────────────────────────────────────
 
+def _apply_inventory_filters(query, branch_id, search, stock_status, letter):
+    """Shared by the list, the letter tabs and the Excel export so a count on a
+    tab, a row in the table and a line in the export always agree.
+    Product is always joined (explicitly) because the register letter lives there."""
+    query = query.join(Product, InventoryItem.product_id == Product.id)
+    if branch_id:
+        query = query.where(InventoryItem.branch_id == branch_id)
+    if stock_status:
+        query = query.where(InventoryItem.stock_status == stock_status.upper())
+    if search:
+        query = query.where(
+            or_(Product.name.ilike(f"%{search}%"),
+                Product.sku.ilike(f"%{search}%"),
+                Product.part_number.ilike(f"%{search}%"))
+        )
+    if letter:
+        letter = letter.strip().upper()
+        if letter in ("OTHER", "-", "NONE"):
+            query = query.where(Product.register_column.is_(None))
+        elif len(letter) == 1 and "A" <= letter <= "Z":
+            query = query.where(Product.register_column == letter)
+        else:
+            raise ValidationError("register_column must be a letter A-Z or 'other'")
+    return query
+
+
+# Register order: A, B, C ... Z, then the older price-list parts (no letter), and
+# inside a letter by part code. InventoryItem.id is the unique tiebreaker so a row
+# can never appear on two pages.
+# The code's number (PTX-J012 -> 12) orders a letter's parts in register sequence even when a part
+# kept an older code (PTX-N070 filed under Z) - plain text order would float those to the top.
+_SKU_NUMBER = func.coalesce(cast(func.substring(Product.sku, "([0-9]+)$"), Integer), 0)
+_REGISTER_ORDER = (Product.register_column.asc().nulls_last(), _SKU_NUMBER.asc(), Product.sku.asc(), InventoryItem.id.asc())
+
+
 @inventory_router.get("", response_model=dict)
 async def list_inventory(
     db: AsyncSession = Depends(get_db),
@@ -723,31 +758,22 @@ async def list_inventory(
     branch_id: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
     stock_status: Optional[str] = Query(None),
+    register_column: Optional[str] = Query(None, description="A-Z, or 'other' for parts without a register letter"),
     page: int = Query(1, ge=1),
     limit: int = Query(50, ge=1, le=200),
 ):
     """Omit branch_id to see stock across every branch — used by directors
-    and the super admin for a full-system view."""
+    and the super admin for a full-system view. Rows come back in register
+    order (A, B, C ... Z); register_column narrows to one letter."""
     query = select(InventoryItem).options(joinedload(InventoryItem.product))
+    query = _apply_inventory_filters(query, branch_id, search, stock_status, register_column)
 
-    if branch_id:
-        query = query.where(InventoryItem.branch_id == branch_id)
-    if stock_status:
-        query = query.where(InventoryItem.stock_status == stock_status.upper())
-    if search:
-        query = query.join(Product, InventoryItem.product_id == Product.id).where(
-            or_(Product.name.ilike(f"%{search}%"),
-                Product.sku.ilike(f"%{search}%"),
-                Product.part_number.ilike(f"%{search}%"))
-        )
-
-    count_q = select(func.count()).select_from(query.subquery())
+    count_q = select(func.count()).select_from(query.order_by(None).subquery())
     total = (await db.execute(count_q)).scalar()
 
     offset = (page - 1) * limit
-    # InventoryItem.id last: without a unique tiebreaker the same row can land on two pages.
-    result = await db.execute(query.order_by(InventoryItem.stock_status, InventoryItem.id).offset(offset).limit(limit))
-    items = result.scalars().all()
+    result = await db.execute(query.order_by(*_REGISTER_ORDER).offset(offset).limit(limit))
+    items = result.scalars().unique().all()
 
     out = [InventoryOut.model_validate(i) for i in items]
     if current_user.role == UserRole.SECRETARY:
@@ -764,6 +790,63 @@ async def list_inventory(
     }
 
 
+@inventory_router.get("/letters")
+async def inventory_letters(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_staff),
+    branch_id: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    stock_status: Optional[str] = Query(None),
+):
+    """One entry per register letter for the A-Z tabs on the Inventory page:
+    parts, units on hand, and (admin / director only) the stock value. It honours
+    the same branch / search / status filters as the table, so a tab's count is
+    exactly what you get when you click it. Letters with no parts are still
+    listed (count 0) so the A-Z row is always complete."""
+    base = select(
+        Product.register_column.label("letter"),
+        func.count(func.distinct(Product.id)).label("parts"),
+        func.coalesce(func.sum(func.greatest(InventoryItem.quantity_on_hand, 0)), 0).label("units"),
+        func.coalesce(func.sum(
+            func.greatest(InventoryItem.quantity_on_hand, 0) * func.coalesce(Product.price_kes, 0)), 0).label("value_kes"),
+        func.coalesce(func.sum(
+            func.greatest(InventoryItem.quantity_on_hand, 0) * func.coalesce(Product.buying_price_usd, 0)), 0).label("cost_usd"),
+    ).select_from(InventoryItem)
+    base = _apply_inventory_filters(base, branch_id, search, stock_status, None).group_by(Product.register_column)
+    found = {r.letter: r for r in (await db.execute(base)).all()}
+
+    # Names of the register categories, for the heading shown when a tab is open.
+    cat_rows = (await db.execute(
+        select(Product.register_column, Category.name)
+        .join(Category, Product.category_id == Category.id)
+        .where(Product.register_column.is_not(None))
+        .group_by(Product.register_column, Category.name))).all()
+    cat_names = {}
+    for letter, name in cat_rows:
+        cat_names.setdefault(letter, name)
+
+    privileged = current_user.role != UserRole.SECRETARY
+    letters = [chr(c) for c in range(ord("A"), ord("Z") + 1)] + [None]
+    out = []
+    for letter in letters:
+        r = found.get(letter)
+        row = {
+            "letter": letter or "other",
+            "name": cat_names.get(letter) if letter else "Older price-list parts",
+            "parts": int(r.parts) if r else 0,
+            "units": int(r.units) if r else 0,
+        }
+        if privileged:
+            row["value_kes"] = round((int(r.value_kes) if r else 0) / 100, 2)
+            row["cost_usd"] = round((int(r.cost_usd) if r else 0) / 100, 2)
+        out.append(row)
+    return {
+        "letters": out,
+        "total_parts": sum(x["parts"] for x in out),
+        "total_units": sum(x["units"] for x in out),
+    }
+
+
 @inventory_router.get("/export/excel")
 async def export_inventory_excel(
     db: AsyncSession = Depends(get_db),
@@ -774,26 +857,17 @@ async def export_inventory_excel(
     branch_id: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
     stock_status: Optional[str] = Query(None),
+    register_column: Optional[str] = Query(None),
 ):
     """Excel workbook for stock analysis: an 'All Inventory' sheet plus
     dedicated 'Low Stock' and 'Out of Stock' sheets, honouring the same
     branch/search/status filters as the on-screen table."""
     query = select(InventoryItem).options(
         joinedload(InventoryItem.product), joinedload(InventoryItem.branch))
+    query = _apply_inventory_filters(query, branch_id, search, stock_status, register_column)
 
-    if branch_id:
-        query = query.where(InventoryItem.branch_id == branch_id)
-    if stock_status:
-        query = query.where(InventoryItem.stock_status == stock_status.upper())
-    if search:
-        query = query.join(Product, InventoryItem.product_id == Product.id).where(
-            or_(Product.name.ilike(f"%{search}%"),
-                Product.sku.ilike(f"%{search}%"),
-                Product.part_number.ilike(f"%{search}%"))
-        )
-
-    result = await db.execute(query.order_by(InventoryItem.stock_status))
-    rows = result.scalars().all()
+    result = await db.execute(query.order_by(*_REGISTER_ORDER))
+    rows = result.scalars().unique().all()
 
     def as_dict(item):
         return {

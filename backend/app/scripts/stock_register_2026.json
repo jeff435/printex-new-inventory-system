@@ -581,10 +581,10 @@
    "name": "Plate Clamp Airbag Tube",
    "part_number": null,
    "qty": 1,
-   "unit": "roll",
+   "unit": "metre",
    "buy_usd_cents": 600,
-   "sell_kes_cents": 495000,
-   "register_note": "Buying price is USD 6 per metre; stock held as a roll"
+   "sell_kes_cents": null,
+   "register_note": "Sold per metre. Buying price USD 6 per metre. KSh selling price per metre still to be set (old register figure of KSh 4,950 was for the roll)."
   },
   {
    "line": 46,

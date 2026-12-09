@@ -424,9 +424,11 @@ export default function AdminInventoryPage() {
                                             </td>
                                             <td className="px-4 py-3 text-right whitespace-nowrap text-gray-700">
                                                 {item.product?.price_kes ? `KSh ${(item.product.price_kes / 100).toLocaleString("en-KE", { maximumFractionDigits: 2 })}` : <span className="text-gray-400">—</span>}
+                                                {/^met(re|er)s?$/i.test(item.product?.unit ?? "") && item.product?.price_kes ? <span className="text-xs text-gray-500"> / m</span> : null}
                                                 {showUsd && item.product?.buying_price_usd != null && item.product.buying_price_usd > 0 && (
                                                     <span className="ml-2 text-xs font-extrabold text-orange-500" title="Buying price in US dollars">
                                                         ${(item.product.buying_price_usd / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                                                        {/^met(re|er)s?$/i.test(item.product?.unit ?? "") ? " / m" : ""}
                                                     </span>
                                                 )}
                                             </td>

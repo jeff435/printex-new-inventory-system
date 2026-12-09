@@ -1035,21 +1035,10 @@ async def export_excel(
     )
 
 
-@router.get("/demand")
-async def get_customer_demand(
-    db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_director),   # directors + administrator only; a secretary gets 403
-    paid_only: bool = Query(False, description="Only invoices that have been paid"),
-    start: Optional[datetime] = Query(None),
-    end: Optional[datetime] = Query(None),
-    top: int = Query(15, ge=5, le=50),
-):
-    """What customers buy, and which companies buy it.
-
-    Reads every proforma invoice line in the system (drafts and voided quotes are
-    left out - nobody has been quoted those). `paid_only` narrows it to money
-    actually received. See app.analytics.demand for how lines are grouped.
-    """
+async def _demand_data(db: AsyncSession, paid_only: bool, start, end, top: int = 15) -> dict:
+    """Shared by the screen and the downloadable reports. Reads every proforma
+    invoice line (drafts and voided quotes left out); `paid_only` narrows it to
+    paid invoices. See app.analytics.demand for how lines are grouped."""
     from app.analytics.demand import build_demand
 
     statuses = [ProformaStatus.PAID, ProformaStatus.CONVERTED] if paid_only else [
@@ -1076,3 +1065,62 @@ async def get_customer_demand(
     data = build_demand(rows, top=top)
     data["scope"] = "paid" if paid_only else "all_quotes"
     return data
+
+
+def _demand_meta(paid_only: bool, start) -> dict:
+    return {
+        "scope_label": "Paid invoices only" if paid_only else "All quotations (sent, accepted, paid, expired)",
+        "period_label": f"since {start.date().isoformat()}" if start else "All time",
+    }
+
+
+@router.get("/demand")
+async def get_customer_demand(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_director),   # directors + administrator only; a secretary gets 403
+    paid_only: bool = Query(False, description="Only invoices that have been paid"),
+    start: Optional[datetime] = Query(None),
+    end: Optional[datetime] = Query(None),
+    top: int = Query(15, ge=5, le=50),
+):
+    """What customers buy, and which companies buy it."""
+    data = await _demand_data(db, paid_only, start, end, top)
+    data.pop("all", None)    # the full lists are for the downloadable reports
+    return data
+
+
+@router.get("/demand/excel")
+async def export_demand_excel(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_director),
+    paid_only: bool = Query(False),
+    start: Optional[datetime] = Query(None),
+    end: Optional[datetime] = Query(None),
+):
+    from app.analytics.demand_reports import render_demand_excel
+    data = await _demand_data(db, paid_only, start, end)
+    xlsx = render_demand_excel(data, _demand_meta(paid_only, start))
+    filename = f"printex-customer-demand-{datetime.now(timezone.utc).date()}.xlsx"
+    return Response(
+        content=xlsx,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/demand/pdf")
+async def export_demand_pdf(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_director),
+    paid_only: bool = Query(False),
+    start: Optional[datetime] = Query(None),
+    end: Optional[datetime] = Query(None),
+):
+    from app.analytics.demand_reports import render_demand_pdf
+    data = await _demand_data(db, paid_only, start, end)
+    pdf = render_demand_pdf(data, _demand_meta(paid_only, start))
+    filename = f"printex-customer-demand-{datetime.now(timezone.utc).date()}.pdf"
+    return Response(
+        content=pdf, media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )

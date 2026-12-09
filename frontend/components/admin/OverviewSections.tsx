@@ -139,6 +139,9 @@ export function AnalyticsSummaryCard() {
     const { data: summary } = useQuery({
         queryKey: ["admin-analytics-summary"],
         queryFn: () => analyticsApi.summary().then((r) => r.data),
+        refetchInterval: 20_000,
+        refetchOnWindowFocus: true,
+        staleTime: 5_000,
     });
     const ex = useExports(() => analyticsApi.summaryPdfBlob(), () => analyticsApi.summaryExcelBlob(), "printex-analytics-summary.xlsx");
     if (!summary) return null;

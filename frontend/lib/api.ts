@@ -238,6 +238,10 @@ export const analyticsApi = {
     api.get("/analytics/stock-status", { params }),
   demand: (params?: Record<string, unknown>) =>
     api.get("/analytics/demand", { params }),
+  demandExcelBlob: (params?: Record<string, unknown>) =>
+    api.get("/analytics/demand/excel", { params, responseType: "blob" }),
+  demandPdfBlob: (params?: Record<string, unknown>) =>
+    api.get("/analytics/demand/pdf", { params, responseType: "blob" }),
   customerPurchases: (params?: Record<string, unknown>) =>
     api.get("/analytics/customer-purchases", { params }),
   topParts: (params?: Record<string, unknown>) =>

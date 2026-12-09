@@ -190,6 +190,11 @@ export default function StockAnalyticsPage() {
     const report = useQuery({
         queryKey: ["sa-report", branch],
         queryFn: () => analyticsApi.stockReport({ status: "all", branch_id: branch }).then((r) => r.data),
+        // Stock totals are re-read every 20s (and when you come back to the tab), so a
+        // change made on another phone or laptop shows up here without a refresh.
+        refetchInterval: 20_000,
+        refetchOnWindowFocus: true,
+        staleTime: 5_000,
     });
     const trend = useQuery({
         queryKey: ["sa-trend", range, branch],

@@ -12,7 +12,9 @@ import {
     ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Cell,
     AreaChart, Area, Legend,
 } from "recharts";
-import { Sparkles, Users, Boxes, Loader2, Wrench, Receipt, Building2, Target } from "lucide-react";
+import { Sparkles, Users, Boxes, Loader2, Wrench, Receipt, Building2, Target, Printer, FileText, FileSpreadsheet } from "lucide-react";
+import toast from "react-hot-toast";
+import { downloadBlob, printPdfBlob } from "@/lib/file-export";
 
 // One accent hue for magnitude, one contrasting hue for the second series.
 const ORANGE = "#ff3d00";
@@ -109,6 +111,33 @@ export default function DemandAnalytics() {
         refetchOnWindowFocus: true,
     });
 
+    // Print / PDF / Excel carry the same filters as the screen but hold the FULL
+    // lists (every part, company and part family), highlighted the way the charts are.
+    const [busy, setBusy] = useState<null | "print" | "pdf" | "excel">(null);
+    const run = async (kind: "print" | "pdf" | "excel") => {
+        setBusy(kind);
+        try {
+            const stamp = new Date().toISOString().slice(0, 10);
+            if (kind === "excel") {
+                downloadBlob(await analyticsApi.demandExcelBlob(params), `printex-customer-demand-${stamp}.xlsx`);
+                toast.success("Excel report downloaded");
+            } else if (kind === "pdf") {
+                const res = await analyticsApi.demandPdfBlob(params);
+                downloadBlob(res, `printex-customer-demand-${stamp}.pdf`);
+                toast.success("PDF report downloaded");
+            } else {
+                printPdfBlob(await analyticsApi.demandPdfBlob(params));
+            }
+        } catch (err: any) {
+            let msg = "Couldn't create the report";
+            const body = err?.response?.data;
+            if (body instanceof Blob) { try { msg = JSON.parse(await body.text())?.detail || msg; } catch { /* keep generic */ } }
+            toast.error(msg);
+        } finally {
+            setBusy(null);
+        }
+    };
+
     const t = data?.totals;
     const famBars = useMemo(() => (data?.families ?? []).slice(0, 10).map((f: any) => ({
         name: short(f.family, 30), fullLabel: f.family, value: f[metric], units: f.units, kes: f.value,
@@ -160,6 +189,18 @@ export default function DemandAnalytics() {
                     <Seg value={period} onChange={setPeriod} options={PERIODS.map((p) => ({ id: p.id, label: p.label }))} />
                     <Seg value={metric} onChange={(v) => setMetric(v as any)}
                         options={[{ id: "value", label: "By value (KSh)" }, { id: "units", label: "By units" }]} />
+                    <div className="flex items-center gap-1.5">
+                        {([
+                            ["print", "Print", Printer, "Print this report (full parts list)"],
+                            ["pdf", "PDF", FileText, "Download as PDF"],
+                            ["excel", "Excel", FileSpreadsheet, "Download as Excel — every part, company and family"],
+                        ] as const).map(([k, label, Icon, tip]) => (
+                            <button key={k} onClick={() => run(k)} disabled={busy !== null || isEmpty} title={tip}
+                                className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${k === "excel" ? "bg-[#14151a] text-white hover:bg-black" : "bg-white text-gray-800 ring-1 ring-gray-200 hover:ring-gray-400"}`}>
+                                {busy === k ? <Loader2 size={13} className="animate-spin" /> : <Icon size={13} />} {label}
+                            </button>
+                        ))}
+                    </div>
                 </div>
             </div>
 

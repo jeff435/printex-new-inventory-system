@@ -110,6 +110,9 @@ function DirectorAnalytics() {
     const { data: summary, isLoading: summaryLoading, isError: summaryError } = useQuery({
         queryKey: ["analytics-summary", start, end],
         queryFn: () => analyticsApi.summary({ start, end }).then((r) => r.data),
+        refetchInterval: 20_000,
+        refetchOnWindowFocus: true,
+        staleTime: 5_000,
     });
 
     const { data: topParts, isLoading: topPartsLoading } = useQuery({
@@ -140,6 +143,9 @@ function DirectorAnalytics() {
         queryKey: ["analytics-stock-value"],
         queryFn: () => analyticsApi.stockValueByCategory().then((r) => r.data),
         enabled: activeTab === "overview",
+        refetchInterval: 20_000,
+        refetchOnWindowFocus: true,
+        staleTime: 5_000,
     });
 
     const handleExport = async () => {

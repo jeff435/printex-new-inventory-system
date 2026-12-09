@@ -103,7 +103,9 @@ export default function AdminOverviewPage() {
     const { data, isLoading, isError, error } = useQuery({
         queryKey: ["admin-dashboard"],
         queryFn: () => analyticsApi.dashboard().then((r) => r.data),
-        refetchInterval: 60_000,
+        refetchInterval: 20_000,
+        refetchOnWindowFocus: true,
+        staleTime: 5_000,
     });
 
     const privileged: boolean = !!data?.privileged;

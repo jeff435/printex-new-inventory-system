@@ -215,6 +215,7 @@ def build_demand(rows: Iterable, top: int = 15) -> dict:
             "units": round(p["units"], 2), "value": _kes(p["value"]),
             "customers": len(p["customers"]), "invoices": len(p["invoices"]),
             "buyers": sorted(p["customers"])[:6],
+            "all_buyers": sorted(p["customers"]),
         })
     by_value = sorted(part_rows, key=lambda r: (-r["value"], r["label"]))[:top]
     by_units = sorted(part_rows, key=lambda r: (-r["units"], r["label"]))[:top]
@@ -232,6 +233,14 @@ def build_demand(rows: Iterable, top: int = 15) -> dict:
     grid = [{"customer": cn, "cells": [
         {"family": fn, "units": round(customers[cn]["family_units"].get(fn, 0), 2),
          "value": _kes(customers[cn]["families"].get(fn, 0))} for fn in top_f]} for cn in top_c]
+
+    # Everything, for the downloadable reports (the screen only needs the top few).
+    named_all = [r["customer"] for r in cust_rows if not r["unnamed"]]
+    all_f = [r["family"] for r in fam_rows]
+    full_grid = {"families": all_f, "rows": [{"customer": cn, "cells": [
+        {"family": fn, "units": round(customers[cn]["family_units"].get(fn, 0), 2),
+         "value": _kes(customers[cn]["families"].get(fn, 0))} for fn in all_f]} for cn in named_all]}
+    all_parts = sorted(part_rows, key=lambda r: (-r["value"], r["label"]))
 
     month_rows = [{"month": k, "parts_value": _kes(v["parts_kes"]), "services_value": _kes(v["services_kes"]),
                    "invoices": len(v["invoices"])} for k, v in sorted(months.items()) if k != "unknown"]
@@ -288,4 +297,5 @@ def build_demand(rows: Iterable, top: int = 15) -> dict:
         "machines": mach_rows[:10],
         "monthly": month_rows,
         "insights": insights,
+        "all": {"parts": all_parts, "customers": cust_rows, "families": fam_rows, "grid": full_grid},
     }

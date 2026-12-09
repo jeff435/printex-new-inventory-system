@@ -9,7 +9,13 @@ import { dehydrate, hydrate, type QueryClient } from "@tanstack/react-query";
 
 const PREFIX = "printex-qcache:";
 const MAX_AGE = 24 * 60 * 60 * 1000;
-const SKIP_KEYS = new Set(["pi-product-search", "add-part-modal-search"]);
+// Money totals are never saved on the device: a saved copy would flash an old
+// total (e.g. the stock value) before the live figure arrives.
+const SKIP_KEYS = new Set([
+  "pi-product-search", "add-part-modal-search",
+  "sa-report", "sa-trend", "sa-activity", "analytics-summary", "admin-analytics-summary",
+  "analytics-stock-value", "admin-dashboard", "analytics-demand",
+]);
 
 function currentUserId(): string | null {
   try {
@@ -36,7 +42,11 @@ export function startQueryPersistence(client: QueryClient): () => void {
     const raw = localStorage.getItem(key);
     if (raw) {
       const saved = JSON.parse(raw);
-      if (saved?.ts && Date.now() - saved.ts < MAX_AGE && saved.state) hydrate(client, saved.state);
+      if (saved?.ts && Date.now() - saved.ts < MAX_AGE && saved.state) {
+        // copies of money totals saved by an older version are dropped, never shown
+        saved.state.queries = (saved.state.queries ?? []).filter((q: any) => !SKIP_KEYS.has(String(q.queryKey?.[0])));
+        hydrate(client, saved.state);
+      }
     }
   } catch { localStorage.removeItem(key); }
 

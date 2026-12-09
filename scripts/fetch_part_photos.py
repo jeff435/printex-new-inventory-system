@@ -47,6 +47,13 @@ SELECTION = {
     "screw": "Screw (39610901175).jpg",
     "pin": "Steel-Dowel-Pins.jpg",
     "spindle": "Close up on threaded rod.jpg",
+    "motor": "A bipolar stepper motor used in DVD writers.jpg",
+    "sensor": "SICK WL12G-3B2531 Photoelectric reflex switch angled upright.png",
+    "switch": "Limit Switches.JPG",
+    "bulb": "Light bulb Edison 2.jpg",
+    "blade": "Circular saw blades gn.jpg",
+    "spanner": "Late 20th century Matador Mercedes Benz 11 x 13 mm DIN 895 double open end spanner made in Germany view 1.jpg",
+    "bar": "Steel ruler closeup.jpg",
     "default": "Offset press 4 color.jpg",
 }
 # Long titles are matched by prefix against the search result.

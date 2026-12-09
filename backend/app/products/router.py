@@ -150,8 +150,8 @@ brands_router = APIRouter(prefix="/brands", tags=["Brands"])
 # The parts register is organised in lettered columns (A = Valves, B = Bellows,
 # C = Suckers …). Categories keep that order — by `sort_order`, NOT alphabetical
 # by name — and the letter is simply the category's place in that sequence. A
-# category added later takes the next free letter (G, H, I …), and the order can
-# be changed with the up/down arrows on the Categories page.
+# category added later takes the first free letter, and the order can be changed
+# with the up/down arrows on the Categories page (that swaps two letters).
 
 _TYPED_LETTER = re.compile(r"\s*\(\s*Category\s+[A-Za-z]+\s*\)\s*$", re.I)
 
@@ -181,8 +181,14 @@ async def _top_level(db: AsyncSession) -> list:
         .order_by(*_TOP_ORDER)
     )
     cats = list(rows.scalars().all())
+    # The letter is the category's own slot (sort_order 0 = A ... 20 = U ... 25 = Z),
+    # so a gap in the register (this shop has A-I then U-Z) keeps every letter
+    # where the register has it. If two categories ever share a slot, or one has
+    # none, fall back to plain order so nothing shows the same letter twice.
+    slots = [c.sort_order for c in cats]
+    explicit = all(s is not None and s >= 0 for s in slots) and len(set(slots)) == len(slots)
     for i, c in enumerate(cats):
-        c.code = _code_for(i)
+        c.code = _code_for(c.sort_order if explicit else i)
     return cats
 
 
@@ -214,10 +220,10 @@ async def create_category(
     sort_order = body.sort_order
     if not body.parent_id and not sort_order:
         # next place in the A, B, C … sequence
-        top = (await db.execute(
-            select(func.max(Category.sort_order)).where(Category.parent_id == None)  # noqa: E711
-        )).scalar()
-        sort_order = (top + 1) if top is not None else 0
+        used = {s for (s,) in (await db.execute(
+            select(Category.sort_order).where(Category.parent_id == None, Category.is_active == True)  # noqa: E711,E712
+        )).all() if s is not None}
+        sort_order = next(n for n in range(0, len(used) + 1) if n not in used)   # first free letter
 
     cat = Category(
         id=str(uuid.uuid4()),
@@ -245,8 +251,10 @@ async def move_category(
     idx = next((i for i, c in enumerate(cats) if c.id == category_id), None)
     if idx is None:
         raise NotFoundError("Category")
-    for i, c in enumerate(cats):          # make the order explicit (no ties)
-        c.sort_order = i
+    slots = [c.sort_order for c in cats]
+    if len(set(slots)) != len(slots) or any(s is None or s < 0 for s in slots):
+        for i, c in enumerate(cats):      # ties or blanks: make the order explicit first
+            c.sort_order = i
     j = idx - 1 if direction == "up" else idx + 1
     if 0 <= j < len(cats):
         cats[idx].sort_order, cats[j].sort_order = cats[j].sort_order, cats[idx].sort_order

@@ -53,6 +53,24 @@ async def _database_setup() -> bool:
         )
         return False
     try:
+        # One-time (recorded in data_imports): the December 2026 stock register —
+        # new parts under their register letters, counted stock, prices, ledger.
+        from app.scripts.import_stock_register_2026 import import_stock_register_2026
+        n = await import_stock_register_2026()
+        if n:
+            print(f"📦 Stock register Dec 2026: {n} parts added/updated")
+    except Exception as exc:  # noqa: BLE001
+        print(f"⚠️  stock register import skipped: {exc}")
+    try:
+        # One-time (recorded in data_imports): the Oct–Dec 2026 proforma
+        # invoices and the November fuel summary. Deleted rows stay deleted.
+        from app.scripts.import_proformas_2026 import import_proformas_2026
+        n = await import_proformas_2026()
+        if n:
+            print(f"🧾 Imported {n} proforma invoices / fuel expenses")
+    except Exception as exc:  # noqa: BLE001
+        print(f"⚠️  proforma import skipped: {exc}")
+    try:
         from app.scripts.apply_part_media import apply_part_media
         n = await apply_part_media()
         if n:
@@ -66,15 +84,6 @@ async def _database_setup() -> bool:
             print(f"💲 Price list: added/filled {n} parts (KES + USD)")
     except Exception as exc:  # noqa: BLE001
         print(f"⚠️  price list import skipped: {exc}")
-    try:
-        # One-time (recorded in data_imports): the Oct–Dec 2026 proforma
-        # invoices and the November fuel summary. Deleted rows stay deleted.
-        from app.scripts.import_proformas_2026 import import_proformas_2026
-        n = await import_proformas_2026()
-        if n:
-            print(f"🧾 Imported {n} proforma invoices / fuel expenses")
-    except Exception as exc:  # noqa: BLE001
-        print(f"⚠️  proforma import skipped: {exc}")
     return True
 
 

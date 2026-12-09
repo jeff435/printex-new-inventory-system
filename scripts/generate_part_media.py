@@ -31,10 +31,29 @@ PHOTOS_DIR = OUT_DIR / "photos"
 _credits_file = PHOTOS_DIR / "credits.json"
 PHOTO_CREDITS = json.loads(_credits_file.read_text(encoding="utf-8")) if _credits_file.exists() else {}
 # Part types that have no photo of their own borrow a closely related one.
-PHOTO_FALLBACK = {"diaphragm": "bellows", "cam": "bearing"}
+PHOTO_FALLBACK = {"diaphragm": "bellows", "cam": "bearing", "shaft": "spindle"}
 
 # ── part-type detection ──────────────────────────────────────────────────────
 RULES = [
+    ("divider", r"separator|divider"),
+    ("sheet", r"barred|anti marking|brake pad|carbon sheets|knurling board"),
+    ("blade", r"carbon vanes"),
+    ("bar", r"feeler gauge"),
+    ("belt", r"chain"),
+    ("button", r"knob"),
+    ("screw", r"bolt"),
+    ("sensor", r"motherboard"),
+    ("sucker", r"suction plates"),
+    ("motor", r"\bmotor"),
+    ("sensor", r"sensor"),
+    ("switch", r"limit switch"),
+    ("bulb", r"bulb|\blamp\b|\blens\b|magnifier"),
+    ("button", r"button|potentiometer"),
+    ("blade", r"\bblades?\b"),
+    ("nozzle", r"nozzle"),
+    ("spanner", r"spanner|wrench"),
+    ("bar", r"cutting stick|\bruler\b|spring gauge"),
+    ("wedge", r"wedge"),
     ("sponge", r"sponge"),
     ("spring", r"sucker spring"),          # a spring for the sucker, not the sucker itself
     ("spindle", r"sucker rod"),
@@ -60,6 +79,20 @@ RULES = [
     ("screw", r"screw"),
     ("pin", r"\bpins?\b|tapered pin|guide pin"),
     ("spindle", r"spindle|rod"),
+    ("cylinder", r"hickey remover"),
+    ("wheel", r"pulley|swash plate"),
+    ("shaft", r"shaft|journal|roller"),
+    ("belt", r"endless|\bbelt"),
+    ("ring", r"bushing|washer|\bseals?\b|backring|\bring\b"),
+    ("latch", r"\block|latch"),
+    ("clamp", r"clamp"),
+    ("brush", r"brush"),
+    ("box", r"numbering box"),
+    ("tape", r"\btape"),
+    ("film", r"\bfilm|\bfoil|ink duct"),
+    ("sheet", r"underlay|packing|packaging sheet|blanket|jacket|base cover|cloth|matrix"),
+    ("filter", r"filter|fume mop|\bmop\b"),
+    ("bag", r"\bsack|\bbags?\b"),
     ("technotrans", r"technotrans"),
 ]
 
@@ -133,6 +166,28 @@ TYPE_COPY = {
     "technotrans": ("Technotrans unit part",
                     "Spare for Technotrans dampening / cooling equipment. Confirm the model before ordering.",
                     ["technotrans", "dampening"]),
+    "motor": ("Motor", "Small electric motor that drives an adjustment in the press — for example the ink zone (ink key) motors that set how much ink each zone carries. A failing motor sticks, runs noisily or stops responding.", ["motor", "ink zone"]),
+    "sensor": ("Sensor", "Detects sheets, positions or water level and signals the press control. A dirty, damaged or failed sensor causes false sheet-missing alarms, stops or mis-registration.", ["sensor", "electronics"]),
+    "switch": ("Limit switch", "Switches a circuit when a moving part reaches the end of its travel, so the press stops or changes action at the right position.", ["switch", "electrics"]),
+    "button": ("Push button / control", "Operator control on the press console: start, stop, jog and function buttons, plus potentiometers for settings. Replace when worn, sticking or no longer making contact.", ["button", "controls"]),
+    "bulb": ("Bulb / lamp", "Indicator or inspection lamp on the press console and lamp boards. Replace failed bulbs promptly so warnings and sheet-inspection lighting stay visible.", ["lamp", "electrics"]),
+    "blade": ("Blade", "Toothed or straight blade used for cutting, scraping or doctoring on the press and its accessories. Check the tooth count or width before ordering — blades look alike but are not interchangeable.", ["blade", "wear part"]),
+    "nozzle": ("Nozzle", "Air or suction nozzle that directs vacuum or blown air on the feeder, delivery or hickey-removal system. Blocked or cracked nozzles give weak lift or uneven air.", ["nozzle", "pneumatics", "wear part"]),
+    "spanner": ("Spanner / setting tool", "Special spanner or wrench for press settings such as plate mounting and clamp adjustment.", ["tool", "spanner"]),
+    "bar": ("Bar / stick / ruler", "Straight bar-type part: cutting sticks (the soft strip the cutting knife works against), steel rulers and gauges. Replace when grooved or bent.", ["bar", "cutting"]),
+    "wedge": ("Paper wedge", "Small wedge that sets or supports the paper pile or sheet edge. Replace when chipped or deformed.", ["wedge", "feeder"]),
+    "shaft": ("Roller / shaft / journal", "Rotating roller, shaft or journal in the dampening, inking or drive system. Look for grooves, flats or play in the bearing seats when replacing.", ["roller", "shaft"]),
+    "belt": ("Belt", "Endless belt or timing belt that carries sheets or transmits drive. Replace on cracks, stretch or glazing.", ["belt", "drive"]),
+    "ring": ("Ring / washer / seal", "Washer, bushing, ring or seal that spaces, locks or seals an assembly. Replace whenever the assembly is opened.", ["washer", "seal"]),
+    "latch": ("Latch / lock", "Locks a guard, lever or cover in position. Replace when it no longer holds or catches.", ["latch", "lock"]),
+    "clamp": ("Plate clamp", "Clamps the printing plate to the plate cylinder. A worn clamp lets the plate slip or sit unevenly during make-ready.", ["plate clamp", "plate"]),
+    "brush": ("Brush", "Cleaning or feeding brush on the press or sander. Replace when the bristles are worn short or splayed.", ["brush", "wear part"]),
+    "box": ("Numbering box", "Numbering unit that prints consecutive numbers on the sheet (GTO). Straight and convex versions are not interchangeable.", ["numbering", "gto"]),
+    "tape": ("Tape", "Adhesive or insulating tape used in press upkeep, packing and make-ready.", ["tape", "consumable"]),
+    "film": ("Film / foil", "Protective film or ink-duct foil that keeps the ink duct and rollers clean and speeds up ink changes. Consumable — ordered by the box.", ["film", "foil", "consumable"]),
+    "sheet": ("Blanket / jacket / underlay", "Packing and cover material: printing blankets, impression and transfer jackets, underlay, cloths and matrix strips. Size and thickness must match the press and cylinder — check the dimensions before ordering.", ["blanket", "packing", "consumable"]),
+    "filter": ("Filter", "Air, compressor or fume filter pad. A clogged filter cuts air or suction performance; replace on schedule.", ["filter", "wear part"]),
+    "bag": ("Bag / sack", "Bag or sack used with the dampening and filtering units. Check the size before ordering.", ["bag", "consumable"]),
     "generic": ("Printing-press spare part",
                 "Genuine-pattern spare for offset printing presses. Match the part number before ordering.",
                 ["spare part"]),
@@ -140,6 +195,8 @@ TYPE_COPY = {
 
 CATEGORY_ACCENT = {
     "A": "#ff5a1f", "B": "#2563eb", "C": "#0d9488", "D": "#7c3aed", "E": "#d97706", "F": "#db2777",
+    "G": "#0891b2", "H": "#16a34a", "I": "#ca8a04", "U": "#9333ea", "V": "#ea580c", "W": "#0284c7",
+    "X": "#e11d48", "Y": "#4f46e5", "Z": "#059669",
 }
 DEFAULT_ACCENT = "#ff5a1f"
 
@@ -450,6 +507,151 @@ def d_technotrans(p, r):
     return "".join(o)
 
 
+def d_motor(p, r):
+    o = [rr(p, 170, 230, 230, 130, 18, "metal"), rr(p, 130, 262, 44, 66, 6, "dark"),
+         rr(p, 396, 282, 120, 26, 6, "chrome"), rr(p, 214, 196, 80, 40, 8, "dark"), rr(p, 190, 296, 190, 14, 0, "accent")]
+    for x in (214, 250, 286, 322, 358):
+        o.append(f'<line x1="{x}" y1="238" x2="{x}" y2="352" {p.line(opacity=0.35)}/>')
+    return "".join(o)
+
+
+def d_sensor(p, r):
+    o = [rr(p, 190, 220, 200, 120, 16, "dark"), rr(p, 214, 244, 150, 72, 10, "metal"), circ(p, 289, 280, 24, "accent"),
+         rr(p, 390, 262, 90, 36, 10, "metal"), f'<path d="M480,280 C540,280 520,380 450,400" {p.line(color="#14151a", sw=8)}/>']
+    return "".join(o)
+
+
+def d_switch(p, r):
+    o = [rr(p, 190, 250, 210, 120, 14, "metal"), rr(p, 224, 286, 140, 56, 8, "dark"),
+         f'<path d="M290,250 L330,170 L372,186" {p.line(color="#14151a", sw=10, extra="stroke-linecap=\"round\"")}/>',
+         circ(p, 376, 188, 22, "chrome")]
+    return "".join(o)
+
+
+def d_button(p, r):
+    o = [ell(p, 300, 380, 150, 36, "dark"), rr(p, 168, 300, 264, 80, 10, "metal"), ell(p, 300, 300, 132, 36, "dark"),
+         rr(p, 190, 232, 220, 76, 38, "accent"), ell(p, 300, 232, 110, 30, "accent")]
+    return "".join(o)
+
+
+def d_bulb(p, r):
+    o = [path(p, "M300,150 C220,150 190,230 224,288 C246,326 250,336 250,356 L350,356 C350,336 354,326 376,288 C410,230 380,150 300,150 Z", "metal"),
+         rr(p, 250, 356, 100, 64, 8, "chrome"), rr(p, 258, 372, 84, 8, 2, "dark"), rr(p, 258, 392, 84, 8, 2, "dark"),
+         f'<path d="M270,300 L284,230 L300,290 L316,230 L330,300" {p.line(color="#d97706", sw=4)}/>']
+    return "".join(o)
+
+
+def d_blade(p, r):
+    cx, cy, n = 300, 290, 24
+    pts = []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        step = 2 * math.pi / n
+        for frac, rad in ((0.0, 118), (0.5, 148), (0.55, 118)):
+            ang = a + frac * step
+            pts.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
+    d = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + " Z"
+    return path(p, d, "metal") + circ(p, cx, cy, 36, "dark") + circ(p, cx, cy, 14, "chrome")
+
+
+def d_nozzle(p, r):
+    o = [rr(p, 140, 262, 170, 56, 10, "metal"), path(p, "M310,262 L420,296 L420,284 L310,318 Z", "chrome"),
+         rr(p, 418, 270, 70, 40, 6, "dark"), rr(p, 170, 238, 40, 28, 4, "accent")]
+    for i in range(3):
+        o.append(f'<path d="M500,{280 + i * 14} q26,4 40,{-6 + i * 10}" {p.line(opacity=0.5)}/>')
+    return "".join(o)
+
+
+def d_spanner(p, r):
+    o = [path(p, "M140,360 L330,170 C318,120 372,96 410,120 L378,152 L396,184 L430,186 L460,154 C484,194 450,248 400,252 L210,430 Z", "metal"),
+         circ(p, 170, 392, 14, "dark")]
+    return "".join(o)
+
+
+def d_bar(p, r):
+    o = [rr(p, 100, 270, 400, 46, 6, "metal"), rr(p, 100, 270, 400, 12, 4, "accent"), rr(p, 100, 270, 22, 46, 4, "dark"), rr(p, 478, 270, 22, 46, 4, "dark")]
+    for x in range(150, 470, 40):
+        o.append(f'<line x1="{x}" y1="316" x2="{x}" y2="298" {p.line(opacity=0.5)}/>')
+    return "".join(o)
+
+
+def d_wedge(p, r):
+    return path(p, "M150,360 L450,360 L450,300 L150,250 Z", "metal") + path(p, "M150,250 L450,300 L450,284 L170,232 Z", "accent")
+
+
+def d_shaft(p, r):
+    o = [rr(p, 120, 262, 360, 84, 10, "metal"), rr(p, 70, 290, 60, 28, 4, "chrome"), rr(p, 470, 290, 60, 28, 4, "chrome"),
+         rr(p, 120, 262, 360, 14, 4, "accent")]
+    for x in (170, 230, 290, 350, 410):
+        o.append(f'<line x1="{x}" y1="276" x2="{x}" y2="346" {p.line(opacity=0.3)}/>')
+    return "".join(o)
+
+
+def d_belt(p, r):
+    return ("".join([rr(p, 140, 200, 320, 190, 90, "rubber"), rr(p, 176, 236, 248, 118, 56, "dark")]) +
+            "".join(rr(p, 150 + i * 26, 198, 12, 12, 2, "metal") for i in range(12)))
+
+
+def d_ring(p, r):
+    return circ(p, 300, 290, 140, "metal") + circ(p, 300, 290, 66, "dark") + circ(p, 300, 290, 120, "chrome") + circ(p, 300, 290, 72, "dark")
+
+
+def d_latch(p, r):
+    o = [rr(p, 190, 230, 220, 150, 16, "metal"), rr(p, 220, 262, 100, 84, 8, "dark"), circ(p, 360, 304, 22, "chrome"),
+         path(p, "M410,300 L490,260 L500,290 L420,330 Z", "accent")]
+    return "".join(o)
+
+
+def d_clamp(p, r):
+    o = [rr(p, 150, 300, 300, 70, 8, "metal"), path(p, "M170,300 L170,230 Q170,196 210,196 L400,196 L400,250 L240,250 L240,300 Z", "chrome"),
+         circ(p, 420, 330, 18, "dark"), rr(p, 250, 306, 160, 16, 4, "accent")]
+    return "".join(o)
+
+
+def d_brush(p, r):
+    o = [rr(p, 150, 190, 300, 70, 14, "dark")]
+    for i in range(20):
+        x = 160 + i * 14
+        o.append(f'<line x1="{x}" y1="260" x2="{x + (i % 3) - 1}" y2="360" {p.line(color="#8b6f47", sw=7)}/>')
+    return "".join(o)
+
+
+def d_box(p, r):
+    o = [rr(p, 160, 240, 280, 130, 12, "metal"), rr(p, 190, 200, 220, 48, 8, "dark")]
+    for i, x in enumerate(range(204, 400, 38)):
+        o.append(rr(p, x, 212, 26, 28, 4, "accent"))
+    return "".join(o)
+
+
+def d_roll(p, r):
+    o = [ell(p, 300, 380, 150, 30, "dark"), rr(p, 150, 230, 300, 150, 10, "accent"), ell(p, 300, 230, 150, 34, "accent"),
+         ell(p, 300, 230, 56, 14, "dark")]
+    return "".join(o)
+
+
+def d_sheet(p, r):
+    o = []
+    for i in range(5):
+        y = 360 - i * 22
+        o.append(path(p, f"M150,{y} L400,{y} L460,{y - 36} L210,{y - 36} Z", "rubber" if i % 2 == 0 else "dark"))
+    o.append(path(p, "M150,250 L400,250 L460,214 L210,214 Z", "accent"))
+    return "".join(o)
+
+
+def d_filter(p, r):
+    o = [rr(p, 160, 210, 280, 170, 8, "metal"), rr(p, 178, 228, 244, 134, 4, "sponge")]
+    for x in range(196, 420, 22):
+        o.append(f'<line x1="{x}" y1="230" x2="{x}" y2="360" {p.line(color="#b88512", opacity=0.6)}/>')
+    return "".join(o)
+
+
+def d_bag(p, r):
+    o = [path(p, "M190,220 L410,220 L430,380 L170,380 Z", "metal"), path(p, "M190,220 Q300,250 410,220 L410,236 Q300,266 190,236 Z", "chrome"),
+         rr(p, 230, 296, 140, 40, 6, "accent")]
+    return "".join(o)
+
+
+
 def d_generic(p, r):
     return d_screw(p, r)
 
@@ -461,6 +663,10 @@ DRAW = {
     "diaphragm": d_diaphragm, "divider": d_divider, "coupling": d_coupling, "hook": d_hook,
     "screw": d_screw, "pin": d_pin, "spindle": d_spindle, "tube": d_tube, "sponge": d_sponge,
     "technotrans": d_technotrans, "generic": d_generic,
+    "motor": d_motor, "sensor": d_sensor, "switch": d_switch, "button": d_button, "bulb": d_bulb, "blade": d_blade,
+    "nozzle": d_nozzle, "spanner": d_spanner, "bar": d_bar, "wedge": d_wedge, "shaft": d_shaft, "belt": d_belt,
+    "ring": d_ring, "latch": d_latch, "clamp": d_clamp, "brush": d_brush, "box": d_box, "tape": d_roll, "film": d_roll,
+    "sheet": d_sheet, "filter": d_filter, "bag": d_bag,
 }
 
 
@@ -696,6 +902,28 @@ FUNCTION = {
         "Soft sponge element used for wiping and absorbing liquid in press upkeep. Replace when it hardens, tears or stops "
         "absorbing.",
     ),
+    "motor": ("Small electric motor that makes a press adjustment, such as an ink key.", "Drives the ink-zone (ink key) screws so the operator can raise or lower the ink flow in each zone from the console. A weak or dead motor leaves that zone stuck at its last setting."),
+    "sensor": ("Detects sheets, positions or liquid level and tells the press control.", "Feeds a signal to the press control when a sheet arrives, a part reaches position or the dampening water level changes. If it is dirty or failing, expect false 'no sheet' stops or missed detections."),
+    "switch": ("Limit switch: stops or changes a movement at the end of its travel.", "Mechanical switch pressed by a moving part at a set position, sending a signal to the press control. A worn switch stops the press at the wrong moment or not at all."),
+    "button": ("Operator button or control on the press console.", "Used by the operator to start, stop, jog or select functions, or (potentiometer) to dial in a setting. Replace when it sticks or makes poor contact."),
+    "bulb": ("Indicator or inspection lamp.", "Lights the console or sheet inspection area, or signals a function. Fit the same voltage and base type."),
+    "blade": ("Blade for cutting, scraping or doctoring.", "Used where a clean edge is needed, such as doctor blades on a coating unit or toothed blades in accessories. Count the teeth and check the width — they are not interchangeable."),
+    "nozzle": ("Directs air or vacuum at the right spot on the feeder or delivery.", "Blows or draws air where the press needs it, for example the suction at the pile or the blast that frees the sheet. A blocked or cracked nozzle gives uneven air and weak lift."),
+    "spanner": ("Special spanner for press settings.", "A shaped wrench used for plate mounting and clamp adjustments so they can be tightened evenly."),
+    "bar": ("Bar-type part: cutting stick, ruler or gauge.", "Cutting sticks are the soft strips a cutting knife works against; replace when they are grooved. Rulers and gauges set or check positions."),
+    "wedge": ("Small wedge that sets or supports the paper pile edge.", "Keeps the sheet pile or edge at the right angle. Replace when chipped."),
+    "shaft": ("Roller, shaft or journal in the dampening, inking or drive system.", "Carries or turns a roller in the unit. Look for grooves, flats and bearing play."),
+    "belt": ("Endless or timing belt that carries sheets or drive.", "Replace on cracks, stretch or glazing; a slipping belt gives timing or sheet-transport faults."),
+    "ring": ("Washer, bushing, ring or seal.", "Spaces, locks or seals an assembly. Fit a new one each time the assembly is opened."),
+    "latch": ("Latch or lock that holds a guard or lever in place.", "Keeps a guard or lever closed. Replace when it no longer catches."),
+    "clamp": ("Plate clamp: holds the printing plate on the plate cylinder.", "Clamps the plate edge so it stays in register. A worn clamp lets the plate slip."),
+    "brush": ("Cleaning or feeding brush.", "Brushes sheets or surfaces clean as they pass; replace when worn short."),
+    "box": ("Numbering box that prints consecutive numbers.", "Fitted on a GTO to number sheets. Straight and convex boxes are different shapes."),
+    "tape": ("Adhesive or insulating tape for upkeep and make-ready.", "Used for packing, holding and insulating during press upkeep."),
+    "film": ("Protective film or ink-duct foil.", "Lines the ink duct so colour changes and cleaning are quicker, and protects rollers from ink build-up. Ordered by the box."),
+    "sheet": ("Blanket, jacket, underlay or packing sheet.", "Covers or packs a cylinder: blankets carry the ink image to the paper, impression and transfer jackets cover the sheet-carrying cylinders, underlay adjusts packing height. Thickness and size must match the press."),
+    "filter": ("Filter pad or element for air, compressor or fumes.", "Cleans the air or fume stream. Replace on schedule — a clogged filter cuts suction and air performance."),
+    "bag": ("Bag or sack used with the dampening and filter units.", "Holds or filters material in the unit; check the size before ordering."),
     "generic": (
         "Press spare part.",
         "Spare part for an offset printing press. Confirm fit using the part number or the press model before ordering.",

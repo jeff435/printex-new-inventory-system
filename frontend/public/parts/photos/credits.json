@@ -112,5 +112,47 @@
   "page": "https://commons.wikimedia.org/wiki/File:Offset_press_4_color.jpg",
   "license": "CC BY-SA 4.0",
   "artist": "Romain Salomon"
+ },
+ "motor": {
+  "title": "File:A bipolar stepper motor used in DVD writers.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:A_bipolar_stepper_motor_used_in_DVD_writers.jpg",
+  "license": "CC BY-SA 4.0",
+  "artist": "Kushagra Keshari"
+ },
+ "sensor": {
+  "title": "File:SICK WL12G-3B2531 Photoelectric reflex switch angled upright.png",
+  "page": "https://commons.wikimedia.org/wiki/File:SICK_WL12G-3B2531_Photoelectric_reflex_switch_angled_upright.png",
+  "license": "CC BY-SA 3.0",
+  "artist": "Lucasbosch"
+ },
+ "switch": {
+  "title": "File:Limit Switches.JPG",
+  "page": "https://commons.wikimedia.org/wiki/File:Limit_Switches.JPG",
+  "license": "CC BY-SA 3.0",
+  "artist": "Mixabest"
+ },
+ "bulb": {
+  "title": "File:Light bulb Edison 2.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Light_bulb_Edison_2.jpg",
+  "license": "Public domain",
+  "artist": "Thomas Edison (reprinted by the Norris Peters Co.)"
+ },
+ "blade": {
+  "title": "File:Circular saw blades gn.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Circular_saw_blades_gn.jpg",
+  "license": "CC BY-SA 4.0",
+  "artist": "Gnangcomapp"
+ },
+ "spanner": {
+  "title": "File:Late 20th century Matador Mercedes Benz 11 x 13 mm DIN 895 double open end spanner made in Germany view 1.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Late_20th_century_Matador_Mercedes_Benz_11_x_13_mm_DIN_895_double_open_end_spanner_made_in_Germany_view_1.jpg",
+  "license": "CC BY 4.0",
+  "artist": "R. Henrik Nilsson"
+ },
+ "bar": {
+  "title": "File:Steel ruler closeup.jpg",
+  "page": "https://commons.wikimedia.org/wiki/File:Steel_ruler_closeup.jpg",
+  "license": "CC BY-SA 4.0",
+  "artist": "Ejay"
  }
 }

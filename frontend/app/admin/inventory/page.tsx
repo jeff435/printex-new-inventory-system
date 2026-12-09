@@ -36,46 +36,88 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 /**
- * "On hand" you can simply type over. Change 6 to 10 and it saves by itself —
- * a moment after you stop typing, when you press Enter, or when you move to
- * another part. The change is stored as an adjustment (new − old), so the
- * stock ledger still shows who set it and by how much.
+ * "On hand" you can simply type over. Change 8 to 10 (or 8 to 3) and that exact
+ * number is saved: when you press Enter, click away, pause for 2 seconds, or leave
+ * the page. The server works out the difference itself, so the stock ledger still
+ * shows who set it and by how much.
  */
-function OnHandCell({ item, branchId }: { item: any; branchId: string }) {
-    const queryClient = useQueryClient();
+function OnHandCell({ item, branchId, onSaved }: { item: any; branchId: string; onSaved: (fresh: any) => void }) {
     const current: number = item.quantity_on_hand;
     const [draft, setDraft] = useState(String(current));
     const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
-    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const dirty = useRef(false);
+    const inFlight = useRef(false);
+    const queued = useRef<string | null>(null);   // a newer number typed while a save was still running
+    const currentRef = useRef(current);
+    currentRef.current = current;
+    const draftRef = useRef(draft);
+    draftRef.current = draft;
+    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    // Follow the server (other people's changes, the 15s refresh) unless the
+    // Follow the server (other people's changes, the 10s refresh) unless the
     // person is in the middle of typing.
     useEffect(() => { if (!dirty.current) setDraft(String(current)); }, [current]);
-    useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
+    // Sends the exact number typed ("set stock to 10"), never a difference worked
+    // out here - so a repeated save, or someone else changing the part from another
+    // phone/laptop meanwhile, can't push the stock to a random figure.
     const save = async (text: string) => {
         if (timer.current) { clearTimeout(timer.current); timer.current = null; }
         const target = parseInt(text, 10);
         if (text.trim() === "" || isNaN(target) || target < 0) {
-            dirty.current = false; setDraft(String(current)); return;
+            dirty.current = false; setDraft(String(currentRef.current)); return;
         }
-        const delta = target - current;
-        if (delta === 0) { dirty.current = false; setState("idle"); return; }
+        if (inFlight.current) { queued.current = text; return; }
+        if (target === currentRef.current) { dirty.current = false; setState("idle"); return; }
+        inFlight.current = true;
         setState("saving");
         try {
-            await api.post(`/inventory/adjust/${item.product_id}/${branchId}`, null, { params: { delta, note: "Set from inventory page" } });
-            dirty.current = false;
+            const res = await api.post(`/inventory/set/${item.product_id}/${branchId}`, null, { params: { quantity: target, note: "Set from inventory page" } });
+            setDraft(String(res.data?.quantity_on_hand ?? target));
             setState("saved");
-            queryClient.invalidateQueries({ queryKey: ["admin-inventory"] });
+            onSaved(res.data);
             setTimeout(() => setState("idle"), 1800);
         } catch (err: any) {
-            dirty.current = false;
-            setDraft(String(current));
+            setDraft(String(currentRef.current));
             setState("idle");
             toast.error((err.response?.data?.detail || err.response?.data?.message) || "Couldn't save the stock");
+        } finally {
+            inFlight.current = false;
+            const next = queued.current;
+            queued.current = null;
+            if (next !== null) { void save(next); } else { dirty.current = false; }
         }
     };
+
+    // Anything typed but not yet saved is saved when you leave this row's page
+    // or switch tabs/apps, so a number is never silently dropped.
+    const saveRef = useRef(save);
+    saveRef.current = save;
+    useEffect(() => {
+        const flush = () => { if (dirty.current && !inFlight.current) void saveRef.current(draftRef.current); };
+        const onHide = () => { if (document.visibilityState === "hidden") flush(); };
+        document.addEventListener("visibilitychange", onHide);
+        // Closing or reloading the tab cancels ordinary requests, so send this one with
+        // keepalive. It is safe to repeat: it sets the exact number.
+        const flushHard = () => {
+            if (!dirty.current) return;
+            const n = parseInt(draftRef.current, 10);
+            if (isNaN(n) || n < 0 || n === currentRef.current) return;
+            try {
+                fetch(`${api.defaults.baseURL}/inventory/set/${item.product_id}/${branchId}?quantity=${n}&note=${encodeURIComponent("Set from inventory page")}`, {
+                    method: "POST", keepalive: true,
+                    headers: { Authorization: `Bearer ${localStorage.getItem("access_token") ?? ""}` },
+                }).catch(() => {});
+            } catch { /* nothing more can be done while the page is closing */ }
+        };
+        window.addEventListener("pagehide", flushHard);
+        return () => {
+            document.removeEventListener("visibilitychange", onHide);
+            window.removeEventListener("pagehide", flushHard);
+            if (timer.current) clearTimeout(timer.current);
+            flush();
+        };
+    }, []);
 
     return (
         <div className="inline-flex items-center justify-center gap-1.5">
@@ -85,26 +127,30 @@ function OnHandCell({ item, branchId }: { item: any; branchId: string }) {
                 value={draft}
                 onFocus={(e) => e.currentTarget.select()}
                 onChange={(e) => {
-                    dirty.current = true;
-                    setDraft(e.target.value);
-                    setState("idle");
+                    dirty.current = true; setDraft(e.target.value); setState("idle");
+                    // Saves by itself 2s after you stop typing (safe: it sends the exact number).
                     if (timer.current) clearTimeout(timer.current);
                     const v = e.target.value;
-                    timer.current = setTimeout(() => save(v), 1100);
+                    timer.current = setTimeout(() => { if (!inFlight.current) void save(v); }, 2000);
                 }}
-                onBlur={() => { if (dirty.current) save(draft); }}
-                onKeyDown={(e) => { if (e.key === "Enter") { (e.target as HTMLInputElement).blur(); } }}
+                onBlur={() => { if (dirty.current && !inFlight.current) save(draft); }}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter") { (e.target as HTMLInputElement).blur(); }
+                    if (e.key === "Escape") { dirty.current = false; setDraft(String(currentRef.current)); (e.target as HTMLInputElement).blur(); }
+                }}
                 className="w-20 rounded-xl border border-gray-200 bg-white px-2 py-1.5 text-center text-sm font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-400 print:border-0"
             />
             <span className="w-4 print:hidden">
                 {state === "saving" && <Loader2 size={13} className="animate-spin text-gray-400" />}
                 {state === "saved" && <Check size={14} className="text-green-600" />}
+                {state === "idle" && draft !== String(current) && <span className="block h-2 w-2 rounded-full bg-amber-400" title="Not saved yet - press Enter" />}
             </span>
         </div>
     );
 }
 
 const PAGE_SIZE = 50;
+const VIEW_KEY = "printex-inventory-view";
 const nf = new Intl.NumberFormat("en-US");
 
 export default function AdminInventoryPage() {
@@ -114,20 +160,71 @@ export default function AdminInventoryPage() {
     const showUsd = role === "super_admin" || role === "director";
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState("all");
-    // Links such as the dashboard's "Low" / "Out" buttons arrive as ?status=LOW_STOCK.
-    useEffect(() => {
-        const s = new URLSearchParams(window.location.search).get("status")?.toUpperCase();
-        if (s === "IN_STOCK" || s === "LOW_STOCK" || s === "OUT_OF_STOCK") setFilter(s);
-        const q = new URLSearchParams(window.location.search).get("search");
-        if (q) setSearch(q);
-        const l = new URLSearchParams(window.location.search).get("letter")?.toUpperCase();
-        if (l && (l === "OTHER" || /^[A-Z]$/.test(l))) setLetter(l === "OTHER" ? "other" : l);
-    }, []);
     // "" = every category, "A".."Z" = one register category, "other" = older price-list parts.
     const [letter, setLetter] = useState("");
     const [page, setPage] = useState(1);
-    // A new search, filter, category or branch always starts again from page 1.
-    useEffect(() => { setPage(1); }, [search, filter, selectedBranchId, letter]);
+    // Rows you just edited. They stay on screen where they were even if the edit
+    // makes them drop out of the current filter (e.g. adding stock to a "Low stock" row).
+    const [pinned, setPinned] = useState<Record<string, { item: any; index: number }>>({});
+
+    // Where you were (category, page, search, stock filter) is kept in the address
+    // bar and for this browser tab, so an update, a refresh, or coming back from
+    // another page puts you straight back on the same page of the same category.
+    // Links such as the dashboard's "Low" / "Out" buttons (?status=LOW_STOCK) still win.
+    const [restored, setRestored] = useState(false);
+    const pendingPage = useRef<number | null>(null);
+    useEffect(() => {
+        const sp = new URLSearchParams(window.location.search);
+        let saved: Record<string, string> = {};
+        try { saved = JSON.parse(sessionStorage.getItem(VIEW_KEY) || "{}") || {}; } catch { /* ignore */ }
+        const fromUrl = ["status", "search", "letter", "page"].some((k) => sp.has(k));
+        const get = (k: string) => (fromUrl ? sp.get(k) : saved[k]) ?? "";
+        const st = get("status").toUpperCase();
+        if (st === "IN_STOCK" || st === "LOW_STOCK" || st === "OUT_OF_STOCK") setFilter(st);
+        const q = get("search");
+        if (q) setSearch(q);
+        const l = get("letter").toUpperCase();
+        if (l === "OTHER" || /^[A-Z]$/.test(l)) setLetter(l === "OTHER" ? "other" : l);
+        const pg = parseInt(get("page"), 10);
+        if (pg > 1) pendingPage.current = pg;
+        setRestored(true);
+    }, []);
+
+    // A new search, filter, category or branch starts again from page 1 - but the
+    // very first pass after restoring keeps the page you were on.
+    const viewKey = `${search}|${filter}|${selectedBranchId}|${letter}`;
+    const lastViewKey = useRef<string | null>(null);
+    useEffect(() => {
+        if (!restored || selectedBranchId === null) return;
+        if (lastViewKey.current === null) {
+            lastViewKey.current = viewKey;
+            if (pendingPage.current) { setPage(pendingPage.current); pendingPage.current = null; }
+            return;
+        }
+        if (lastViewKey.current !== viewKey) {
+            lastViewKey.current = viewKey;
+            setPage(1);
+            setPinned({});
+        }
+    }, [restored, selectedBranchId, viewKey]);
+    useEffect(() => { setPinned({}); }, [page]);
+
+    // Write the current view back to the address bar + this tab's memory.
+    useEffect(() => {
+        if (!restored) return;
+        const sp = new URLSearchParams(window.location.search);
+        const put = (k: string, v: string | null) => { if (v) sp.set(k, v); else sp.delete(k); };
+        const view = {
+            letter: letter === "other" ? "other" : letter,
+            search: search || "",
+            status: filter === "all" ? "" : filter,
+            page: page > 1 ? String(page) : "",
+        };
+        (Object.keys(view) as (keyof typeof view)[]).forEach((k) => put(k, view[k] || null));
+        const qs = sp.toString();
+        window.history.replaceState(window.history.state, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+        try { sessionStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch { /* ignore */ }
+    }, [restored, letter, search, filter, page]);
     const [adjustQtys, setAdjustQtys] = useState<Record<string, string>>({});
     const [exporting, setExporting] = useState(false);
 
@@ -146,9 +243,9 @@ export default function AdminInventoryPage() {
             api.get("/inventory/letters", {
                 params: { branch_id: selectedBranchId || undefined, search: search || undefined, stock_status: filter === "all" ? undefined : filter },
             }).then((r) => r.data),
-        enabled: selectedBranchId !== null,
+        enabled: restored && selectedBranchId !== null,
         placeholderData: keepPreviousData,
-        refetchInterval: 15_000,
+        refetchInterval: 10_000,
         refetchOnWindowFocus: true,
     });
     // Choosing a category brings the parts table into view, wherever you are on the page.
@@ -166,7 +263,7 @@ export default function AdminInventoryPage() {
             api.get("/inventory", {
                 params: { limit: PAGE_SIZE, page, ...filters },
             }).then((r) => r.data),
-        enabled: selectedBranchId !== null,
+        enabled: restored && selectedBranchId !== null,
         placeholderData: keepPreviousData,   // keep the old page on screen while the next loads
         // Two people on two different laptops/phones can be looking at the
         // same branch at once. Without this, whoever adjusted stock sees it
@@ -174,7 +271,7 @@ export default function AdminInventoryPage() {
         // screen stays stale until they manually refresh. Polling every 15s
         // plus refetching whenever a device's tab/app regains focus keeps
         // every screen close to live without needing a websocket server.
-        refetchInterval: 15_000,
+        refetchInterval: 10_000,
         refetchOnWindowFocus: true,
     });
 
@@ -184,14 +281,40 @@ export default function AdminInventoryPage() {
     // removed how much and when. Every staff role (including secretary)
     // keeps the same access it already had — this merge doesn't change it.
     const [pendingProductId, setPendingProductId] = useState<string | null>(null);
+
+    const serverItems: any[] = data?.items ?? [];
+    const serverItemsRef = useRef<any[]>([]);
+    serverItemsRef.current = serverItems;
+
+    // After any stock edit: show the saved numbers at once (no flicker back to the
+    // old value while the list reloads), pin the row where it is, and refresh the
+    // list plus the A-Z counts.
+    const applyEdit = (fresh: any) => {
+        if (!fresh?.id) return;
+        const patch = {
+            quantity_on_hand: fresh.quantity_on_hand,
+            quantity_reserved: fresh.quantity_reserved,
+            stock_status: fresh.stock_status,
+        };
+        queryClient.setQueriesData({ queryKey: ["admin-inventory"] }, (old: any) =>
+            old?.items ? { ...old, items: old.items.map((i: any) => (i.id === fresh.id ? { ...i, ...patch } : i)) } : old);
+        const idx = serverItemsRef.current.findIndex((i) => i.id === fresh.id);
+        if (idx >= 0) {
+            const base = serverItemsRef.current[idx];
+            setPinned((p) => ({ ...p, [fresh.id]: { item: { ...base, ...patch }, index: idx } }));
+        }
+        queryClient.invalidateQueries({ queryKey: ["admin-inventory"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-inventory-letters"] });
+    };
+
     const adjustMutation = useMutation({
         mutationFn: ({ productId, delta }: { productId: string; delta: number }) =>
             api.post(`/inventory/adjust/${productId}/${selectedBranchId}`, null, {
                 params: { delta },
             }),
         onMutate: (vars) => setPendingProductId(vars.productId),
-        onSuccess: (_, vars) => {
-            queryClient.invalidateQueries({ queryKey: ["admin-inventory"] });
+        onSuccess: (res, vars) => {
+            applyEdit(res.data);
             toast.success(vars.delta > 0 ? "Stock added" : "Stock deducted");
             setAdjustQtys((p) => ({ ...p, [vars.productId]: "" }));
         },
@@ -199,11 +322,16 @@ export default function AdminInventoryPage() {
         onSettled: () => setPendingProductId(null),
     });
 
-    const items = data?.items ?? [];
-    const total: number = data?.total ?? items.length;
+    const serverIds = new Set(serverItems.map((i) => i.id));
+    const items: any[] = [...serverItems];
+    Object.values(pinned)
+        .filter((p) => !serverIds.has(p.item.id))
+        .sort((a, b) => a.index - b.index)
+        .forEach((p) => items.splice(Math.min(p.index, items.length), 0, p.item));
+    const total: number = data?.total ?? serverItems.length;
     const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     const firstShown = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-    const lastShown = (page - 1) * PAGE_SIZE + items.length;
+    const lastShown = (page - 1) * PAGE_SIZE + serverItems.length;
     // Page numbers to show: first, last and a window around the current page.
     const pageNumbers = Array.from({ length: totalPages }, (_, i) => i + 1)
         .filter((n) => n === 1 || n === totalPages || Math.abs(n - page) <= 2)
@@ -213,6 +341,11 @@ export default function AdminInventoryPage() {
             acc.push(n);
             return acc;
         }, []);
+
+    // A restored or stale page number past the end (the list got shorter) steps back to the last page.
+    useEffect(() => {
+        if (data && page > totalPages) setPage(totalPages);
+    }, [data, page, totalPages]);
 
     const handlePrint = () => window.print();
 
@@ -362,7 +495,7 @@ export default function AdminInventoryPage() {
             )}
 
             {/* Table */}
-            {isLoading ? (
+            {isLoading || !restored ? (
                 <div className="space-y-2">
                     {[1, 2, 3, 4, 5].map((i) => (
                         <div key={i} className="h-16 bg-gray-100 animate-pulse rounded-2xl" />
@@ -410,7 +543,7 @@ export default function AdminInventoryPage() {
                                                 </td>
                                             </tr>
                                         )}
-                                        <tr className="hover:bg-blue-50/40 transition-colors">
+                                        <tr className={`transition-colors ${!serverIds.has(item.id) ? "bg-amber-50/70" : "hover:bg-blue-50/40"}`}>
                                             <td className="px-4 py-3">
                                                 <div className="flex items-center gap-3">
                                                     <PartThumb src={item.product?.thumbnail_url} alt={item.product?.name ?? "Part"} className="h-11 w-11 rounded-xl" />
@@ -419,6 +552,9 @@ export default function AdminInventoryPage() {
                                                         <p className="text-xs text-gray-400 font-mono">
                                                             {item.product?.part_number ? `${item.product.part_number} · ` : ""}{item.product?.sku}
                                                         </p>
+                                                        {!serverIds.has(item.id) && (
+                                                            <p className="text-[10px] font-medium text-amber-600">Updated — no longer matches this filter, kept here until you change the view</p>
+                                                        )}
                                                     </div>
                                                 </div>
                                             </td>
@@ -433,7 +569,7 @@ export default function AdminInventoryPage() {
                                                 )}
                                             </td>
                                             <td className="px-4 py-3 text-center font-bold text-gray-900">
-                                                <OnHandCell item={item} branchId={item.branch_id} />
+                                                <OnHandCell item={item} branchId={item.branch_id} onSaved={applyEdit} />
                                             </td>
                                             <td className="px-4 py-3 text-center text-gray-500">{item.quantity_reserved}</td>
                                             <td className="px-4 py-3 text-center font-bold text-gray-900">{available}</td>

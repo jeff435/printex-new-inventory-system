@@ -1069,3 +1069,65 @@ async def adjust_stock(
         .options(joinedload(InventoryItem.product))
     )
     return result.scalar_one()
+
+
+@inventory_router.post("/set/{product_id}/{branch_id}", response_model=InventoryOut)
+async def set_stock(
+    product_id: str,
+    branch_id: str,
+    quantity: int = Query(..., ge=0),
+    note: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Set the stock on hand to exactly `quantity` ("8 -> 10", "8 -> 3").
+
+    Typing a count on the inventory page used to be sent as a difference worked
+    out in the browser from whatever number it last saw. If the same save went
+    out twice, or another phone/laptop changed the part in the meantime, the
+    difference landed on a different base and the stock ended up somewhere
+    random. Here the server locks the row, works the difference out from the real
+    current number, and stores exactly the number that was typed - sending the
+    same request twice is harmless. The ledger still records who changed it and
+    by how much.
+    """
+    result = await db.execute(
+        select(InventoryItem)
+        .where(InventoryItem.product_id == product_id, InventoryItem.branch_id == branch_id)
+        .with_for_update()
+    )
+    item = result.scalar_one_or_none()
+    if not item:
+        item = InventoryItem(
+            id=str(uuid.uuid4()),
+            product_id=product_id,
+            branch_id=branch_id,
+            quantity_on_hand=0,
+            quantity_reserved=0,
+        )
+        db.add(item)
+        await db.flush()
+
+    delta = quantity - item.quantity_on_hand
+    if delta != 0:
+        item.quantity_on_hand = quantity
+        item.update_stock_status()
+        db.add(StockMovement(
+            id=str(uuid.uuid4()),
+            product_id=product_id,
+            branch_id=branch_id,
+            quantity_delta=delta,
+            quantity_after=quantity,
+            reason=StockMovementReason.STOCK_TAKE,
+            note=note,
+            user_id=current_user.id,
+        ))
+        await db.commit()
+
+    result = await db.execute(
+        select(InventoryItem)
+        .where(InventoryItem.product_id == product_id, InventoryItem.branch_id == branch_id)
+        .options(joinedload(InventoryItem.product))
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one()

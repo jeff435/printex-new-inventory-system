@@ -48,7 +48,8 @@ const STATUS_COLORS: Record<string, string> = {
     expired: "bg-amber-100 text-amber-700",
     void: "bg-red-100 text-red-700",
 };
-const STATUS_OPTIONS = ["draft", "sent", "accepted", "paid", "expired", "void"];
+// "Accepted" and "Converted" are retired: a sent invoice goes straight to Paid.
+const STATUS_OPTIONS = ["draft", "sent", "paid", "expired", "void"];
 
 const STATUS_HEX: Record<string, string> = {
     draft: "#94a3b8", sent: "#3b82f6", accepted: "#14b8a6", paid: "#16a34a", expired: "#f59e0b", void: "#ef4444",
@@ -1480,7 +1481,7 @@ export default function ProformaInvoicesPage() {
                                                     }}
                                                     className={`${inp} w-auto py-1.5`}
                                                 >
-                                                    {STATUS_OPTIONS.map((s) => (
+                                                    {(STATUS_OPTIONS.includes(inv.status) ? STATUS_OPTIONS : [inv.status, ...STATUS_OPTIONS]).map((s) => (
                                                         <option key={s} value={s} disabled={s === "paid" && !["sent", "accepted", "paid"].includes(inv.status)}>
                                                             {s}{s === "paid" && !["sent", "accepted", "paid"].includes(inv.status) ? " (send it first)" : ""}
                                                         </option>

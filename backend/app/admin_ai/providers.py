@@ -11,12 +11,16 @@ which took /auth/login down with it on any fresh deploy. Every client here
 is built lazily and only raises when someone actually tries to use the
 missing one.
 """
+import asyncio
+import logging
 import os
 import re
 import time
 import httpx
 from groq import AsyncGroq
 from fastapi import HTTPException
+
+logger = logging.getLogger("printex.admin_ai.providers")
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_MODEL = "llama-3.3-70b-versatile"
@@ -40,12 +44,18 @@ def _clean_key(raw: str) -> str:
 
 
 GEMINI_API_KEY = _clean_key(os.getenv("GEMINI_API_KEY", ""))
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
-# Google retires models regularly (gemini-2.5-flash now answers 404). Try the
-# configured model first, then these current aliases, moving on when one is
-# retired (404), rate-limited (429) or overloaded (503).
-GEMINI_FALLBACKS = ["gemini-flash-latest", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash"]
+# Fastest-and-smartest first. Measured against the live API: gemini-3.5-flash ~3s,
+# gemini-3.1-flash-lite ~1.6s, gemini-flash-lite-latest ~0.8s — while the
+# "gemini-flash-latest" alias often hangs for the full timeout, which made every
+# step of every answer wait 20s. It is kept only as the very last resort.
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+GEMINI_FALLBACKS = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+# A model that retired (404), rate-limited (429), overloaded (5xx) or hung is
+# skipped for this long, so one bad model costs the chat a single wait — not one
+# per step, per message.
+GEMINI_COOLDOWN_SECONDS = 600
+_gemini_bad_until: dict[str, float] = {}
 
 # Ollama runs a real open-source model directly on your own machine — free,
 # no signup, no API key, and works with the internet fully disconnected
@@ -110,6 +120,71 @@ async def _openai_compatible_call(base_url: str, api_key: str, model: str, messa
     return data["choices"][0]["message"]
 
 
+GEMINI_HEDGE_SECONDS = 5  # a model silent this long gets a second model racing it
+
+
+async def _gemini_race(messages: list[dict], tools: list[dict] | None) -> dict:
+    """Ask Gemini with a safety net. The preferred model goes first; if it hasn't
+    answered within GEMINI_HEDGE_SECONDS (or it fails) the next model is started
+    alongside it, and whoever answers first wins — the rest are cancelled. One
+    slow or rate-limited model therefore costs seconds, never the whole chat.
+    Models that fail or hang are benched for GEMINI_COOLDOWN_SECONDS."""
+    deadline = time.monotonic() + 45
+    order = list(dict.fromkeys([GEMINI_MODEL, *GEMINI_FALLBACKS]))
+    now = time.monotonic()
+    order.sort(key=lambda m: _gemini_bad_until.get(m, 0) > now)  # healthy first, benched last
+    queue = list(order)
+    pending: dict[asyncio.Task, str] = {}
+    last: Exception | None = None
+
+    async def one(model: str, left: float) -> dict:
+        started = time.monotonic()
+        try:
+            msg = await _openai_compatible_call(GEMINI_BASE_URL, GEMINI_API_KEY, model, messages, tools, timeout=min(25, left))
+        except httpx.HTTPStatusError as exc:
+            logger.warning("gemini %s -> HTTP %s after %.1fs", model, exc.response.status_code, time.monotonic() - started)
+            # 400 usually means a thought signature from a different model — not this model's fault.
+            if exc.response.status_code in (404, 429, 500, 502, 503, 504):
+                _gemini_bad_until[model] = time.monotonic() + GEMINI_COOLDOWN_SECONDS
+            raise
+        except httpx.TimeoutException:
+            logger.warning("gemini %s timed out after %.1fs", model, time.monotonic() - started)
+            _gemini_bad_until[model] = time.monotonic() + GEMINI_COOLDOWN_SECONDS
+            raise
+        _gemini_bad_until.pop(model, None)
+        if time.monotonic() - started > 8:
+            logger.warning("gemini %s was slow: %.1fs", model, time.monotonic() - started)
+        return msg
+
+    def launch() -> bool:
+        left = deadline - time.monotonic()
+        if not queue or left < 3:
+            return False
+        model = queue.pop(0)
+        pending[asyncio.create_task(one(model, left))] = model
+        return True
+
+    try:
+        launch()
+        while pending:
+            done, _ = await asyncio.wait(
+                list(pending), timeout=GEMINI_HEDGE_SECONDS if queue else None, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                pending.pop(task, None)
+                try:
+                    return task.result()
+                except Exception as exc:  # noqa: BLE001 - try the next model
+                    last = exc
+            # Slow (nobody finished in time) or a model just failed: bring the next one in now.
+            launched = launch()
+            if not pending and not launched:
+                break
+    finally:
+        for task in pending:
+            task.cancel()
+    raise last or RuntimeError("Gemini did not respond")
+
+
 async def create_completion(provider: str, messages: list[dict], tools: list[dict] | None = None) -> dict:
     """Returns a plain dict shaped like OpenAI's
     choices[0].message {content, tool_calls} — the one normalization point
@@ -131,21 +206,7 @@ async def create_completion(provider: str, messages: list[dict], tools: list[dic
                 detail="Gemini isn't configured on this server yet — get a free key at "
                        "https://aistudio.google.com/apikey, set GEMINI_API_KEY, and restart the backend.",
             )
-        last: Exception | None = None
-        deadline = time.monotonic() + 50  # whole chain, so the chat never hangs on a busy Gemini
-        for model in dict.fromkeys([GEMINI_MODEL, *GEMINI_FALLBACKS]):
-            left = deadline - time.monotonic()
-            if left < 3:
-                break
-            try:
-                return await _openai_compatible_call(GEMINI_BASE_URL, GEMINI_API_KEY, model, messages, tools, timeout=min(20, left))
-            except httpx.HTTPStatusError as exc:
-                last = exc
-                if exc.response.status_code not in (404, 429, 500, 503):
-                    raise
-            except httpx.TimeoutException as exc:
-                last = exc
-        raise last or RuntimeError("Gemini did not respond")
+        return await _gemini_race(messages, tools)
 
     if provider == "ollama":
         if not OLLAMA_ENABLED:

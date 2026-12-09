@@ -5,7 +5,7 @@ secretary / super_admin user chatting with it (see admin_ai.router) — this
 assistant never has more access than the human using it, it just saves
 them clicking through the UI to get the answer or make the change.
 
-add_product is the one tool that WRITES data. It's still gated to the same
+Write tools (add_product, adjust_stock, update_part, categories, proforma invoices) are gated to the same
 three roles that already have Add Product access in the normal UI (see
 require_catalog_manager in app.products.router) — the assistant isn't
 granted any capability a director/secretary/admin didn't already have
@@ -69,24 +69,6 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "limit": {"type": "integer", "description": "Max results, default 8."},
                 },
                 "required": ["query"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "add_product",
-            "description": "Create a new product in the catalogue. Only call this once you have a clear name and price confirmed by the user — never invent a price.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string"},
-                    "sku": {"type": "string"},
-                    "part_number": {"type": "string"},
-                    "price_kes": {"type": "number", "description": "Price in whole KES (not cents) — e.g. 1500 for KSh 1,500."},
-                    "description": {"type": "string"},
-                },
-                "required": ["name", "sku", "price_kes"],
             },
         },
     },
@@ -188,14 +170,14 @@ def _tokens(query: str) -> list[str]:
 
 
 async def _is_privileged(db: AsyncSession, user_id: str | None) -> bool:
-    """The assistant has always been open to all three staff roles (super_admin,
-    director, secretary) with the same data — the roles are unchanged — so any
-    signed-in staff member gets prices, invoices and payments. An unknown user
-    id still fails closed."""
+    """Same rule as the rest of the app: only the super admin and directors see
+    prices, stock value, payments and every user's invoices. A secretary gets
+    stock and part information only — and just the invoices they raised
+    themselves. An unknown user id fails closed."""
     if not user_id:
         return False
     role = (await db.execute(select(User.role).where(User.id == user_id))).scalar_one_or_none()
-    return role in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.SECRETARY)
+    return role in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR)
 
 
 def _stock_status(qty: int, reserved: int, reorder: int) -> str:
@@ -222,7 +204,7 @@ async def get_dashboard_stats(db: AsyncSession, user_id: str | None = None, days
         select(Product.price_kes, Product.buying_price_usd, Product.needs_pricing,
                func.coalesce(inv.c.qty, 0), func.coalesce(inv.c.reserved, 0), func.coalesce(inv.c.rp, 0))
         .outerjoin(inv, inv.c.pid == Product.id)
-        .where(Product.status == ProductStatus.ACTIVE)
+        # every part, like the dashboards (see analytics.stock_report) — so the numbers agree everywhere
     )).all()
     in_stock = low = out = units = unpriced = 0
     value = 0
@@ -409,7 +391,7 @@ async def list_low_stock(db: AsyncSession, user_id: str | None = None, kind: str
         select(Product, func.coalesce(inv.c.qty, 0), func.coalesce(inv.c.reserved, 0), func.coalesce(inv.c.rp, 0))
         .outerjoin(inv, inv.c.pid == Product.id)
         .options(selectinload(Product.category))
-        .where(Product.status == ProductStatus.ACTIVE)
+        # every part, like the dashboards
     )).all()
     want = {"low": {"low_stock"}, "out": {"out_of_stock"}}.get((kind or "both").lower(), {"low_stock", "out_of_stock"})
     hits = [r for r in rows if _stock_status(r[1], r[2], r[3]) in want]
@@ -418,24 +400,6 @@ async def list_low_stock(db: AsyncSession, user_id: str | None = None, kind: str
         "kind": kind, "total": len(hits),
         "parts": [_part_row(p, q, rs, rp, privileged) for p, q, rs, rp in hits[: max(1, min(int(limit or 15), 40))]],
     }
-
-
-async def add_product(db: AsyncSession, name: str, sku: str, price_kes: float, part_number: str | None = None, description: str | None = None) -> dict:
-    import uuid
-
-    existing = (await db.execute(select(Product.id).where(Product.sku == sku))).scalar_one_or_none()
-    if existing:
-        return {"error": f"A product with SKU '{sku}' already exists — pick a different SKU or update the existing product instead."}
-
-    product = Product(
-        id=str(uuid.uuid4()), sku=sku, name=name, part_number=part_number,
-        slug=name.lower().replace(" ", "-")[:80] + "-" + str(uuid.uuid4())[:6],
-        description=description, price_kes=int(round(price_kes * 100)),
-        status=ProductStatus.ACTIVE,
-    )
-    db.add(product)
-    await db.commit()
-    return {"created": True, "product_id": product.id, "name": name, "sku": sku, "price_kes": price_kes}
 
 
 async def detect_data_errors(db: AsyncSession) -> dict:
@@ -533,24 +497,21 @@ async def get_memories(db: AsyncSession, user_id: str, limit: int = 20) -> list[
 
 
 async def _resolve_part(db: AsyncSession, ref: str):
-    """SKU, part number (dots/dashes ignored) or name -> (product, None) or (None, [candidates])."""
-    import re
-    ref = (ref or "").strip()
-    if not ref:
-        return None, []
-    norm = lambda v: re.sub(r"[^a-z0-9]", "", (v or "").lower())  # noqa: E731
-    rows = (await db.execute(select(Product))).scalars().all()
-    for p in rows:
-        if ref.lower() in ((p.id or "").lower(), (p.sku or "").lower()):
-            return p, None
-    n = norm(ref)
-    exact = [p for p in rows if n and (norm(p.part_number) == n or norm(p.name) == n)]
-    if len(exact) == 1:
-        return exact[0], None
-    pool = exact or [p for p in rows if n and (n in norm(p.name) or n in norm(p.part_number))]
-    if len(pool) == 1:
-        return pool[0], None
-    return None, pool[:8]
+    """SKU, part number (dots/dashes ignored), exact name or a few words of the
+    name -> (product, None) or (None, [candidates]). One indexed query instead
+    of loading the whole catalogue (see admin_ai.actions.resolve_part)."""
+    from app.admin_ai.actions import resolve_part
+    prod, options = await resolve_part(db, ref)
+    return (prod, None) if prod else (None, options)
+
+
+async def get_inventory_insights(db: AsyncSession, user_id: str | None = None) -> dict:
+    from app.analytics import inventory_insights
+    data = await inventory_insights.build(db, show_price=await _is_privileged(db, user_id))
+    # Keep what the model reads short: top rows only, no weekly arrays per part.
+    for key in ("movers", "radar"):
+        data[key] = [{k: v for k, v in r.items() if k not in ("series", "thumbnail_url", "product_id")} for r in data[key][:8]]
+    return data
 
 
 async def find_part_images(query: str) -> dict:
@@ -585,7 +546,6 @@ TOOL_IMPLEMENTATIONS = {
     "get_payments_summary": get_payments_summary,
     "search_products": search_products,
     "list_low_stock": list_low_stock,
-    "add_product": add_product,
     "detect_data_errors": detect_data_errors,
     "search_alibaba": search_alibaba,
     "search_google": search_google,
@@ -593,3 +553,42 @@ TOOL_IMPLEMENTATIONS = {
     "find_part_images": find_part_images,
     "set_part_image": set_part_image,
 }
+
+
+# ── actions the assistant can perform (see admin_ai.actions) ─────────────────
+from app.admin_ai import actions as _actions  # noqa: E402
+
+add_product = _actions.add_product
+TOOL_SCHEMAS.extend(_actions.ACTION_SCHEMAS)
+TOOL_SCHEMAS.append({
+    "type": "function",
+    "function": {
+        "name": "add_product",
+        "description": "Create a new part. Needs a name; everything else is optional. The SKU is generated automatically, so never invent one. Prices are whole units (price_kes 1500 = KSh 1,500; buying_price_usd 13 = $13) and only directors/the administrator may set them. 'initial_stock' books opening stock. Don't invent a price — if the user didn't give one, leave it out.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string"},
+                "part_number": {"type": "string"},
+                "price_kes": {"type": "number"},
+                "buying_price_usd": {"type": "number"},
+                "category": {"type": "string", "description": "Name of an existing category."},
+                "description": {"type": "string"},
+                "initial_stock": {"type": "integer"},
+            },
+            "required": ["name"],
+        },
+    },
+})
+TOOL_IMPLEMENTATIONS.update({
+    "add_product": _actions.add_product,
+    "adjust_stock": _actions.adjust_stock,
+    "update_part": _actions.update_part,
+    "list_categories": _actions.list_categories,
+    "create_category": _actions.create_category,
+    "create_proforma_invoice": _actions.create_proforma_invoice,
+    "set_invoice_status": _actions.set_invoice_status,
+    "get_part_history": _actions.get_part_history,
+    "list_parts": _actions.list_parts,
+    "get_inventory_insights": get_inventory_insights,
+})

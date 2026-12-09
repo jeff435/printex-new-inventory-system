@@ -679,6 +679,27 @@ async def export_stock_value_pdf(
     )
 
 
+@router.get("/inventory-insights")
+async def get_inventory_insights(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_secretary),
+    branch_id: Optional[str] = Query(None),
+):
+    """Everything the analytics dashboard on the Inventory page draws: KPI tiles,
+    weekly stock movement, stock by category, fast movers and the replenishment
+    radar. Prices / stock value / cost only for directors and the super admin."""
+    import asyncio
+    from app.analytics import inventory_insights
+
+    show_price = current_user.role in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR)
+    # The part list and the movement ledger are independent — fetch them together.
+    rows, (moves,) = await asyncio.gather(
+        stock_report.build_rows(db, show_price, branch_id),
+        fetch_parallel(inventory_insights.movement_statement(branch_id=branch_id)),
+    )
+    return inventory_insights.assemble(rows, moves, show_price)
+
+
 @router.get("/stock-status", response_model=StockStatusReport)
 async def get_stock_status(
     db: AsyncSession = Depends(get_db),

@@ -5,7 +5,8 @@ import { api } from "@/lib/api";
 import { useAdminBranchStore, useAuthStore } from "@/stores";
 import toast from "react-hot-toast";
 import PartThumb from "@/components/admin/PartThumb";
-import { Search, Plus, Minus, Printer, FileSpreadsheet, Loader2, AlertTriangle, PackageX, Check } from "lucide-react";
+import InventoryAnalytics from "@/components/admin/InventoryAnalytics";
+import { Search, Plus, Minus, Printer, FileSpreadsheet, Loader2, Check } from "lucide-react";
 
 type StockStatus = "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
 
@@ -165,8 +166,6 @@ export default function AdminInventoryPage() {
     });
 
     const items = data?.items ?? [];
-    const lowStockCount = items.filter((i: any) => String(i.stock_status).toUpperCase() === "LOW_STOCK").length;
-    const outOfStockCount = items.filter((i: any) => String(i.stock_status).toUpperCase() === "OUT_OF_STOCK").length;
 
     const handlePrint = () => window.print();
 
@@ -206,30 +205,18 @@ export default function AdminInventoryPage() {
                 <p className="text-xs text-gray-500">Generated {new Date().toLocaleString()}</p>
             </div>
 
-            {/* Low/out of stock quick summary — useful for analysing stock at a glance */}
-            <div className="grid grid-cols-2 gap-3 print:hidden">
-                <div className="admin-card p-4 flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-yellow-100 flex items-center justify-center flex-shrink-0">
-                        <AlertTriangle size={16} className="text-yellow-600" />
-                    </div>
-                    <div>
-                        <p className="text-lg font-bold text-gray-900">{lowStockCount}</p>
-                        <p className="text-xs text-gray-500">Low stock (in view)</p>
-                    </div>
-                </div>
-                <div className="admin-card p-4 flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-red-100 flex items-center justify-center flex-shrink-0">
-                        <PackageX size={16} className="text-red-600" />
-                    </div>
-                    <div>
-                        <p className="text-lg font-bold text-gray-900">{outOfStockCount}</p>
-                        <p className="text-xs text-gray-500">Out of stock (in view)</p>
-                    </div>
-                </div>
-            </div>
+            {/* Analytics dashboard: health, weekly movement, categories, fast movers, replenishment radar */}
+            <InventoryAnalytics
+                branchId={selectedBranchId}
+                onPickPart={(sku) => {
+                    setSearch(sku);
+                    setFilter("all");
+                    document.getElementById("inventory-table")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+            />
 
             {/* Toolbar */}
-            <div className="admin-toolbar flex items-center gap-3 flex-wrap print:hidden">
+            <div id="inventory-table" className="admin-toolbar flex items-center gap-3 flex-wrap print:hidden">
                 <div className="relative flex-1 min-w-[200px]">
                     <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                     <input

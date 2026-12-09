@@ -11,6 +11,7 @@ and it never depends on a third-party service being up, configured, or paid
 for. Anything it doesn't recognise as a command is treated as a PART SEARCH, so
 typing just "solenoid valve" or "M2.184.1111" works.
 """
+import contextvars
 import re
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,7 +26,13 @@ HELP_TEXT = (
     "• \"stats\" — stock and proforma overview\n"
     "• \"invoices\" — recent proforma invoices\n"
     "• \"issues\" — scan for data problems\n"
-    "• \"add product <name>, sku <SKU>, price <number>\" — create a part\n"
+    "• \"add product <name>, price <number>\" — create a part (SKU is automatic)\n"
+    "• \"add 20 units to <part>\" / \"remove 5 <part>\" / \"set <part> to 40\" — change stock\n"
+    "• \"set price of <part> to 1500\" — change a selling price (directors & admins)\n"
+    "• \"create category <name>\" / \"categories\" — add or list categories\n"
+    "• \"create invoice for <customer>: 2 x <part>, 5 x <part>\" — raise a proforma invoice\n"
+    "• \"mark PI-000012 as sent\" — change an invoice's status\n"
+    "• \"re-order list\" / \"analytics\" — what to buy next and how stock is moving\n"
     "• \"remember that …\" — I'll keep that preference\n"
     "\nOffline mode needs no AI key — it reads your system's real data directly. "
     "For open-ended web or supplier research, switch the model picker to Gemini, Groq or xAI once configured."
@@ -145,6 +152,173 @@ async def _image_commands(raw: str, db, user_id):
     return None
 
 
+
+# ── actions (offline mode performs the same tasks as the AI model) ───────────
+# In "strict" mode (the instant path used before the AI model — see fast_reply)
+# a command is only carried out when it is completely unambiguous. Anything
+# unclear — a pronoun like "the first one", several matching parts, an error —
+# is handed to the AI model instead, which has the conversation to work from.
+_STRICT: contextvars.ContextVar[bool] = contextvars.ContextVar("printex_mock_strict", default=False)
+
+
+class _Defer(Exception):
+    """Strict mode: not safe to answer instantly — let the AI model handle it."""
+
+
+_PRONOUN_REF = re.compile(
+    r"^(?:the\s+)?(?:first|second|third|last|previous|same|that|this|it|them|those|these|one)(?:\s+(?:one|part|item))?$", re.I)
+
+
+def _clean_ref(text: str) -> str:
+    ref = (text or "").strip(" .?!,;:\"'")
+    if _STRICT.get() and (not ref or _PRONOUN_REF.match(ref)):
+        raise _Defer()
+    return ref
+
+
+def _fmt_action(res: dict) -> str:
+    if _STRICT.get() and res.get("error"):
+        raise _Defer()
+    if res.get("error"):
+        extra = ""
+        if res.get("matches"):
+            extra = "\n" + "\n".join(f"  • {m['name']} — {m['sku']}{' · ' + m['part_number'] if m['part_number'] else ''}" for m in res["matches"])
+            extra += "\nTell me which one (the SKU is the surest)."
+        return f"{res['error']}{extra}"
+    if res.get("message"):
+        return res["message"]
+    if "before" in res and "after" in res:
+        word = {"out_of_stock": "OUT OF STOCK", "low_stock": "LOW", "in_stock": "in stock"}.get(res.get("stock_status"), "")
+        return (f"Done — {res['part']} ({res.get('part_number') or res['sku']}): {res['before']} → {res['after']} on hand "
+                f"({res['change']:+d}){' · ' + word if word else ''}.")
+    if "changed" in res:
+        lines = [f"Updated {res['part']} ({res['sku']}):"]
+        for k, v in res["changed"].items():
+            lines.append(f"  • {k.replace('_', ' ')}: {v['from']} → {v['to']}")
+        return "\n".join(lines)
+    if "pi_number" in res and "lines" in res:
+        lines = [f"Created {res['pi_number']} for {res['customer']} — total {_fmt_kes(res['total_kes'])} incl. VAT {_fmt_kes(res['vat_kes'])}."]
+        lines += [f"  • {int(l['quantity']) if float(l['quantity']).is_integer() else l['quantity']} × {l['part']}" for l in res["lines"]]
+        lines += [f"⚠ {w}" for w in res.get("warnings", [])]
+        lines.append(res["stock_note"])
+        return "\n".join(lines)
+    if "pi_number" in res:
+        return f"{res['pi_number']}: {res['from']} → {res['to']}. {res.get('note', '')}".strip()
+    if "category" in res:
+        return f"Created category {res['letter']} — {res['category']}."
+    if res.get("created"):
+        extra = f" Opening stock: {res['opening_stock']}." if res.get("opening_stock") is not None else ""
+        return f"Added \"{res['name']}\" (SKU {res['sku']}){' at ' + _fmt_kes(res['price_kes']) if res.get('price_kes') else ''}.{extra}" + (f" {res['note']}" if res.get("note") else "")
+    return "Done."
+
+
+async def _action_commands(raw: str, msg: str, db, user_id):
+    """Stock / price / category / invoice commands. Returns a reply, or None when the text isn't one."""
+    from app.admin_ai import actions as act
+
+    if not user_id:
+        return None
+
+    # categories
+    m = re.match(r"^(?:please\s+)?(?:add|create|make|new)\s+(?:a\s+)?(?:new\s+)?categor(?:y|ies)\s*[:\-]?\s*(.+)$", raw, re.I)
+    if m:
+        return _fmt_action(await act.create_category(db, user_id, _clean_ref(m.group(1))))
+    if re.fullmatch(r"(?:show |list |what are (?:the |our )?)?(?:my |our |all )?categories[?!. ]*", msg):
+        data = await act.list_categories(db)
+        return "Categories:\n" + "\n".join(f"  {c['letter']} — {c['name']} ({c['parts']} parts)" for c in data["categories"])
+
+    # new part
+    m = re.match(r"^(?:please\s+)?(?:add|create)\s+(?:a\s+)?(?:new\s+)?(?:product|part)\s+(.+)$", raw, re.I)
+    if m:
+        rest = m.group(1)
+        price_m = re.search(r"(?:,|\s)\s*price\s*(?:of|is|:)?\s*(?:ksh|kes)?\s*([\d,]+(?:\.\d+)?)", rest, re.I)
+        sku_m = re.search(r"(?:,|\s)\s*sku\s*[:=]?\s*([A-Za-z0-9\-_]+)", rest, re.I)
+        cat_m = re.search(r"(?:,|\s)\s*(?:in\s+)?category\s*[:=]?\s*([^,]+)", rest, re.I)
+        name = re.split(r"\s*,|\s+price\b|\s+sku\b|\s+category\b|\s+in category\b", rest, 1, flags=re.I)[0]
+        return _fmt_action(await t.add_product(
+            db, name=_clean_ref(name), sku=sku_m.group(1) if sku_m else None,
+            price_kes=float(price_m.group(1).replace(",", "")) if price_m else 0, user_id=user_id,
+            category=_clean_ref(cat_m.group(1)) if cat_m else None))
+
+    # invoice status
+    m = re.search(r"\b(?:mark|set|change|make)\s+(?:proforma\s+|invoice\s+)?(?:pi[-\s]?)?(\d{1,6})\s+(?:as\s+|to\s+)?(draft|sent|accepted|expired|converted|void)\b", raw, re.I)
+    if not m:
+        m = re.search(r"\b(void|cancel)\s+(?:proforma\s+|invoice\s+)?(?:pi[-\s]?)?(\d{1,6})\b", raw, re.I)
+        if m:
+            return _fmt_action(await act.set_invoice_status(db, user_id, m.group(2), "void"))
+    else:
+        return _fmt_action(await act.set_invoice_status(db, user_id, m.group(1), m.group(2)))
+
+    # raise an invoice:  create invoice for ACME: 2 x part, 3 x part
+    m = re.match(r"^(?:please\s+)?(?:create|raise|make|generate|prepare|draft)\s+(?:a\s+|an\s+)?(?:new\s+)?(?:proforma\s+)?(?:invoice|pi)\s+for\s+(.+?)\s*(?::|\bwith\b|\bof\b|\bfor the following\b|-)\s*(.+)$", raw, re.I)
+    if m:
+        customer, lines_text = _clean_ref(m.group(1)), m.group(2)
+        items = []
+        for chunk in re.split(r"\s*(?:,|;|\band\b|\n)\s*", lines_text):
+            lm = re.match(r"^\s*(\d+(?:\.\d+)?)\s*(?:x|×|units?|pcs|pieces)?\s*(?:of\s+)?(.+?)\s*$", chunk, re.I)
+            if lm and _clean_ref(lm.group(2)):
+                items.append({"part": _clean_ref(lm.group(2)), "quantity": float(lm.group(1))})
+        if not items:
+            return "Tell me the parts and quantities, e.g. \"create invoice for Acme Ltd: 2 x rubber sucker, 5 x solenoid valve\"."
+        disc_m = re.search(r"(\d+(?:\.\d+)?)\s*%\s*discount", raw, re.I)
+        return _fmt_action(await act.create_proforma_invoice(
+            db, user_id, customer, items, discount_pct=float(disc_m.group(1)) if disc_m else 0))
+
+    # price
+    m = re.search(r"\b(?:set|change|update|make)\s+(?:the\s+)?(buying\s+|usd\s+|cost\s+)?price\s+(?:of|for)\s+(.+?)\s+(?:to|at|=)\s*(?:ksh|kes|usd|\$)?\s*([\d,]+(?:\.\d+)?)\s*(usd|dollars?|\$)?\s*$", raw, re.I)
+    if m:
+        value = float(m.group(3).replace(",", ""))
+        usd = bool(m.group(1)) or bool(m.group(4))
+        kwargs = {"buying_price_usd": value} if usd else {"price_kes": value}
+        return _fmt_action(await act.update_part(db, user_id, _clean_ref(m.group(2)), **kwargs))
+
+    # stock: set exact count
+    m = re.search(r"\b(?:set|make|change|update)\s+(?:the\s+)?(?:stock|count|quantity|qty)?\s*(?:of\s+)?(.+?)\s+(?:stock\s+)?(?:to|=)\s*(\d+)\s*(?:units?|pcs|pieces)?\s*$", raw, re.I)
+    if m and not re.search(r"price|category|name", m.group(1), re.I):
+        return _fmt_action(await act.adjust_stock(db, user_id, _clean_ref(m.group(1)), set_to=int(m.group(2))))
+    m = re.search(r"\b(?:we (?:counted|have)|stock of|count of)\s+(.+?)\s+(?:is|=|as)\s*(\d+)\b", raw, re.I)
+    if m:
+        return _fmt_action(await act.adjust_stock(db, user_id, _clean_ref(m.group(1)), set_to=int(m.group(2))))
+
+    # stock: add / receive
+    m = re.match(r"^(?:please\s+)?(?:add|put|receive[d]?|restock|got|stock up)\s+(\d+)\s*(?:units?|pcs|pieces|of)?\s*(?:of\s+|to\s+|for\s+|on\s+)?(.+)$", raw, re.I)
+    if m:
+        received = bool(re.match(r"^(?:please\s+)?(?:receive|restock|got|stock up)", raw, re.I))
+        return _fmt_action(await act.adjust_stock(
+            db, user_id, _clean_ref(re.sub(r"\s+(?:to|in|into)\s+stock$", "", m.group(2), flags=re.I)), change=int(m.group(1)),
+            reason="received" if received else "correction"))
+    # stock: remove
+    m = re.match(r"^(?:please\s+)?(?:remove|deduct|take out|take|subtract|minus|sold|used?)\s+(\d+)\s*(?:units?|pcs|pieces|of)?\s*(?:of\s+|from\s+)?(.+)$", raw, re.I)
+    if m:
+        return _fmt_action(await act.adjust_stock(db, user_id, _clean_ref(re.sub(r"\s+from\s+stock$", "", m.group(2), flags=re.I)), change=-int(m.group(1))))
+
+    # history
+    m = re.search(r"\b(?:history|movements?)\s+(?:of|for)\s+(.+)$", raw, re.I)
+    if m:
+        data = await act.get_part_history(db, user_id, _clean_ref(m.group(1)))
+        if data.get("error"):
+            return _fmt_action(data)
+        if not data["movements"]:
+            return f"No stock movements recorded for {data['part']} yet."
+        return f"Recent movements for {data['part']}:\n" + "\n".join(
+            f"  • {x['when'][:16].replace('T', ' ')} · {x['change']:+d} → {x['after']} · {x['reason']}{(' · ' + x['note']) if x.get('note') else ''}" for x in data["movements"])
+
+    # analytics / re-order list
+    if re.search(r"re-?order list|what (?:should|do) (?:i|we) (?:re-?order|buy|order)|analytics|insights|fast(?:est)? movers?|best sellers?", msg)             and (not _STRICT.get() or len(msg.split()) <= 7):
+        d = await t.get_inventory_insights(db, user_id=user_id)
+        k = d["kpis"]
+        lines = [f"Stock health: {k['health_pct']}% of {k['parts']} parts are in stock — {k['low_stock']} low, {k['out_of_stock']} out.",
+                 f"Last 4 weeks: {k['moved_out_4w']:,} units moved out, {k['received_4w']:,} received."]
+        if d["movers"]:
+            lines.append("Fastest movers:")
+            lines += [f"  • {m['name']} — {m['out_4w']} out in 4 weeks, {m['on_hand']} left" for m in d["movers"][:5]]
+        if d["radar"]:
+            lines.append("Re-order first:")
+            lines += [f"  • {r['name']} — {r['on_hand']} on hand (reorder at {r['reorder_point']}){', ' + str(r['cover_days']) + ' days of cover' if r['cover_days'] is not None else ''} → suggest {r['suggested_qty']}" for r in d["radar"][:8]]
+        return "\n".join(lines)
+    return None
+
+
 async def run_mock(message: str, db: AsyncSession, user_id: str | None = None) -> str:
     raw = message.strip()
     msg = raw.lower()
@@ -164,6 +338,11 @@ async def run_mock(message: str, db: AsyncSession, user_id: str | None = None) -
         await t.save_memory(db, user_id=user_id, content=content)
         return f"Got it, I'll remember: \"{content}\". It's saved, and a real AI model will use it in future conversations."
 
+    # ── do things: stock, prices, categories, invoices ─────────────────────
+    action_reply = await _action_commands(raw, msg, db, user_id)
+    if action_reply is not None:
+        return action_reply
+
     # ── photos: find on the web / attach to a part ─────────────────────────
     img_reply = await _image_commands(raw, db, user_id)
     if img_reply is not None:
@@ -176,11 +355,12 @@ async def run_mock(message: str, db: AsyncSession, user_id: str | None = None) -
             return "Nothing is out of stock right now."
         return f"{data['total']} part(s) are out of stock:\n" + "\n".join(_line(p) for p in data["parts"])
     if re.search(r"low stock|running low|reorder|re-order|restock|running out|need(?:s)? (?:ordering|re-?stocking)", msg):
-        data = await t.list_low_stock(db, user_id=user_id, kind="both")
+        data = await t.list_low_stock(db, user_id=user_id, kind="both", limit=10)
         if not data["total"]:
             return "Everything is comfortably stocked."
         shown = len(data["parts"])
-        extra = f"\n  …and {data['total'] - shown} more." if data["total"] > shown else ""
+        extra = (f"\n  …and {data['total'] - shown} more. See them all on the Inventory page (filter: Low stock / Out of stock), "
+                 "or ask \"what should I re-order first?\" for the priority list.") if data["total"] > shown else ""
         return f"{data['total']} part(s) are low or out of stock (lowest first):\n" + "\n".join(_line(p) for p in data["parts"]) + extra
 
     # ── overview numbers ────────────────────────────────────────────────────
@@ -229,21 +409,6 @@ async def run_mock(message: str, db: AsyncSession, user_id: str | None = None) -
         data = await t.detect_data_errors(db)
         return "\n".join(f"• {i}" for i in data["issues"])
 
-    # ── add a part ──────────────────────────────────────────────────────────
-    if re.search(r"\badd\b", msg) and re.search(r"\b(product|part)\b", msg):
-        name_m = re.search(r"add (?:product|part)\s+([^,]+)", raw, re.IGNORECASE)
-        sku_m = re.search(r"sku[:\s]+([a-z0-9\-_]+)", raw, re.IGNORECASE)
-        price_m = re.search(r"price[:\s]+([\d.]+)", raw, re.IGNORECASE)
-        if not (name_m and sku_m and price_m):
-            return (
-                "To add a part, give me all three in one message, e.g.:\n"
-                "\"add product Rubber Sucker 40 x 13 x 1 mm, sku PX-RS-40, price 350\""
-            )
-        result = await t.add_product(db, name=name_m.group(1).strip(), sku=sku_m.group(1).strip(), price_kes=float(price_m.group(1)))
-        if "error" in result:
-            return f"Couldn't add that: {result['error']}"
-        return f"Added \"{result['name']}\" ({result['sku']}) at {_fmt_kes(result['price_kes'])}."
-
     if "alibaba" in msg:
         return "Alibaba search needs API credentials configured first (ALIBABA_APP_KEY/SECRET) — offline mode only reads your own system's data."
     if "google" in msg or "web search" in msg:
@@ -259,3 +424,42 @@ async def run_mock(message: str, db: AsyncSession, user_id: str | None = None) -
         f"I couldn't match \"{raw}\" to a part or a command. Try a part name or number "
         "(\"sucker\", \"M2.184.1111\"), or type \"help\" to see what I can do."
     )
+
+
+_FAST_READS = [
+    re.compile(r"(?:(?:show|list|give me|what(?:'s| is| are)?|which)\s+)?(?:(?:all|the|my|our|me)\s+)*(?:parts?\s+|items?\s+)?(?:(?:that\s+)?(?:are\s+)?running\s+low|low(?:\s+(?:on\s+)?stock)?(?:\s+parts?)?|(?:that\s+)?need(?:s|ing)?\s+(?:re-?ordering|re-?stocking))"),
+    re.compile(r"(?:(?:show|list|give me|what(?:'s| is| are)?|which)\s+)?(?:(?:all|the|my|our|me)\s+)*(?:parts?\s+|items?\s+)?(?:(?:that\s+)?(?:are\s+)?out\s+of\s+stock|sold\s+out)"),
+    re.compile(r"(?:show\s+(?:me\s+)?(?:the\s+)?|give me\s+(?:the\s+)?)?(?:stats?|statistics|dashboard|overview|summary)(?:\s+please)?"),
+    re.compile(r"(?:show\s+(?:me\s+)?|list\s+)?(?:the\s+)?(?:recent\s+|latest\s+)?(?:proforma\s+)?invoices"),
+]
+
+
+async def fast_reply(message: str, db: AsyncSession, user_id: str | None) -> str | None:
+    """The instant path. Clear commands (change stock, set a price, add a category or
+    part, raise or update an invoice, show history / analytics / low stock / stats)
+    run straight against the database in a fraction of a second — no waiting on an
+    AI model — and the reply states exactly what changed. Returns None whenever the
+    request is open-ended, ambiguous or fails, so the AI model answers it instead
+    (it has the whole conversation, e.g. "add 20 to the first one")."""
+    raw = (message or "").strip()
+    if not user_id or not raw or len(raw) > 400:
+        return None
+    msg = raw.lower()
+    token = _STRICT.set(True)
+    try:
+        reply = await _action_commands(raw, msg, db, user_id)
+        if reply is not None:
+            return reply
+        plain = re.sub(r"[^a-z' ]", " ", msg)
+        plain = " ".join(plain.split())
+        if len(plain.split()) <= 9 and any(p.fullmatch(plain) for p in _FAST_READS):
+            return await run_mock(raw, db, user_id)
+        return None
+    except _Defer:
+        try:
+            await db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+        return None
+    finally:
+        _STRICT.reset(token)

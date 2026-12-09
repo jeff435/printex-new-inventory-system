@@ -2,22 +2,37 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { Bot, X, Send, Paperclip, Loader2, Search, PackageMinus, BarChart3, FileText, ImagePlus, ExternalLink } from "lucide-react";
+import { Bot, X, Send, Paperclip, Loader2, PackageMinus, BarChart3, FileText, ImagePlus, ExternalLink, PackagePlus, ClipboardList } from "lucide-react";
 import toast from "react-hot-toast";
 import Link from "next/link";
 
 type Msg = { role: "user" | "assistant"; content: string; at: number };
 type Provider = "groq" | "xai" | "gemini" | "ollama" | "mock";
 
-const QUICK: { label: string; ask: string; icon: React.ElementType }[] = [
-    { label: "Search a part", ask: "Solenoid valve", icon: Search },
+// `ask` is sent straight away; `fill` just drops a starter sentence into the box for the user to finish.
+const QUICK: { label: string; ask?: string; fill?: string; icon: React.ElementType }[] = [
     { label: "What's running low?", ask: "What's running low?", icon: PackageMinus },
+    { label: "What should I re-order first?", ask: "What should I re-order first?", icon: ClipboardList },
+    { label: "Add stock to a part", fill: "Add 10 units to ", icon: PackagePlus },
+    { label: "Raise a proforma invoice", fill: "Create an invoice for : 2 x ", icon: FileText },
     { label: "Stock & invoice stats", ask: "Show me stats", icon: BarChart3 },
-    { label: "Recent invoices", ask: "Recent invoices", icon: FileText },
-    { label: "Find a part photo", ask: "Find photo of rubber sucker", icon: ImagePlus },
+    { label: "Find a part photo", fill: "Find photo of ", icon: ImagePlus },
 ];
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+/** **bold** -> bold (replies are plain text, but models sometimes still use it). */
+function Bold({ text }: { text: string }) {
+    return (
+        <>
+            {text.split(/(\*\*[^*]+\*\*)/g).map((seg, i) =>
+                seg.startsWith("**") && seg.endsWith("**") && seg.length > 4
+                    ? <strong key={i}>{seg.slice(2, -2)}</strong>
+                    : <span key={i}>{seg}</span>
+            )}
+        </>
+    );
+}
 
 /** Renders a reply: ![photo](url) → picture, /admin/… → in-app link, https://… → external link. */
 function Rich({ text, onNavigate }: { text: string; onNavigate: () => void }) {
@@ -47,7 +62,7 @@ function Rich({ text, onNavigate }: { text: string; onNavigate: () => void }) {
                                     source <ExternalLink size={11} />
                                 </a>
                             ) : (
-                                <span key={i}>{part}</span>
+                                <Bold key={i} text={part} />
                             )
                         )}
                         {li < lines.length - 1 && "\n"}
@@ -181,8 +196,8 @@ export default function AdminAIWidget() {
                         {messages.length === 0 && (
                             <div className="space-y-3 pt-1">
                                 <div className="rounded-3xl bg-white/80 px-4 py-3 text-sm text-[#14151a]">
-                                    Hi! Ask about a part, stock, invoices or stats — type a part name or number (“rubber sucker 35”, “M2.184.1111”) and I&apos;ll check live stock.
-                                    I can also search the internet for a part&apos;s photo and attach it.
+                                    Hi! I can <b>do</b> things, not just answer: add or remove stock, change a part&apos;s details or price, add categories, raise proforma invoices, and tell you what to re-order.
+                                    Or type a part name or number (“rubber sucker 35”, “M2.184.1111”) to check live stock.
                                     {provider === "mock" && (
                                         <span className="mt-1.5 block text-[11px] text-[#6b7078]">
                                             Offline mode: answers come straight from your system&apos;s data. Add a free Gemini key on the server for open-ended questions.
@@ -190,9 +205,9 @@ export default function AdminAIWidget() {
                                     )}
                                 </div>
                                 <ul className="space-y-1.5">
-                                    {QUICK.map(({ label, ask, icon: Icon }) => (
+                                    {QUICK.map(({ label, ask, fill, icon: Icon }) => (
                                         <li key={label}>
-                                            <button onClick={() => send(ask)}
+                                            <button onClick={() => (ask ? send(ask) : setInput(fill ?? ""))}
                                                 className="flex w-full items-center gap-3 rounded-2xl bg-white/70 px-3.5 py-2.5 text-left text-sm font-medium text-[#14151a] hover:bg-white">
                                                 <Icon size={16} className="text-[#ff3d00]" /> {label}
                                             </button>

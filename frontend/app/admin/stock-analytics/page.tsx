@@ -21,6 +21,7 @@ import { analyticsApi } from "@/lib/api";
 import { downloadBlob, printPdfBlob } from "@/lib/file-export";
 import { useAdminBranchStore } from "@/stores";
 import PartThumb from "@/components/admin/PartThumb";
+import DemandAnalytics from "@/components/admin/DemandAnalytics";
 import SwipeFigure, { type Slide } from "@/components/admin/SwipeFigure";
 
 const INK = "#14151a";
@@ -273,6 +274,12 @@ export default function StockAnalyticsPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {showPrice && (
+                        <a href="#customer-demand"
+                            className="rounded-2xl bg-[#ff3d00] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90">
+                            Customer demand
+                        </a>
+                    )}
+                    {showPrice && (
                         <Link href="/admin/directors/analytics"
                             className="rounded-2xl bg-white px-4 py-2.5 text-sm font-semibold text-[#14151a] ring-1 ring-[#e6e8eb] hover:ring-[#14151a]/30">
                             Detailed reports &amp; ledger
@@ -477,6 +484,13 @@ export default function StockAnalyticsPage() {
                     </ul>
                 </Card>
             </div>
+
+            {/* ── Customer demand: directors and the administrator only ─────── */}
+            {showPrice && (
+                <section id="customer-demand" className="scroll-mt-4 rounded-[28px] bg-[#f7f7f8] p-4 ring-1 ring-[#e6e8eb] sm:p-5">
+                    <DemandAnalytics />
+                </section>
+            )}
 
             {/* ── Part stock table ────────────────────────────────────── */}
             <Card className="bg-white">

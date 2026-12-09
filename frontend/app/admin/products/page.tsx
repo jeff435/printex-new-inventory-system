@@ -286,8 +286,8 @@ function ProductsInner() {
     });
     const categories: any[] = useMemo(() => {
         const raw = Array.isArray(cats) ? cats : cats?.items ?? [];
-        // Always A-Z by name, including a category that was just added.
-        return raw.filter((c: any) => c && c.name).sort((a: any, b: any) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
+        // Register order (A, B, C ...) exactly as the server sends it.
+        return raw.filter((c: any) => c && c.name);
     }, [cats]);
 
     const { data, isLoading, isError, error, isFetching } = useQuery({
@@ -392,7 +392,7 @@ function ProductsInner() {
                                 key={c.id}
                                 onClick={() => { setCategoryId(categoryId === c.id ? "" : c.id); setPage(1); }}
                                 className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold ring-1 transition ${categoryId === c.id ? "bg-[#ff3d00] text-white ring-[#ff3d00]" : "bg-white text-[#4b5058] ring-[#e6e8eb] hover:ring-[#14151a]/30"}`}
-                            >{c.name}</button>
+                            >{c.code ? `${c.code} · ` : ""}{c.name}</button>
                         ))}
                     </div>
                 )}

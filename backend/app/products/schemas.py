@@ -10,6 +10,7 @@ class CategoryOut(BaseModel):
     image_url: Optional[str]
     parent_id: Optional[str]
     sort_order: int
+    code: Optional[str] = None   # register letter: A, B, C … (its place in the sequence)
     children: List["CategoryOut"] = []
     model_config = {"from_attributes": True}
 

@@ -146,23 +146,58 @@ brands_router = APIRouter(prefix="/brands", tags=["Brands"])
 
 # ── Categories ───────────────────────────────────────────────────────────────
 
+# ── Categories: register sequence A, B, C … ─────────────────────────────────
+# The parts register is organised in lettered columns (A = Valves, B = Bellows,
+# C = Suckers …). Categories keep that order — by `sort_order`, NOT alphabetical
+# by name — and the letter is simply the category's place in that sequence. A
+# category added later takes the next free letter (G, H, I …), and the order can
+# be changed with the up/down arrows on the Categories page.
+
+_TYPED_LETTER = re.compile(r"\s*\(\s*Category\s+[A-Za-z]+\s*\)\s*$", re.I)
+
+
+def _clean_category_name(name: str) -> str:
+    """The letter is automatic now, so drop a hand-typed "(Category C)" suffix."""
+    return _TYPED_LETTER.sub("", name or "").strip()
+
+
+def _code_for(index: int) -> str:
+    """0 -> A, 1 -> B … 25 -> Z, 26 -> AA …"""
+    n, out = index + 1, ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        out = chr(65 + r) + out
+    return out
+
+
+_TOP_ORDER = (Category.sort_order, Category.created_at, func.lower(Category.name))
+
+
+async def _top_level(db: AsyncSession) -> list:
+    rows = await db.execute(
+        select(Category)
+        .where(Category.is_active == True, Category.parent_id == None)  # noqa: E712
+        .options(selectinload(Category.children))
+        .order_by(*_TOP_ORDER)
+    )
+    cats = list(rows.scalars().all())
+    for i, c in enumerate(cats):
+        c.code = _code_for(i)
+    return cats
+
+
+async def _one_with_code(db: AsyncSession, category_id: str):
+    for c in await _top_level(db):
+        if c.id == category_id:
+            return c
+    result = await db.execute(
+        select(Category).where(Category.id == category_id).options(selectinload(Category.children)))
+    return result.scalar_one()
+
+
 @categories_router.get("", response_model=List[CategoryOut])
 async def list_categories(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Category)
-        .where(Category.is_active == True, Category.parent_id == None)
-        .options(selectinload(Category.children))
-        # Alphabetical, and it STAYS alphabetical when a category is added.
-        # sort_order defaults to 0 for every row, so ordering by it alone left
-        # the sequence entirely to the query planner — a newly created
-        # category could surface anywhere in the list, and the order could
-        # even change between two loads of the same page. Name is the tie-
-        # break that makes the result deterministic. sort_order is deliberately
-        # NOT used: the seed gave categories 0..5 in register-letter order, which
-        # showed them out of A-Z. The list is A-Z by name, always.
-        .order_by(func.lower(Category.name), Category.name)
-    )
-    return result.scalars().all()
+    return await _top_level(db)
 
 
 @categories_router.post("", response_model=CategoryOut, status_code=201)
@@ -176,24 +211,47 @@ async def create_category(
     if existing.scalar_one_or_none():
         raise ConflictError(f"Category with slug '{slug}' already exists")
 
+    sort_order = body.sort_order
+    if not body.parent_id and not sort_order:
+        # next place in the A, B, C … sequence
+        top = (await db.execute(
+            select(func.max(Category.sort_order)).where(Category.parent_id == None)  # noqa: E711
+        )).scalar()
+        sort_order = (top + 1) if top is not None else 0
+
     cat = Category(
         id=str(uuid.uuid4()),
-        name=body.name,
+        name=_clean_category_name(body.name) or body.name,
         slug=slug,
         description=body.description,
         image_url=body.image_url,
         parent_id=body.parent_id,
-        sort_order=body.sort_order,
+        sort_order=sort_order,
     )
     db.add(cat)
     await db.commit()
+    return await _one_with_code(db, cat.id)
 
-    result = await db.execute(
-        select(Category)
-        .where(Category.id == cat.id)
-        .options(selectinload(Category.children))
-    )
-    return result.scalar_one()
+
+@categories_router.post("/{category_id}/move", response_model=List[CategoryOut])
+async def move_category(
+    category_id: str,
+    direction: str = Query(..., pattern="^(up|down)$"),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_catalog_manager),
+):
+    """Swap a category with its neighbour — changes its letter (up = earlier)."""
+    cats = await _top_level(db)
+    idx = next((i for i, c in enumerate(cats) if c.id == category_id), None)
+    if idx is None:
+        raise NotFoundError("Category")
+    for i, c in enumerate(cats):          # make the order explicit (no ties)
+        c.sort_order = i
+    j = idx - 1 if direction == "up" else idx + 1
+    if 0 <= j < len(cats):
+        cats[idx].sort_order, cats[j].sort_order = cats[j].sort_order, cats[idx].sort_order
+    await db.commit()
+    return await _top_level(db)
 
 
 @categories_router.patch("/{category_id}", response_model=CategoryOut)
@@ -208,16 +266,12 @@ async def update_category(
         raise NotFoundError("Category")
 
     for field, value in body.model_dump(exclude_none=True).items():
+        if field == "name":
+            value = _clean_category_name(value) or value
         setattr(cat, field, value)
 
     await db.commit()
-
-    result = await db.execute(
-        select(Category)
-        .where(Category.id == category_id)
-        .options(selectinload(Category.children))
-    )
-    return result.scalar_one()
+    return await _one_with_code(db, category_id)
 
 
 @categories_router.delete("/{category_id}", status_code=204)

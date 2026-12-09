@@ -309,7 +309,7 @@ function ProductFormContent() {
                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Category</label>
                     <select value={form.category_id} onChange={(e) => setForm((f) => ({ ...f, category_id: e.target.value }))} className={inp}>
                         <option value="">Select category</option>
-                        {[...(categoriesData || [])].sort((a: any, b: any) => (a.name ?? "").localeCompare(b.name ?? "", undefined, { sensitivity: "base", numeric: true })).map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        {(categoriesData || []).map((c: any) => <option key={c.id} value={c.id}>{c.code ? `${c.code} — ` : ""}{c.name}</option>)}
                     </select>
                 </div>
                 <div>

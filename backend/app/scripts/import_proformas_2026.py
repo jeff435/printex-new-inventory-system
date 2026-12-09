@@ -28,6 +28,7 @@ from sqlalchemy import select, text
 from app.database import AsyncSessionLocal
 from app.auth.models import User, UserRole, Branch
 from app.proforma.models import ProformaInvoice, ProformaInvoiceItem, ProformaStatus
+from app.proforma.kinds import infer_line_kind
 from app.proforma.router import _compute_totals, _money
 from app.purchases.models import Expense, ExpenseCategory
 
@@ -211,6 +212,7 @@ async def import_proformas_2026() -> int:
                 created_by_id=user.id,
                 items=[ProformaInvoiceItem(
                     id=str(uuid.uuid4()), product_id=None, description=desc, part_number=pn,
+                    kind=infer_line_kind(desc),
                     quantity=qty, unit_price_kes=cents, line_total_kes=line, created_at=_at(spec["date"], 6),
                 ) for desc, pn, qty, cents, line in items],
             ))

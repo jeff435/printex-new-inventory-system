@@ -5,6 +5,7 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 from app.proforma.pdf import PAYMENT_DETAILS, PAYBILL, TILL
+from app.proforma.status_colors import status_colors, status_label
 
 NAVY = "14151A"
 GREEN = "2F8F4E"
@@ -39,40 +40,59 @@ def render_proforma_excel(inv) -> bytes:
     ws["A7"] = "Address:"
     ws["B7"] = getattr(inv, "customer_address", None) or "—"
     ws["A8"] = "Status:"
-    ws["B8"] = (inv.status.value if hasattr(inv.status, "value") else inv.status).title()
+    ws["B8"] = status_label(inv)
+    strong, _tint = status_colors(inv)
+    ws["B8"].fill = PatternFill("solid", fgColor=strong)
+    ws["B8"].font = Font(bold=True, color="FFFFFF")
+    ws["B8"].alignment = Alignment(horizontal="center")
     ws["A9"] = "Valid until:"
     ws["B9"] = inv.valid_until or "—"
-    for row in range(3, 10):
+    if getattr(inv, "paid_on", None):
+        ws["A10"] = "Paid:"
+        ws["B10"] = " · ".join(x for x in (inv.paid_on.strftime("%d/%m/%Y"), inv.payment_method, inv.payment_reference) if x)
+    for row in range(3, 11):
         ws[f"A{row}"].font = Font(bold=True, color=NAVY)
 
-    header_row = 11
+    header_row = 12
+    parts = [i for i in inv.items if (getattr(i, "kind", None) or "PART") == "PART"]
+    services = [i for i in inv.items if getattr(i, "kind", None) == "SERVICE"]
+    sections = [(t, rows) for t, rows in (("PARTS QUOTATION", parts), ("SERVICES QUOTATION", services)) if rows]
     headers = ["#", "Part No.", "Description", "Qty", "Unit Price (KES)", "Line Total (KES)"]
-    for col, title in enumerate(headers, start=1):
-        cell = ws.cell(row=header_row, column=col, value=title)
-        cell.font = Font(bold=True, color="FFFFFF")
-        cell.fill = PatternFill("solid", fgColor=NAVY)
-        cell.alignment = Alignment(horizontal="center")
-        cell.border = BORDER
 
-    r = header_row + 1
-    for idx, it in enumerate(inv.items, start=1):
-        qty = float(it.quantity)
-        values = [idx, getattr(it, "part_number", None) or "—", it.description, qty,
-                  _kes(it.unit_price_kes), _kes(it.line_total_kes)]
-        for col, val in enumerate(values, start=1):
-            cell = ws.cell(row=r, column=col, value=val)
-            cell.border = BORDER
-            if r % 2 == 0:
-                cell.fill = PatternFill("solid", fgColor=LIGHT_GREY)
-            if col >= 4:
-                cell.alignment = Alignment(horizontal="right")
-            else:
-                # Long descriptions wrap inside the cell instead of spilling
-                # across the columns beside them when the sheet is printed.
-                cell.alignment = Alignment(vertical="top", wrap_text=(col == 3))
+    r = header_row
+    for title, rows in sections:
+        # Each quotation (parts / services) gets its own titled block and total.
+        ws.cell(row=r, column=1, value=title).font = Font(bold=True, size=11, color=GREEN)
         r += 1
+        for col, head in enumerate(headers, start=1):
+            cell = ws.cell(row=r, column=col, value=head)
+            cell.font = Font(bold=True, color="FFFFFF")
+            cell.fill = PatternFill("solid", fgColor=NAVY)
+            cell.alignment = Alignment(horizontal="center")
+            cell.border = BORDER
+        r += 1
+        for idx, it in enumerate(rows, start=1):
+            qty = float(it.quantity)
+            values = [idx, getattr(it, "part_number", None) or "—", it.description, qty,
+                      _kes(it.unit_price_kes), _kes(it.line_total_kes)]
+            for col, val in enumerate(values, start=1):
+                cell = ws.cell(row=r, column=col, value=val)
+                cell.border = BORDER
+                if r % 2 == 0:
+                    cell.fill = PatternFill("solid", fgColor=LIGHT_GREY)
+                if col >= 4:
+                    cell.alignment = Alignment(horizontal="right")
+                else:
+                    # Long descriptions wrap inside the cell instead of spilling
+                    # across the columns beside them when the sheet is printed.
+                    cell.alignment = Alignment(vertical="top", wrap_text=(col == 3))
+            r += 1
+        ws.cell(row=r, column=5, value=title.split()[0].title() + " total").font = Font(bold=True, color=NAVY)
+        sub = ws.cell(row=r, column=6, value=_kes(sum(i.line_total_kes for i in rows)))
+        sub.font = Font(bold=True, color=NAVY)
+        sub.alignment = Alignment(horizontal="right")
+        r += 2
 
-    r += 1
     totals = [("Subtotal", _kes(inv.subtotal_kes))]
     if inv.discount_kes:
         totals.append((f"Discount ({float(inv.discount_pct):g}%)", -_kes(inv.discount_kes)))

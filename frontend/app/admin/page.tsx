@@ -255,7 +255,7 @@ export default function AdminOverviewPage() {
                                 <p className="mt-2 text-[34px] font-semibold leading-none tracking-tight">
                                     {nf.format(proforma?.total ?? 0)}
                                     <span className="ml-2 align-middle text-[11px] font-medium text-white/85">
-                                        {proforma?.converted_count ?? 0} converted
+                                        {proforma?.paid_count ?? proforma?.converted_count ?? 0} paid
                                     </span>
                                 </p>
                             )}
@@ -272,7 +272,7 @@ export default function AdminOverviewPage() {
                             </div>
                             <div className="mt-2 flex justify-between text-[11px] text-white/85">
                                 <span className="flex items-center gap-1.5"><i className="h-1.5 w-1.5 rounded-full bg-white" /> Open</span>
-                                <span className="flex items-center gap-1.5"><i className="h-1.5 w-1.5 rounded-full bg-[#14151a]" /> Converted</span>
+                                <span className="flex items-center gap-1.5"><i className="h-1.5 w-1.5 rounded-full bg-[#14151a]" /> Paid / closed</span>
                             </div>
                         </CardShell>
 
@@ -291,7 +291,7 @@ export default function AdminOverviewPage() {
                                 </p>
                             )}
                             <p className="mt-1.5 text-[11px] text-[#6b7078]">
-                                {privileged ? "Sent / accepted, not yet converted" : "Low or out-of-stock parts"}
+                                {privileged ? "Sent / accepted, not yet paid" : "Low or out-of-stock parts"}
                             </p>
                             <div className="mt-4 flex h-[78px] items-end gap-1.5">
                                 {weekdays.map((w) => (

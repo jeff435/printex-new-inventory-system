@@ -191,7 +191,7 @@ export function CustomerPurchasesCard() {
             {isLoading ? (
                 <p className="text-sm text-[#8b8f97]">Loading…</p>
             ) : rows.length === 0 ? (
-                <p className="py-6 text-center text-sm text-[#8b8f97]">No completed sales yet — this fills in once proforma invoices are marked converted.</p>
+                <p className="py-6 text-center text-sm text-[#8b8f97]">No completed sales yet — this fills in once proforma invoices are marked paid.</p>
             ) : (
                 <div className="overflow-x-auto">
                     <table className="w-full text-xs">

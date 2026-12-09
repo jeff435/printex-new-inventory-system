@@ -210,8 +210,9 @@ export const proformaApi = {
   create: (data: unknown) => api.post("/proforma-invoices", data),
   update: (id: string, data: unknown) =>
     api.patch(`/proforma-invoices/${id}`, data),
-  updateStatus: (id: string, status: string) =>
-    api.patch(`/proforma-invoices/${id}/status`, { status }),
+  // `payment` only matters when status is "paid": { paid_on, payment_method, payment_reference }.
+  updateStatus: (id: string, status: string, payment?: Record<string, unknown>) =>
+    api.patch(`/proforma-invoices/${id}/status`, { status, ...(payment ?? {}) }),
   remove: (id: string) => api.delete(`/proforma-invoices/${id}`),
   // Blobs — used for download / print / "open in new tab" buttons.
   pdfBlob: (id: string) =>

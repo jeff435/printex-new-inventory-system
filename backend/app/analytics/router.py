@@ -70,9 +70,9 @@ def _whole(amount) -> Decimal:
     return Decimal(amount or 0).quantize(_2DP)
 
 
-# Sent/accepted-but-not-yet-converted PIs represent money the business is
-# still waiting to collect — this is what "pending payments" means anywhere
-# in this router, since Printex has no separate customer-payments ledger.
+# Sent/accepted-but-not-yet-paid PIs represent money the business is still
+# waiting to collect — this is what "pending payments" means anywhere in this
+# router. Marking a PI paid (status PAID) is what takes it out of this set.
 _PENDING_PI_STATUSES = (ProformaStatus.SENT, ProformaStatus.ACCEPTED)
 
 
@@ -242,7 +242,9 @@ async def get_dashboard(
             "total": pi_total,
             "by_status": {k: v[0] for k, v in pi_status.items()},
             "open_count": sum(pi_status.get(k, (0, 0))[0] for k in ("draft", "sent", "accepted")),
-            "converted_count": pi_status.get("converted", (0, 0))[0],
+            "paid_count": pi_status.get("paid", (0, 0))[0] + pi_status.get("converted", (0, 0))[0],
+            "converted_count": pi_status.get("paid", (0, 0))[0] + pi_status.get("converted", (0, 0))[0],  # old name, kept for cached clients
+            "paid_value_kes": _money(pi_status.get("paid", (0, 0))[1] + pi_status.get("converted", (0, 0))[1]) if privileged else None,
             "weekday_last_30d": weekdays,
             "recent": [{
                 "id": p.id, "pi_number": p.pi_number, "customer_name": p.customer_name,
@@ -903,9 +905,8 @@ async def get_customer_purchases(
     limit: int = Query(200, ge=1, le=1000),
 ):
     """Which company/customer bought which specific part, and how much of
-    it — director/admin only. Sourced from CONVERTED proforma invoices,
-    since a converted PI is what "an order has been created and completed"
-    means in this system."""
+    it — director/admin only. Sourced from PAID proforma invoices, since a
+    paid PI is what "an order has been completed" means in this system."""
     query = (
         select(
             ProformaInvoice.customer_name,
@@ -922,7 +923,7 @@ async def get_customer_purchases(
         )
         .join(ProformaInvoiceItem, ProformaInvoiceItem.proforma_invoice_id == ProformaInvoice.id)
         .outerjoin(Product, ProformaInvoiceItem.product_id == Product.id)
-        .where(ProformaInvoice.status == ProformaStatus.CONVERTED)
+        .where(ProformaInvoice.status.in_([ProformaStatus.PAID, ProformaStatus.CONVERTED]))
         .group_by(ProformaInvoice.customer_name, ProformaInvoiceItem.product_id,
                   ProformaInvoiceItem.part_number, Product.part_number,
                   ProformaInvoiceItem.description)

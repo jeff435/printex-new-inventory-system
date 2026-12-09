@@ -11,8 +11,18 @@ class ProformaItemCreate(BaseModel):
     # this in from that product; supply it only for free-text lines that have
     # no product_id but still need a number printed.
     part_number: Optional[str] = None
+    # PART or SERVICE. An invoice may mix both, or hold only one kind.
+    kind: str = "PART"
     quantity: Decimal = Decimal("1")
     unit_price_kes: int = 0
+
+    @field_validator("kind")
+    @classmethod
+    def kind_valid(cls, v):
+        v = (v or "PART").strip().upper()
+        if v not in ("PART", "SERVICE"):
+            raise ValueError("Line kind must be PART or SERVICE")
+        return v
 
     @field_validator("quantity")
     @classmethod
@@ -96,7 +106,21 @@ class ProformaInvoiceUpdate(BaseModel):
 
 
 class ProformaStatusUpdate(BaseModel):
-    status: str  # draft | sent | accepted | expired | converted | void
+    status: str  # draft | sent | accepted | paid | expired | void
+    # Only used when status is "paid" — how and when the customer paid.
+    paid_on: Optional[date] = None       # defaults to today
+    payment_method: Optional[str] = None  # CASH | MPESA | BANK | CHEQUE | OTHER
+    payment_reference: Optional[str] = None  # M-Pesa code, cheque no., bank ref
+
+    @field_validator("payment_method")
+    @classmethod
+    def method_valid(cls, v):
+        if v is None or not v.strip():
+            return None
+        v = v.strip().upper()
+        if v not in ("CASH", "MPESA", "BANK", "CHEQUE", "OTHER"):
+            raise ValueError("Payment method must be CASH, MPESA, BANK, CHEQUE or OTHER")
+        return v
 
 
 class ProformaItemOut(BaseModel):
@@ -104,6 +128,7 @@ class ProformaItemOut(BaseModel):
     product_id: Optional[str]
     description: str
     part_number: Optional[str] = None
+    kind: str = "PART"
     quantity: Decimal
     unit_price_kes: int
     line_total_kes: int
@@ -131,6 +156,14 @@ class ProformaInvoiceOut(BaseModel):
     created_by_id: str
     created_by_name: Optional[str] = None
     created_at: Optional[str] = None
+    # Filled in when the invoice is marked paid
+    paid_on: Optional[str] = None
+    payment_method: Optional[str] = None
+    payment_reference: Optional[str] = None
+    paid_by_name: Optional[str] = None
+    # Parts / services quotations (before discount and VAT)
+    parts_subtotal_kes: int = 0
+    services_subtotal_kes: int = 0
     items: List[ProformaItemOut] = []
 
     model_config = {"from_attributes": True}

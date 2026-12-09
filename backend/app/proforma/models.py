@@ -18,8 +18,14 @@ class ProformaStatus(str, enum.Enum):
     SENT = "sent"            # handed to the customer for review
     ACCEPTED = "accepted"    # customer has agreed to the quoted terms
     EXPIRED = "expired"      # valid_until has passed, unconverted
-    CONVERTED = "converted"  # turned into a real order/sale
+    PAID = "paid"            # customer has paid; this is when stock comes off the shelf
+    CONVERTED = "converted"  # legacy: replaced by PAID (migration 018 moved old rows across)
     VOID = "void"            # cancelled, never actioned
+
+
+# What a line on a proforma is: a physical part, or a service (labour hours,
+# repairs, servicing). An invoice may hold only parts, only services, or both.
+LINE_KINDS = ("PART", "SERVICE")
 
 
 class ProformaInvoice(Base):
@@ -71,6 +77,13 @@ class ProformaInvoice(Base):
     tax_kes = Column(Integer, nullable=False, default=0)
     total_kes = Column(Integer, nullable=False, default=0)
 
+    # Set when the invoice is marked PAID: when the customer paid, how, the
+    # M-Pesa / cheque / bank reference, and which employee recorded it.
+    paid_on = Column(Date, nullable=True)
+    payment_method = Column(String(30), nullable=True)      # CASH | MPESA | BANK | CHEQUE | OTHER
+    payment_reference = Column(String(100), nullable=True)
+    paid_by_id = Column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=True)
+
     created_by_id = Column(UUID(as_uuid=False), ForeignKey(
         "users.id"), nullable=False)
 
@@ -80,6 +93,7 @@ class ProformaInvoice(Base):
         "ProformaInvoiceItem", back_populates="invoice",
         cascade="all, delete-orphan", order_by="ProformaInvoiceItem.created_at",
     )
+    paid_by = relationship("User", foreign_keys=[paid_by_id])
 
 
 class ProformaInvoiceItem(Base):
@@ -103,9 +117,14 @@ class ProformaInvoiceItem(Base):
     # invoice must still show the number the customer was actually quoted.
     part_number = Column(String(100), nullable=True)
 
+    # PART or SERVICE — decides which quotation (Parts / Services) the line is
+    # printed under. Only PART lines linked to a catalogue product move stock.
+    kind = Column(String(10), nullable=False, default="PART")
+
     quantity = Column(Numeric(10, 2), nullable=False, default=1)
     unit_price_kes = Column(Integer, nullable=False, default=0)
     line_total_kes = Column(Integer, nullable=False, default=0)
 
     invoice = relationship("ProformaInvoice", back_populates="items")
     product = relationship("Product")
+

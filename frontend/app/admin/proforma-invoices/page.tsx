@@ -8,7 +8,7 @@ import toast from "react-hot-toast";
 import PartThumb from "@/components/admin/PartThumb";
 import { useTheme } from "@/lib/theme";
 import {
-    Plus, X, FileText, Trash2, ChevronDown, ChevronUp,
+    Plus, X, FileText, Wrench, Package, BadgeCheck, Trash2, ChevronDown, ChevronUp,
     Search, Download, Printer, FileSpreadsheet, Pencil, CalendarDays, Archive, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, PieChart, Pie } from "recharts";
@@ -31,23 +31,29 @@ type Item = {
     description: string;
     quantity: string;
     unit_price_kes: string; // KSh, not cents
+    // PART or SERVICE. An invoice can hold only parts, only services, or both;
+    // each kind is quoted (and printed) under its own heading.
+    kind: "PART" | "SERVICE";
 };
 
-const emptyItem = (): Item => ({ product_id: null, part_number: null, description: "", quantity: "1", unit_price_kes: "" });
+const emptyItem = (kind: "PART" | "SERVICE" = "PART"): Item => ({ product_id: null, part_number: null, description: "", quantity: "1", unit_price_kes: "", kind });
 
+// One colour per status — the same set the Excel / PDF registers use:
+// grey draft, blue sent, teal accepted, green paid, amber expired, red void.
 const STATUS_COLORS: Record<string, string> = {
     draft: "bg-gray-100 text-gray-600",
     sent: "bg-blue-100 text-blue-700",
-    accepted: "bg-green-100 text-green-700",
-    expired: "bg-yellow-100 text-yellow-700",
-    converted: "bg-purple-100 text-purple-700",
+    accepted: "bg-teal-100 text-teal-700",
+    paid: "bg-green-100 text-green-700",
+    expired: "bg-amber-100 text-amber-700",
     void: "bg-red-100 text-red-700",
 };
-const STATUS_OPTIONS = ["draft", "sent", "accepted", "expired", "converted", "void"];
+const STATUS_OPTIONS = ["draft", "sent", "accepted", "paid", "expired", "void"];
 
 const STATUS_HEX: Record<string, string> = {
-    draft: "#94a3b8", sent: "#60a5fa", accepted: "#4ade80", expired: "#facc15", converted: "#a78bfa", void: "#f87171",
+    draft: "#94a3b8", sent: "#3b82f6", accepted: "#14b8a6", paid: "#16a34a", expired: "#f59e0b", void: "#ef4444",
 };
+const PAY_METHODS = [["MPESA", "M-Pesa"], ["BANK", "Bank transfer"], ["CASH", "Cash"], ["CHEQUE", "Cheque"], ["OTHER", "Other"]];
 
 function shortKes(v: number) {
     if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
@@ -74,7 +80,9 @@ function ProformaOverview({ invoices }: { invoices: any[] }) {
     const yearTotal = months.reduce((t, m) => t + m.value, 0);
 
     const counts = STATUS_OPTIONS.map((st) => ({ name: st, value: invoices.filter((i) => i.status === st).length })).filter((c) => c.value > 0);
-    const wonCents = invoices.filter((i) => i.status === "accepted" || i.status === "converted").reduce((t, i) => t + (Number(i.total_kes) || 0), 0);
+    const paidCents = invoices.filter((i) => i.status === "paid").reduce((t, i) => t + (Number(i.total_kes) || 0), 0);
+    const awaitingCents = invoices.filter((i) => i.status === "sent" || i.status === "accepted").reduce((t, i) => t + (Number(i.total_kes) || 0), 0);
+    const awaitingCount = invoices.filter((i) => i.status === "sent" || i.status === "accepted").length;
 
     return (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -132,9 +140,15 @@ function ProformaOverview({ invoices }: { invoices: any[] }) {
                         ))}
                     </div>
                 </div>
-                <div className="mt-4 pt-3 border-t border-gray-100 text-xs flex justify-between">
-                    <span className="text-gray-500">Accepted / converted</span>
-                    <span className="font-semibold text-emerald-600">{kes(wonCents)}</span>
+                <div className="mt-4 pt-3 border-t border-gray-100 text-xs space-y-1.5">
+                    <div className="flex justify-between">
+                        <span className="text-gray-500">Paid</span>
+                        <span className="font-semibold text-emerald-600">{kes(paidCents)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                        <span className="text-gray-500">Awaiting payment ({awaitingCount})</span>
+                        <span className="font-semibold text-blue-600">{kes(awaitingCents)}</span>
+                    </div>
                 </div>
             </div>
         </div>
@@ -452,6 +466,138 @@ function AddManualPartModal({
     );
 }
 
+// ── Add a service line ──────────────────────────────────────────────────────
+// Services (labour hours, repairs, servicing) have no catalogue entry, part
+// number or stock — just a description, a quantity (hours, jobs) and a price.
+function AddServiceModal({
+    open, onClose, onAdd,
+}: {
+    open: boolean;
+    onClose: () => void;
+    onAdd: (s: { description: string; quantity: string; unit_price_kes: string }) => void;
+}) {
+    const [description, setDescription] = useState("");
+    const [quantity, setQuantity] = useState("1");
+    const [unitPrice, setUnitPrice] = useState("");
+
+    useEffect(() => {
+        if (open) { setDescription(""); setQuantity("1"); setUnitPrice(""); }
+    }, [open]);
+
+    if (!open) return null;
+    const field = "w-full px-3 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400";
+
+    return (
+        <div className="fixed inset-0 z-[999] flex items-start sm:items-center justify-center bg-black/40 p-3 sm:p-6">
+            <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col mt-10 sm:mt-0">
+                <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+                    <h3 className="font-semibold text-gray-900">Add a service</h3>
+                    <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100"><X size={18} /></button>
+                </div>
+                <div className="p-5 space-y-4">
+                    <p className="text-xs text-gray-400 -mt-1">Labour, repairs, servicing or any other work. It is quoted under its own “Services” heading and never touches stock.</p>
+                    <div>
+                        <label className="text-xs font-medium text-gray-500 mb-1 block">What is the service?</label>
+                        {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
+                        <input autoFocus value={description} onChange={(e) => setDescription(e.target.value)}
+                            placeholder="e.g. SM74 repairs, S/R number 0782 (hrs)" className={field} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className="text-xs font-medium text-gray-500 mb-1 block">Quantity (hours / jobs)</label>
+                            <input type="number" min="0" step="0.5" value={quantity} onChange={(e) => setQuantity(e.target.value)} className={field} />
+                        </div>
+                        <div>
+                            <label className="text-xs font-medium text-gray-500 mb-1 block">Price each (KSh)</label>
+                            <input type="number" min="0" step="0.01" value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} placeholder="0.00" className={field} />
+                        </div>
+                    </div>
+                </div>
+                <div className="px-5 py-3 border-t border-gray-100 flex items-center justify-end gap-2">
+                    <button onClick={onClose} className="text-sm text-gray-500 hover:text-gray-700 px-3 py-2">Cancel</button>
+                    <button
+                        disabled={!description.trim()}
+                        onClick={() => { onAdd({ description: description.trim(), quantity, unit_price_kes: unitPrice }); onClose(); }}
+                        className="glass-btn text-sm px-4 py-2 disabled:opacity-40">
+                        Add service
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ── Mark a proforma invoice as paid ─────────────────────────────────────────
+// The customer has paid, so the employee records how and when. Confirming
+// sets the invoice to PAID and the server takes its catalogue parts off the
+// shelf at that moment (services never touch stock).
+function MarkPaidModal({
+    inv, busy, onClose, onConfirm,
+}: {
+    inv: any | null;
+    busy: boolean;
+    onClose: () => void;
+    onConfirm: (p: { paid_on: string; payment_method: string | null; payment_reference: string | null }) => void;
+}) {
+    const [paidOn, setPaidOn] = useState(todayISO());
+    const [method, setMethod] = useState("MPESA");
+    const [reference, setReference] = useState("");
+
+    useEffect(() => {
+        if (inv) { setPaidOn(todayISO()); setMethod("MPESA"); setReference(""); }
+    }, [inv]);
+
+    if (!inv) return null;
+    const stockParts = (inv.items ?? []).filter((it: any) => it.product_id && (it.kind ?? "PART") === "PART");
+    const field = "w-full px-3 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400";
+
+    return (
+        <div className="fixed inset-0 z-[999] flex items-start sm:items-center justify-center bg-black/40 p-3 sm:p-6">
+            <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col mt-10 sm:mt-0">
+                <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+                    <h3 className="font-semibold text-gray-900">Mark {inv.pi_number} as paid</h3>
+                    <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100"><X size={18} /></button>
+                </div>
+                <div className="p-5 space-y-4">
+                    <div className="rounded-xl bg-green-50 border border-green-100 px-3 py-2.5 text-sm">
+                        <p className="font-semibold text-green-800">{inv.customer_name}</p>
+                        <p className="text-green-700">{kes(inv.total_kes)} incl. VAT</p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className="text-xs font-medium text-gray-500 mb-1 block">Date paid</label>
+                            <input type="date" value={paidOn} max={todayISO()} onChange={(e) => setPaidOn(e.target.value)} className={field} />
+                        </div>
+                        <div>
+                            <label className="text-xs font-medium text-gray-500 mb-1 block">Paid by</label>
+                            <select value={method} onChange={(e) => setMethod(e.target.value)} className={field}>
+                                {PAY_METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label className="text-xs font-medium text-gray-500 mb-1 block">Reference (M-Pesa code, cheque no., bank ref) — optional</label>
+                        <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. SJK4X9Q2LM" className={field} />
+                    </div>
+                    <p className="text-xs text-gray-500">
+                        {stockParts.length > 0
+                            ? `Marking this paid takes ${stockParts.length} catalogue part line${stockParts.length === 1 ? "" : "s"} off the shelf.`
+                            : "No catalogue parts on this invoice, so stock is not affected."}
+                    </p>
+                </div>
+                <div className="px-5 py-3 border-t border-gray-100 flex items-center justify-end gap-2">
+                    <button onClick={onClose} className="text-sm text-gray-500 hover:text-gray-700 px-3 py-2">Cancel</button>
+                    <button disabled={busy || !paidOn}
+                        onClick={() => onConfirm({ paid_on: paidOn, payment_method: method, payment_reference: reference.trim() || null })}
+                        className="glass-btn text-sm px-4 py-2 disabled:opacity-40 flex items-center gap-1.5">
+                        <BadgeCheck size={14} /> {busy ? "Saving…" : "Confirm paid"}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 // ── Calendar of invoices ────────────────────────────────────────────────────
 // Every invoice sits on the day printed on it (invoice date, falling back to
 // the day it was created). Pick any month/year — including past ones — to see
@@ -624,6 +770,8 @@ export default function ProformaInvoicesPage() {
     const [busyExportId, setBusyExportId] = useState<string | null>(null);
     const [addPartModalOpen, setAddPartModalOpen] = useState(false);
     const [addManualModalOpen, setAddManualModalOpen] = useState(false);
+    const [addServiceOpen, setAddServiceOpen] = useState(false);
+    const [payInv, setPayInv] = useState<any | null>(null); // invoice being marked paid
 
     const [form, setForm] = useState({
         customer_name: "", customer_phone: "", customer_email: "", customer_address: "",
@@ -650,6 +798,7 @@ export default function ProformaInvoicesPage() {
                 description: p.name,
                 quantity: "1",
                 unit_price_kes: kshInput(p.price_kes),
+                kind: "PART",
             }));
             return [...base, ...newRows];
         });
@@ -703,10 +852,15 @@ export default function ProformaInvoicesPage() {
     });
 
     const statusMutation = useMutation({
-        mutationFn: ({ id, status }: { id: string; status: string }) => proformaApi.updateStatus(id, status),
-        onSuccess: () => {
+        mutationFn: ({ id, status, payment }: { id: string; status: string; payment?: Record<string, unknown> }) =>
+            proformaApi.updateStatus(id, status, payment),
+        onSuccess: (_res, vars) => {
             queryClient.invalidateQueries({ queryKey: ["proforma-invoices"] });
-            toast.success("Status updated");
+            // Stock moved (or came back), so refresh anything showing parts.
+            queryClient.invalidateQueries({ queryKey: ["products"] });
+            queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+            setPayInv(null);
+            toast.success(vars.status === "paid" ? "Marked as paid — parts taken off the shelf" : "Status updated");
         },
         onError: (err: any) => toast.error(err.response?.data?.message || "Failed to update status"),
     });
@@ -740,6 +894,7 @@ export default function ProformaInvoicesPage() {
                 description: p.name,
                 quantity: "1",
                 unit_price_kes: kshInput(p.price_kes),
+                kind: "PART",
             };
             if (emptyIdx !== -1) {
                 return prev.map((it, i) => (i === emptyIdx ? newItem : it));
@@ -762,10 +917,23 @@ export default function ProformaInvoicesPage() {
                 description: p.name || p.part_number,
                 quantity: p.quantity || "1",
                 unit_price_kes: p.unit_price_kes,
+                kind: "PART",
             };
             if (emptyIdx !== -1) {
                 return prev.map((it, i) => (i === emptyIdx ? newItem : it));
             }
+            return [...prev, newItem];
+        });
+    };
+
+    // Adds a service (labour, repairs…) as its own line, filling an empty row if
+    // there is one. Services have no catalogue link or part number.
+    const handleAddService = (sv: { description: string; quantity: string; unit_price_kes: string }) => {
+        setShowForm(true);
+        setItems((prev) => {
+            const emptyIdx = prev.findIndex((it) => !it.description.trim() && !it.product_id && !(it.part_number || "").trim());
+            const newItem: Item = { product_id: null, part_number: null, description: sv.description, quantity: sv.quantity || "1", unit_price_kes: sv.unit_price_kes, kind: "SERVICE" };
+            if (emptyIdx !== -1) return prev.map((it, i) => (i === emptyIdx ? newItem : it));
             return [...prev, newItem];
         });
     };
@@ -776,6 +944,10 @@ export default function ProformaInvoicesPage() {
         const price = Math.round((parseFloat(it.unit_price_kes) || 0) * 100);
         return sum + qty * price;
     }, 0);
+    const kindSubtotal = (k: "PART" | "SERVICE") => items.filter((it) => it.kind === k).reduce((sum, it) => sum + (parseFloat(it.quantity) || 0) * Math.round((parseFloat(it.unit_price_kes) || 0) * 100), 0);
+    const partsCents = kindSubtotal("PART");
+    const servicesCents = kindSubtotal("SERVICE");
+    const hasBothKinds = items.some((it) => it.kind === "PART" && (it.description.trim() || it.part_number)) && items.some((it) => it.kind === "SERVICE" && it.description.trim());
     const discountPct = Math.min(100, Math.max(0, parseFloat(form.discount_pct) || 0));
     const discountCents = Math.round(subtotalCents * (discountPct / 100));
     const taxableCents = subtotalCents - discountCents;
@@ -792,8 +964,9 @@ export default function ProformaInvoicesPage() {
             // "Add at least one line item" even though a row had content.
             .filter((it) => it.description.trim() || (it.part_number || "").trim())
             .map((it) => ({
-                product_id: it.product_id || null,
-                part_number: (it.part_number || "").trim() || null,
+                product_id: it.kind === "SERVICE" ? null : it.product_id || null,
+                kind: it.kind,
+                part_number: it.kind === "SERVICE" ? null : (it.part_number || "").trim() || null,
                 // Fall back to the part number as the line's description
                 // when no name was typed — the backend's ProformaItemCreate
                 // requires a non-blank description, and the PDF/Excel export
@@ -847,6 +1020,7 @@ export default function ProformaInvoicesPage() {
                 description: it.description,
                 quantity: String(it.quantity),
                 unit_price_kes: kshInput(it.unit_price_kes),
+                kind: it.kind === "SERVICE" ? "SERVICE" : "PART",
             }))
         );
         setShowForm(true);
@@ -996,6 +1170,24 @@ export default function ProformaInvoicesPage() {
                                 return (
                                     <div key={idx} className="space-y-1">
                                         <div className="flex gap-2 items-start">
+                                            <select aria-label="Line type" value={it.kind}
+                                                onChange={(e) => {
+                                                    const k = e.target.value as "PART" | "SERVICE";
+                                                    updateItem(idx, "kind", k);
+                                                    if (k === "SERVICE") { updateItem(idx, "product_id", null); updateItem(idx, "part_number", null); }
+                                                }}
+                                                className={`${inp} !w-[104px] shrink-0 font-semibold ${it.kind === "SERVICE" ? "!text-orange-600" : "!text-blue-700"}`}
+                                                title="Part = a physical part (can link to stock). Service = labour, repairs, servicing.">
+                                                <option value="PART">Part</option>
+                                                <option value="SERVICE">Service</option>
+                                            </select>
+                                            {it.kind === "SERVICE" ? (
+                                                <div className="relative flex-1 min-w-0">
+                                                    <Wrench size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-orange-500" />
+                                                    <input placeholder="Describe the service (e.g. SM74 repairs, 8 hrs)" value={it.description}
+                                                        onChange={(e) => updateItem(idx, "description", e.target.value)} className={`${inp} pl-7`} />
+                                                </div>
+                                            ) : (
                                             <ProductSearchBox
                                                 item={it}
                                                 onDescriptionChange={(value) => {
@@ -1017,18 +1209,21 @@ export default function ProformaInvoicesPage() {
                                                     if (idx === items.length - 1) addItem();
                                                 }}
                                             />
+                                            )}
+                                            {it.kind === "PART" && (
                                             <input
                                                 type="text"
                                                 placeholder="Part No."
                                                 value={it.part_number ?? ""}
                                                 onChange={(e) => updateItem(idx, "part_number", e.target.value || null)}
-                                                className={`${inp} w-32 font-mono`}
+                                                className={`${inp} !w-32 shrink-0 font-mono`}
                                                 title="Printed in its own column on the PDF. Filled in automatically when you link a catalogue part; type it by hand for a manual line."
                                             />
+                                            )}
                                             <input type="number" min="0" step="0.01" placeholder="Qty" value={it.quantity}
                                                 onChange={(e) => updateItem(idx, "quantity", e.target.value)}
-                                                className={`${inp} w-20`} />
-                                            <div className="relative w-36">
+                                                className={`${inp} !w-20 shrink-0`} />
+                                            <div className="relative w-36 shrink-0">
                                                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">KSh</span>
                                                 <input type="number" min="0" step="0.01" placeholder="Unit price" value={it.unit_price_kes}
                                                     onChange={(e) => updateItem(idx, "unit_price_kes", e.target.value)}
@@ -1069,6 +1264,13 @@ export default function ProformaInvoicesPage() {
                                 Add from Inventory
                             </button>
                             <button
+                                onClick={() => setAddServiceOpen(true)}
+                                className="flex items-center gap-1.5 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 px-3 py-1.5 rounded-xl text-xs font-semibold shadow-sm"
+                            >
+                                <Wrench size={12} />
+                                Add Service
+                            </button>
+                            <button
                                 onClick={() => setAddManualModalOpen(true)}
                                 className="flex items-center gap-1.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 px-3 py-1.5 rounded-xl text-xs font-semibold shadow-sm"
                             >
@@ -1077,7 +1279,7 @@ export default function ProformaInvoicesPage() {
                             </button>
                         </div>
                         <p className="text-xs text-gray-400">
-                            "Add from Inventory" pulls a part's price and stock from the catalogue. "Add Manually" opens a window where you type a part name and/or part number and set the price yourself — for anything not in the system. VAT (16%) is applied the same way either way.
+                            An invoice can quote parts, services, or both — each line is marked Part or Service and is printed under its own quotation. "Add from Inventory" pulls a part's price from the catalogue, "Add Manually" is for a part not in the system, and "Add Service" is for labour or repairs. Stock only comes off the shelf when the invoice is marked paid. VAT (16%) is applied the same way to everything.
                         </p>
                     </div>
 
@@ -1098,6 +1300,12 @@ export default function ProformaInvoicesPage() {
                                     onChange={(e) => setForm({ ...form, discount_pct: e.target.value })}
                                     className="w-20 px-2 py-1 text-sm text-right bg-white border border-gray-200 rounded-lg" />
                             </div>
+                            {hasBothKinds && (
+                                <>
+                                    <div className="flex justify-between text-gray-500 text-xs"><span>Parts quotation</span><span>{kes(partsCents)}</span></div>
+                                    <div className="flex justify-between text-gray-500 text-xs"><span>Services quotation</span><span>{kes(servicesCents)}</span></div>
+                                </>
+                            )}
                             <div className="flex justify-between text-gray-600"><span>Subtotal</span><span>{kes(subtotalCents)}</span></div>
                             {discountCents > 0 && (
                                 <div className="flex justify-between text-gray-600"><span>Discount ({discountPct}%)</span><span>- {kes(discountCents)}</span></div>
@@ -1158,6 +1366,9 @@ export default function ProformaInvoicesPage() {
                                             <span className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${STATUS_COLORS[inv.status]}`}>
                                                 {inv.status}
                                             </span>
+                                            {inv.status === "paid" && inv.paid_on && (
+                                                <span className="text-[11px] text-green-700">paid {niceDate(inv.paid_on).replace(/^\w+, /, "")}</span>
+                                            )}
                                         </div>
                                         <p className="text-xs text-gray-500 mt-0.5 truncate">
                                             {niceDate(inv.invoice_date || inv.created_at)} · {inv.customer_name} · {kes(inv.total_kes)}
@@ -1178,26 +1389,61 @@ export default function ProformaInvoicesPage() {
                                             {inv.notes && <p>Notes: {inv.notes}</p>}
                                         </div>
 
-                                        <table className="w-full text-xs">
-                                            <thead>
-                                                <tr className="text-left text-gray-400 border-b border-gray-100">
-                                                    <th className="pb-1.5 font-medium">Item</th>
-                                                    <th className="pb-1.5 font-medium text-right">Qty</th>
-                                                    <th className="pb-1.5 font-medium text-right">Unit price</th>
-                                                    <th className="pb-1.5 font-medium text-right">Total</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {inv.items.map((it: any) => (
-                                                    <tr key={it.id} className="border-b border-gray-50 text-gray-700">
-                                                        <td className="py-1.5">{it.description}</td>
-                                                        <td className="py-1.5 text-right">{it.quantity}</td>
-                                                        <td className="py-1.5 text-right">{kes(it.unit_price_kes)}</td>
-                                                        <td className="py-1.5 text-right">{kes(it.line_total_kes)}</td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
+                                        {inv.status === "paid" ? (
+                                            <div className="flex items-start gap-2 rounded-xl border border-green-100 bg-green-50 px-3 py-2 text-xs text-green-800">
+                                                <BadgeCheck size={15} className="mt-0.5 shrink-0" />
+                                                <p>
+                                                    <b>Paid</b>{inv.paid_on ? ` on ${niceDate(inv.paid_on)}` : ""}
+                                                    {inv.payment_method ? ` · ${PAY_METHODS.find(([v]) => v === inv.payment_method)?.[1] ?? inv.payment_method}` : ""}
+                                                    {inv.payment_reference ? ` · ref ${inv.payment_reference}` : ""}
+                                                    {inv.paid_by_name ? ` · recorded by ${inv.paid_by_name}` : ""}
+                                                </p>
+                                            </div>
+                                        ) : (inv.status === "sent" || inv.status === "accepted") ? (
+                                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                                                <p>Awaiting payment of <b>{kes(inv.total_kes)}</b>. Once the customer has paid, mark it paid — the parts come off the shelf.</p>
+                                                <button onClick={() => setPayInv(inv)} className="flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 font-semibold text-white hover:bg-green-700">
+                                                    <BadgeCheck size={13} /> Mark as paid
+                                                </button>
+                                            </div>
+                                        ) : null}
+
+                                        {(["PART", "SERVICE"] as const).map((k) => {
+                                            const rows = inv.items.filter((it: any) => (it.kind ?? "PART") === k);
+                                            if (rows.length === 0) return null;
+                                            const both = inv.items.some((it: any) => (it.kind ?? "PART") === "PART") && inv.items.some((it: any) => it.kind === "SERVICE");
+                                            return (
+                                                <div key={k}>
+                                                    {both && (
+                                                        <p className={`mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide ${k === "SERVICE" ? "text-orange-600" : "text-blue-700"}`}>
+                                                            {k === "SERVICE" ? <Wrench size={11} /> : <Package size={11} />}
+                                                            {k === "SERVICE" ? "Services quotation" : "Parts quotation"}
+                                                            <span className="ml-auto font-semibold normal-case tracking-normal text-gray-700">{kes(k === "SERVICE" ? inv.services_subtotal_kes : inv.parts_subtotal_kes)}</span>
+                                                        </p>
+                                                    )}
+                                                    <table className="w-full text-xs">
+                                                        <thead>
+                                                            <tr className="text-left text-gray-400 border-b border-gray-100">
+                                                                <th className="pb-1.5 font-medium">{k === "SERVICE" ? "Service" : "Item"}</th>
+                                                                <th className="pb-1.5 font-medium text-right">Qty</th>
+                                                                <th className="pb-1.5 font-medium text-right">Unit price</th>
+                                                                <th className="pb-1.5 font-medium text-right">Total</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {rows.map((it: any) => (
+                                                                <tr key={it.id} className="border-b border-gray-50 text-gray-700">
+                                                                    <td className="py-1.5">{it.description}</td>
+                                                                    <td className="py-1.5 text-right">{it.quantity}</td>
+                                                                    <td className="py-1.5 text-right">{kes(it.unit_price_kes)}</td>
+                                                                    <td className="py-1.5 text-right">{kes(it.line_total_kes)}</td>
+                                                                </tr>
+                                                            ))}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            );
+                                        })}
 
                                         <div className="flex flex-wrap items-end justify-between gap-3 text-xs text-gray-600">
                                             <div className="space-y-0.5">
@@ -1227,10 +1473,18 @@ export default function ProformaInvoicesPage() {
                                                 </button>
                                                 <select
                                                     value={inv.status}
-                                                    onChange={(e) => statusMutation.mutate({ id: inv.id, status: e.target.value })}
+                                                    onChange={(e) => {
+                                                        // Paid asks how/when the customer paid first.
+                                                        if (e.target.value === "paid") setPayInv(inv);
+                                                        else statusMutation.mutate({ id: inv.id, status: e.target.value });
+                                                    }}
                                                     className={`${inp} w-auto py-1.5`}
                                                 >
-                                                    {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+                                                    {STATUS_OPTIONS.map((s) => (
+                                                        <option key={s} value={s} disabled={s === "paid" && !["sent", "accepted", "paid"].includes(inv.status)}>
+                                                            {s}{s === "paid" && !["sent", "accepted", "paid"].includes(inv.status) ? " (send it first)" : ""}
+                                                        </option>
+                                                    ))}
                                                 </select>
                                                 {inv.status === "draft" && (
                                                     <button
@@ -1261,6 +1515,13 @@ export default function ProformaInvoicesPage() {
                 open={addManualModalOpen}
                 onClose={() => setAddManualModalOpen(false)}
                 onAdd={handleAddManualPart}
+            />
+            <AddServiceModal open={addServiceOpen} onClose={() => setAddServiceOpen(false)} onAdd={handleAddService} />
+            <MarkPaidModal
+                inv={payInv}
+                busy={statusMutation.isPending}
+                onClose={() => setPayInv(null)}
+                onConfirm={(payment) => statusMutation.mutate({ id: payInv.id, status: "paid", payment })}
             />
         </div>
     );

@@ -1,6 +1,6 @@
 import uuid
 from decimal import Decimal, ROUND_HALF_UP
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,7 +23,9 @@ from app.products.models import Product, InventoryItem, StockMovement, StockMove
 
 router = APIRouter(prefix="/proforma-invoices", tags=["Proforma Invoices"])
 
-VALID_STATUSES = {s.value for s in ProformaStatus}
+# CONVERTED is the retired name for PAID; it stays in the enum only so old rows
+# still load, and can no longer be chosen.
+VALID_STATUSES = {s.value for s in ProformaStatus if s != ProformaStatus.CONVERTED}
 
 # Kenya's standard VAT rate. This is a LEGAL rate, not a business setting —
 # it must never be accepted from the client and must never drift per-request.
@@ -44,6 +46,7 @@ def _load_query():
     return select(ProformaInvoice).options(
         selectinload(ProformaInvoice.items),
         joinedload(ProformaInvoice.created_by),
+        joinedload(ProformaInvoice.paid_by),
     )
 
 
@@ -81,6 +84,7 @@ async def _build_items(raw_items, db: AsyncSession) -> tuple[list[ProformaInvoic
             product_id=line.product_id,
             description=line.description,
             part_number=explicit or part_numbers.get(line.product_id),
+            kind=getattr(line, "kind", None) or "PART",
             quantity=line.quantity,
             unit_price_kes=line.unit_price_kes,
             line_total_kes=line_total,
@@ -120,12 +124,19 @@ def _serialize(inv: ProformaInvoice) -> ProformaInvoiceOut:
         created_by_id=inv.created_by_id,
         created_by_name=inv.created_by.full_name if inv.created_by else None,
         created_at=inv.created_at.isoformat() if getattr(inv, "created_at", None) else None,
+        paid_on=inv.paid_on.isoformat() if getattr(inv, "paid_on", None) else None,
+        payment_method=inv.payment_method,
+        payment_reference=inv.payment_reference,
+        paid_by_name=inv.paid_by.full_name if getattr(inv, "paid_by", None) else None,
+        parts_subtotal_kes=sum(it.line_total_kes for it in inv.items if (it.kind or "PART") == "PART"),
+        services_subtotal_kes=sum(it.line_total_kes for it in inv.items if it.kind == "SERVICE"),
         items=[
             {
                 "id": it.id,
                 "product_id": it.product_id,
                 "description": it.description,
                 "part_number": it.part_number,
+                "kind": it.kind or "PART",
                 "quantity": it.quantity,
                 "unit_price_kes": it.unit_price_kes,
                 "line_total_kes": it.line_total_kes,
@@ -189,25 +200,34 @@ async def _restore_stock_for_pi(db: AsyncSession, pi_number: str, user_id: str, 
 async def _deduct_stock_for_items(
     db: AsyncSession, items: List[ProformaInvoiceItem], branch_id: Optional[str],
     pi_number: str, user_id: str,
-) -> None:
-    """A part added to a saved proforma invoice comes off the shelf right
-    away — this is the automatic side of stock control the manual +/-
-    buttons on the Inventory page handle by hand. Only lines actually
-    linked to a catalog part (product_id set) move stock; a freehand typed
-    description has nothing to deduct from. Deducts at most what's on hand
-    (never goes negative, never blocks the invoice) and records every
-    deduction in the stock_movements ledger so it's traceable back to this
-    PI number.
+) -> int:
+    """Take the parts on a proforma off the shelf. Called when the invoice is
+    marked PAID — the customer has paid, so the parts are sold — and at no
+    other time. Only PART lines linked to a catalogue product (product_id set)
+    move stock; services and freehand lines have nothing to deduct. Deducts at
+    most what is on hand (never goes negative, never blocks the payment) and
+    writes every deduction to the stock_movements ledger against this PI
+    number. Safe to call twice: if the ledger already shows this invoice's
+    stock as out (e.g. an invoice from before deduction moved to payment time)
+    nothing more is taken. Returns the number of parts lines deducted.
     """
+    already = await db.execute(
+        select(func.coalesce(func.sum(StockMovement.quantity_delta), 0)).where(
+            StockMovement.reference == pi_number,
+            StockMovement.reason.in_([StockMovementReason.SALE, StockMovementReason.RETURN]),
+        ))
+    if int(already.scalar_one() or 0) < 0:
+        return 0
+    deducted_lines = 0
     target_branch_id = branch_id
     if not target_branch_id:
         result = await db.execute(select(Branch.id).where(Branch.is_active == True).limit(1))
         target_branch_id = result.scalar_one_or_none()
     if not target_branch_id:
-        return  # no branch to deduct against — nothing we can do
+        return 0  # no branch to deduct against — nothing we can do
 
     for line in items:
-        if not line.product_id:
+        if not line.product_id or (line.kind or "PART") != "PART":
             continue
 
         result = await db.execute(
@@ -235,9 +255,11 @@ async def _deduct_stock_for_items(
             quantity_after=inv_item.quantity_on_hand,
             reason=StockMovementReason.SALE,
             reference=pi_number,
-            note=f"Auto-deducted for proforma invoice {pi_number}",
+            note=f"Deducted — proforma invoice {pi_number} marked paid",
             user_id=user_id,
         ))
+        deducted_lines += 1
+    return deducted_lines
 
 
 async def _get_owned_or_visible(db: AsyncSession, pi_id: str, current_user: User) -> ProformaInvoice:
@@ -283,9 +305,6 @@ async def create_proforma_invoice(
         items=items,
     )
     db.add(inv)
-    await db.commit()
-
-    await _deduct_stock_for_items(db, items, body.branch_id, pi_number, current_user.id)
     await db.commit()
 
     result = await db.execute(_load_query().where(ProformaInvoice.id == inv.id))
@@ -406,9 +425,9 @@ async def update_proforma_invoice(
         # ProformaInvoice.items in models.py) takes care of deleting the old
         # rows once they're no longer referenced — reassigning the
         # collection is enough, no explicit db.delete() needed.
-        # Stock follows the lines: hand back what the old lines took, then
-        # take what the new ones need. Without this every edit left the shelf
-        # count permanently out by the difference.
+        # Stock only moves when an invoice is marked PAID, and only a draft can
+        # be edited, so there is normally nothing to hand back here; this just
+        # covers drafts raised before deduction moved to payment time.
         await _restore_stock_for_pi(db, inv.pi_number, current_user.id, "edited")
         items, subtotal = await _build_items(body.items, db)
         inv.items = items
@@ -416,7 +435,6 @@ async def update_proforma_invoice(
         if body.branch_id is not None:
             inv.branch_id = body.branch_id
         await db.flush()
-        await _deduct_stock_for_items(db, items, inv.branch_id, inv.pi_number, current_user.id)
     else:
         subtotal = inv.subtotal_kes
 
@@ -444,15 +462,31 @@ async def update_proforma_status(
 
     inv = await _get_owned_or_visible(db, pi_id, current_user)
     old_status, new_status = inv.status, ProformaStatus(body.status)
-    inv.status = new_status
+    was_paid = old_status in (ProformaStatus.PAID, ProformaStatus.CONVERTED)
+    if new_status == old_status or (new_status == ProformaStatus.PAID and was_paid):
+        result = await db.execute(_load_query().where(ProformaInvoice.id == inv.id))
+        return _serialize(result.scalar_one())
 
-    # A void or expired quote never becomes a sale, so the parts it reserved
-    # go back on the shelf. Re-opening it takes them off again.
-    releasing = (ProformaStatus.VOID, ProformaStatus.EXPIRED)
-    if new_status in releasing and old_status not in releasing:
-        await _restore_stock_for_pi(db, inv.pi_number, current_user.id, f"marked {new_status.value}")
-    elif old_status in releasing and new_status not in releasing:
+    if new_status == ProformaStatus.PAID:
+        # Only an invoice that has gone to the customer can be paid.
+        if old_status not in (ProformaStatus.SENT, ProformaStatus.ACCEPTED):
+            raise ValidationError("Mark the proforma invoice as sent before marking it paid")
+        inv.status = new_status
+        inv.paid_on = body.paid_on or date.today()
+        inv.payment_method = body.payment_method
+        inv.payment_reference = (body.payment_reference or "").strip() or None
+        inv.paid_by_id = current_user.id
+        # The customer has paid, so the parts are sold: take them off the shelf.
         await _deduct_stock_for_items(db, list(inv.items), inv.branch_id, inv.pi_number, current_user.id)
+    else:
+        inv.status = new_status
+        if was_paid:
+            # No longer paid: forget the payment and put the parts back.
+            inv.paid_on = inv.payment_method = inv.payment_reference = inv.paid_by_id = None
+            await _restore_stock_for_pi(db, inv.pi_number, current_user.id, f"changed from paid to {new_status.value}")
+        elif new_status in (ProformaStatus.VOID, ProformaStatus.EXPIRED):
+            # Covers invoices raised before stock moved to payment time.
+            await _restore_stock_for_pi(db, inv.pi_number, current_user.id, f"marked {new_status.value}")
     await db.commit()
 
     result = await db.execute(_load_query().where(ProformaInvoice.id == inv.id))

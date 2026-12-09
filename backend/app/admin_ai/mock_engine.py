@@ -241,7 +241,7 @@ async def _action_commands(raw: str, msg: str, db, user_id):
             category=_clean_ref(cat_m.group(1)) if cat_m else None))
 
     # invoice status
-    m = re.search(r"\b(?:mark|set|change|make)\s+(?:proforma\s+|invoice\s+)?(?:pi[-\s]?)?(\d{1,6})\s+(?:as\s+|to\s+)?(draft|sent|accepted|expired|converted|void)\b", raw, re.I)
+    m = re.search(r"\b(?:mark|set|change|make)\s+(?:proforma\s+|invoice\s+)?(?:pi[-\s]?)?(\d{1,6})\s+(?:as\s+|to\s+)?(draft|sent|accepted|paid|expired|void)\b", raw, re.I)
     if not m:
         m = re.search(r"\b(void|cancel)\s+(?:proforma\s+|invoice\s+)?(?:pi[-\s]?)?(\d{1,6})\b", raw, re.I)
         if m:

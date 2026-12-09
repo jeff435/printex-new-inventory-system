@@ -105,8 +105,13 @@ def render_proforma_pdf(inv) -> bytes:
     company_block = [Paragraph(COMPANY_NAME, company_style)] + [
         Paragraph(line, addr_style) for line in COMPANY_ADDRESS_LINES
     ]
+    _st = inv.status.value if hasattr(inv.status, "value") else str(inv.status)
+    paid_line = ""
+    if _st in ("paid", "converted"):
+        _pd = getattr(inv, "paid_on", None)
+        paid_line = f"<br/><font color='#16a34a'><b>PAID</b>{' ' + _pd.strftime('%d/%m/%Y') if _pd else ''}</font>"
     invoice_meta = Paragraph(
-        f"<b>INVOICE NO:</b> {_esc(inv.pi_number)}<br/><b>Date:</b> {created_at}", right_bold
+        f"<b>INVOICE NO:</b> {_esc(inv.pi_number)}<br/><b>Date:</b> {created_at}{paid_line}", right_bold
     )
     header_tbl = Table(
         [[company_block, invoice_meta]],
@@ -147,40 +152,63 @@ def render_proforma_pdf(inv) -> bytes:
     cell_num = ParagraphStyle("cell_num", parent=cell, alignment=TA_RIGHT)
     cell_num_hdr = ParagraphStyle("cell_num_hdr", parent=cell_hdr, alignment=TA_RIGHT)
 
-    item_rows = [[
-        Paragraph("Part No.", cell_hdr),
-        Paragraph("Description", cell_hdr),
-        Paragraph("Quantity", cell_num_hdr),
-        Paragraph("@", cell_num_hdr),
-        Paragraph("Total Amount", cell_num_hdr),
-    ]]
-    for it in inv.items:
-        # part_number is snapshot onto the line when the PI is raised; older
-        # lines and free-text entries have none, and print as an em dash.
-        pn = getattr(it, "part_number", None) or "—"
-        item_rows.append([
-            Paragraph(_esc(pn), cell),
-            Paragraph(_esc(it.description), cell),
-            Paragraph(_qty(it.quantity), cell_num),
-            Paragraph(_kes(it.unit_price_kes), cell_num),
-            Paragraph(_kes(it.line_total_kes), cell_num),
-        ])
+    items_all = list(inv.items)
+    parts = [i for i in items_all if (getattr(i, "kind", None) or "PART") == "PART"]
+    services = [i for i in items_all if getattr(i, "kind", None) == "SERVICE"]
+    sections = [(t, rows) for t, rows in (("PARTS QUOTATION", parts), ("SERVICES QUOTATION", services)) if rows]
+    both = len(sections) == 2
 
-    items_tbl = Table(
-        item_rows, colWidths=[26 * mm, 62 * mm, 20 * mm, 30 * mm, 32 * mm],
-        repeatRows=1,
-    )
-    items_tbl.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), BRAND_NAVY),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, LIGHT_GREY]),
-        ("GRID", (0, 0), (-1, -1), 0.5, BORDER_GREY),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-    ]))
-    story.append(items_tbl)
+    def _items_table(rows, with_part_no):
+        head = ([Paragraph("Part No.", cell_hdr)] if with_part_no else []) + [
+            Paragraph("Description", cell_hdr),
+            Paragraph("Quantity", cell_num_hdr),
+            Paragraph("@", cell_num_hdr),
+            Paragraph("Total Amount", cell_num_hdr),
+        ]
+        data = [head]
+        for it in rows:
+            # part_number is snapshot onto the line when the PI is raised; older
+            # lines and free-text entries have none, and print as an em dash.
+            pn = getattr(it, "part_number", None) or "—"
+            data.append(([Paragraph(_esc(pn), cell)] if with_part_no else []) + [
+                Paragraph(_esc(it.description), cell),
+                Paragraph(_qty(it.quantity), cell_num),
+                Paragraph(_kes(it.unit_price_kes), cell_num),
+                Paragraph(_kes(it.line_total_kes), cell_num),
+            ])
+        widths = [26, 62, 20, 30, 32] if with_part_no else [88, 20, 30, 36]
+        tbl = Table(data, colWidths=[w * mm for w in widths], repeatRows=1)
+        tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), BRAND_NAVY),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, LIGHT_GREY]),
+            ("GRID", (0, 0), (-1, -1), 0.5, BORDER_GREY),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 6),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ]))
+        return tbl
+
+    # An invoice can quote parts, services, or both. When both are present
+    # each gets its own titled quotation table with its own total.
+    for title, rows in sections:
+        is_parts = rows is parts
+        if both:
+            story.append(Paragraph(f"<b>{title}</b>", small_bold))
+            story.append(Spacer(1, 3))
+        story.append(_items_table(rows, with_part_no=is_parts))
+        if both:
+            sub = sum(i.line_total_kes for i in rows)
+            sub_tbl = Table([[f"{'PARTS' if is_parts else 'SERVICES'} TOTAL", _kes(sub)]],
+                            colWidths=[44 * mm, 30 * mm], hAlign="RIGHT")
+            sub_tbl.setStyle(TableStyle([
+                ("ALIGN", (0, 0), (-1, -1), "RIGHT"), ("FONTSIZE", (0, 0), (-1, -1), 9),
+                ("FONTNAME", (0, 0), (-1, -1), "Helvetica-Bold"),
+                ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]))
+            story.append(sub_tbl)
+            story.append(Spacer(1, 8))
     story.append(Spacer(1, 4))
 
     # ── Totals: LESS discount / SUB TOTAL / 16% VAT / TOTAL ────────────────

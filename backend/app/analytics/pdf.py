@@ -262,7 +262,7 @@ def render_customer_purchases_pdf(rows) -> bytes:
     doc = _base_doc(buf, "Customer Purchases Report")
     story = []
     _header(story, styles, "Customer Purchases Report",
-            "Which customer bought which part, from completed (converted) proforma invoices")
+            "Which customer bought which part, from paid proforma invoices")
 
     cell, hdr, num, num_hdr = _cell_styles(styles)
     data = [[

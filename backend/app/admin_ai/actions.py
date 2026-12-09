@@ -441,7 +441,7 @@ async def create_proforma_invoice(
         "done": True, "pi_number": pi.pi_number, "customer": pi.customer_name, "status": pi.status,
         "lines": [{"part": i.description, "quantity": float(i.quantity)} for i in pi.items],
         "total_kes": pi.total_kes / 100, "vat_kes": pi.tax_kes / 100,
-        "stock_note": "Stock for these parts was deducted automatically, like any new proforma invoice.",
+        "stock_note": "Stock is deducted when the invoice is marked paid, not when it is raised.",
         "warnings": warnings, "open_in_app": "/admin/proforma-invoices",
     }
 
@@ -467,10 +467,12 @@ async def set_invoice_status(db: AsyncSession, user_id: str, pi_number: str, sta
         await db.rollback()
         return {"error": exc.detail}
     note = ""
-    if out.status in ("void", "expired") and old not in ("void", "expired"):
-        note = "Its stock went back on the shelf."
-    elif old in ("void", "expired") and out.status not in ("void", "expired"):
-        note = "Its stock was taken off the shelf again."
+    if out.status == "paid" and old != "paid":
+        note = "Its parts were taken off the shelf."
+    elif old in ("paid", "converted") and out.status != "paid":
+        note = "Its parts went back on the shelf."
+    elif out.status in ("void", "expired"):
+        note = "Any stock it had taken went back on the shelf."
     return {"done": True, "pi_number": out.pi_number, "from": old, "to": out.status, "note": note}
 
 
@@ -597,7 +599,7 @@ ACTION_SCHEMAS: list[dict[str, Any]] = [
         "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}},
     {"type": "function", "function": {
         "name": "create_proforma_invoice",
-        "description": "Raise a proforma invoice for a customer. Each item names a part (SKU, part number or name words) and a quantity; the price defaults to the part's catalogue price unless unit_price_kes is given. VAT is added automatically and stock is deducted automatically, exactly like creating one in the app. Needs a customer name and at least one item.",
+        "description": "Raise a proforma invoice for a customer. Each item names a part (SKU, part number or name words) and a quantity; the price defaults to the part's catalogue price unless unit_price_kes is given. VAT is added automatically. Stock is NOT deducted until the invoice is marked paid. Needs a customer name and at least one item.",
         "parameters": {"type": "object", "properties": {
             "customer_name": {"type": "string"}, "customer_phone": {"type": "string"}, "customer_email": {"type": "string"},
             "discount_pct": {"type": "number", "description": "Percentage 0-100 off before VAT."},
@@ -609,10 +611,10 @@ ACTION_SCHEMAS: list[dict[str, Any]] = [
             "required": ["customer_name", "items"]}}},
     {"type": "function", "function": {
         "name": "set_invoice_status",
-        "description": "Change a proforma invoice's status: draft, sent, accepted, expired, converted or void. Voiding or expiring one returns its stock to the shelf.",
+        "description": "Change a proforma invoice's status: draft, sent, accepted, paid, expired or void. Marking one PAID (only after it has been sent) takes its parts off the shelf; voiding or expiring it, or moving it back from paid, returns them.",
         "parameters": {"type": "object", "properties": {
             "pi_number": {"type": "string", "description": "e.g. PI-000012 or just 12"},
-            "status": {"type": "string", "enum": ["draft", "sent", "accepted", "expired", "converted", "void"]}},
+            "status": {"type": "string", "enum": ["draft", "sent", "accepted", "paid", "expired", "void"]}},
             "required": ["pi_number", "status"]}}},
     {"type": "function", "function": {
         "name": "list_parts",

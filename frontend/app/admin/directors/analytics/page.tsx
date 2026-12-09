@@ -1,16 +1,19 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuthStore } from "@/stores";
 import { useQuery } from "@tanstack/react-query";
 import { analyticsApi } from "@/lib/api";
 import {
     TrendingUp, TrendingDown, DollarSign, Warehouse, AlertTriangle,
     PackageX, ShoppingCart, Receipt, Sparkles, FileSpreadsheet,
-    BarChart3, ListOrdered, Loader2, Printer, Download, PackagePlus,
+    BarChart3, ListOrdered, Loader2, Printer, Download, PackagePlus, Users,
 } from "lucide-react";
 import {
     ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
 } from "recharts";
 import toast from "react-hot-toast";
+import DemandAnalytics from "@/components/admin/DemandAnalytics";
 
 // ── Date range helpers ───────────────────────────────────────────────────────
 // Server expects ISO datetimes; "start" is midnight N days ago, "end" is now.
@@ -93,9 +96,9 @@ function buildSummaryCsv(summary: any, topParts: any[] | undefined, rangeLabel: 
     return lines.join("\n");
 }
 
-export default function DirectorAnalyticsPage() {
+function DirectorAnalytics() {
     const [rangeLabel, setRangeLabel] = useState<keyof typeof RANGES>("30D");
-    const [activeTab, setActiveTab] = useState<"overview" | "top-parts" | "goods" | "ledger">("overview");
+    const [activeTab, setActiveTab] = useState<"overview" | "customers" | "top-parts" | "goods" | "ledger">("overview");
     const [exporting, setExporting] = useState(false);
     const [goodsExporting, setGoodsExporting] = useState(false);
     const [goodsDownloading, setGoodsDownloading] = useState(false);
@@ -361,6 +364,7 @@ export default function DirectorAnalyticsPage() {
             <div className="flex border-b border-gray-200 gap-6 text-sm font-medium print:hidden overflow-x-auto">
                 {[
                     { id: "overview", label: "Overview", icon: BarChart3 },
+                    { id: "customers", label: "Customer Demand", icon: Users },
                     { id: "top-parts", label: "Top Moving Parts", icon: TrendingUp },
                     { id: "goods", label: "Goods Received", icon: PackagePlus },
                     { id: "ledger", label: "Stock Movement Ledger", icon: ListOrdered },
@@ -602,6 +606,8 @@ export default function DirectorAnalyticsPage() {
                 </div>
             )}
 
+            {activeTab === "customers" && <DemandAnalytics />}
+
             {activeTab === "top-parts" && (
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                     <div className="p-5 border-b border-gray-100">
@@ -799,4 +805,18 @@ function KpiCard({
             {sub && <p className="text-xs text-gray-500 mt-1">{sub}</p>}
         </div>
     );
+}
+
+// Directors and the administrator only. The server already refuses anyone else's
+// requests; this also keeps a secretary from landing on a page of errors.
+export default function DirectorAnalyticsPage() {
+    const router = useRouter();
+    const role = useAuthStore((s) => s.user?.role);
+    const hydrated = useAuthStore((s) => s._hasHydrated);
+    const allowed = role === "super_admin" || role === "director";
+    useEffect(() => {
+        if (hydrated && role && !allowed) router.replace("/admin/stock-analytics");
+    }, [hydrated, role, allowed, router]);
+    if (!allowed) return null;
+    return <DirectorAnalytics />;
 }

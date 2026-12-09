@@ -1,0 +1,420 @@
+"use client";
+/**
+ * Customer demand — which parts and part families customers buy most, which
+ * companies buy them, and what each company could be offered next.
+ * Directors and the administrator only (the server refuses anyone else).
+ * Built from the proforma invoices in the system.
+ */
+import { useMemo, useState } from "react";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { analyticsApi } from "@/lib/api";
+import {
+    ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Cell,
+    AreaChart, Area, Legend,
+} from "recharts";
+import { Sparkles, Users, Boxes, Loader2, Wrench, Receipt, Building2, Target } from "lucide-react";
+
+// One accent hue for magnitude, one contrasting hue for the second series.
+const ORANGE = "#ff3d00";
+const ORANGE_SOFT = "#ff9b7a";
+const BLUE = "#2563eb";
+const INK = "#14151a";
+const MUTED = "#8b8f97";
+const GRID = "#eef0f2";
+
+const nf = new Intl.NumberFormat("en-US");
+const kesFull = (n: number) => `KSh ${nf.format(Math.round(n))}`;
+const compact = (n: number) =>
+    n >= 1_000_000 ? `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1)}M` : n >= 1_000 ? `${Math.round(n / 1_000)}K` : String(Math.round(n));
+const short = (s: string, n = 26) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+const titleCase = (s: string) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).replace(/^\((.*)\)$/, "$1");
+const monthLabel = (m: string) => {
+    const [y, mo] = m.split("-");
+    return new Date(Number(y), Number(mo) - 1, 1).toLocaleString("en-US", { month: "short", year: "2-digit" });
+};
+
+const PERIODS: { id: string; label: string; days: number | null }[] = [
+    { id: "all", label: "All time", days: null },
+    { id: "90", label: "90 days", days: 90 },
+    { id: "30", label: "30 days", days: 30 },
+];
+
+function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+    return <div className={`bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-gray-100 ${className}`}>{children}</div>;
+}
+
+function Seg({ value, options, onChange }: { value: string; options: { id: string; label: string }[]; onChange: (v: string) => void }) {
+    return (
+        <div className="inline-flex rounded-xl bg-gray-100 p-0.5 text-xs font-semibold">
+            {options.map((o) => (
+                <button key={o.id} onClick={() => onChange(o.id)} aria-pressed={value === o.id}
+                    className={`rounded-[10px] px-3 py-1.5 transition ${value === o.id ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"}`}>
+                    {o.label}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+function Tile({ icon, label, value, sub }: { icon: React.ReactNode; label: string; value: string; sub?: string }) {
+    return (
+        <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+            <div className="mb-2 flex items-center gap-2 text-xs font-medium text-gray-500">{icon}{label}</div>
+            <p className="text-xl font-extrabold tabular-nums text-gray-900">{value}</p>
+            {sub && <p className="mt-0.5 text-[11px] text-gray-400">{sub}</p>}
+        </div>
+    );
+}
+
+function ChartTip({ active, payload, label, money = true, unitLabel }: any) {
+    if (!active || !payload?.length) return null;
+    const row = payload[0].payload;
+    return (
+        <div className="max-w-[260px] rounded-xl bg-[#14151a] px-3 py-2 text-xs text-white shadow-xl">
+            <p className="mb-1 font-semibold">{row.fullLabel ?? label}</p>
+            {payload.map((p: any) => (
+                <p key={p.dataKey} className="flex justify-between gap-4 text-white/80">
+                    <span>{p.name}</span>
+                    <b className="text-white">{money ? kesFull(p.value) : `${nf.format(p.value)} ${unitLabel ?? ""}`}</b>
+                </p>
+            ))}
+            {row.extra && <p className="mt-1 border-t border-white/10 pt-1 text-white/60">{row.extra}</p>}
+        </div>
+    );
+}
+
+export default function DemandAnalytics() {
+    const [scope, setScope] = useState<"all" | "paid">("all");
+    const [period, setPeriod] = useState("all");
+    const [metric, setMetric] = useState<"value" | "units">("value");
+
+    const params = useMemo(() => {
+        const days = PERIODS.find((p) => p.id === period)?.days ?? null;
+        const out: Record<string, unknown> = { paid_only: scope === "paid" || undefined };
+        if (days) {
+            const s = new Date();
+            s.setDate(s.getDate() - days);
+            s.setHours(0, 0, 0, 0);
+            out.start = s.toISOString();
+        }
+        return out;
+    }, [scope, period]);
+
+    const { data, isLoading, isError, isFetching } = useQuery({
+        queryKey: ["analytics-demand", params],
+        queryFn: () => analyticsApi.demand(params).then((r) => r.data),
+        placeholderData: keepPreviousData,   // the old numbers stay on screen while a new filter loads
+        staleTime: 15_000,
+        refetchInterval: 30_000,             // another device's new quotation appears within ~30s
+        refetchOnWindowFocus: true,
+    });
+
+    const t = data?.totals;
+    const famBars = useMemo(() => (data?.families ?? []).slice(0, 10).map((f: any) => ({
+        name: short(f.family, 30), fullLabel: f.family, value: f[metric], units: f.units, kes: f.value,
+        extra: `${f.customers} compan${f.customers === 1 ? "y" : "ies"} · ${nf.format(f.units)} units · ${f.parts} different parts`,
+    })).sort((a: any, b: any) => b.value - a.value), [data, metric]);
+
+    const partRows: any[] = (metric === "value" ? data?.top_parts_by_value : data?.top_parts_by_units) ?? [];
+    const partBars = useMemo(() => partRows.slice(0, 10).map((p) => ({
+        name: short(p.part_number ? `${p.part_number} · ${p.label}` : p.label, 34),
+        fullLabel: p.part_number ? `${p.label} (${p.part_number})` : p.label,
+        value: p[metric], extra: `${p.customers} compan${p.customers === 1 ? "y" : "ies"} · ${nf.format(p.units)} units · ${kesFull(p.value)}`,
+    })), [partRows, metric]);
+
+    const custBars = useMemo(() => (data?.customers ?? []).slice(0, 10).map((c: any) => ({
+        name: short(titleCase(c.customer), 26), fullLabel: titleCase(c.customer),
+        parts: c.parts_value, services: c.services_value,
+        extra: `${c.invoices} invoice${c.invoices === 1 ? "" : "s"} · ${c.share_pct}% of all quoted value`,
+    })), [data]);
+
+    const monthly = useMemo(() => (data?.monthly ?? []).map((m: any) => ({ ...m, label: monthLabel(m.month) })), [data]);
+    const machines = useMemo(() => (data?.machines ?? []).slice(0, 8).map((m: any) => ({
+        name: m.machine, value: m.value, extra: `${nf.format(m.units)} units · ${m.customers} compan${m.customers === 1 ? "y" : "ies"}`,
+    })), [data]);
+
+    const maxCell = useMemo(() => {
+        let mx = 0;
+        (data?.grid?.rows ?? []).forEach((r: any) => r.cells.forEach((c: any) => { mx = Math.max(mx, c.value); }));
+        return mx || 1;
+    }, [data]);
+
+    const isEmpty = !isLoading && (!t || t.invoices === 0);
+
+    return (
+        <div className="space-y-5" data-testid="demand-analytics">
+            {/* Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 className="flex items-center gap-2 text-lg font-bold text-gray-900">
+                        <Target size={18} className="text-[#ff3d00]" /> Customer demand — who buys what
+                        {isFetching && !isLoading && <Loader2 size={14} className="animate-spin text-gray-400" />}
+                    </h2>
+                    <p className="text-xs text-gray-500">
+                        Worked out from the proforma invoices in the system. Drafts and voided quotes are left out.
+                    </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Seg value={scope} onChange={(v) => setScope(v as any)}
+                        options={[{ id: "all", label: "All quotations" }, { id: "paid", label: "Paid only" }]} />
+                    <Seg value={period} onChange={setPeriod} options={PERIODS.map((p) => ({ id: p.id, label: p.label }))} />
+                    <Seg value={metric} onChange={(v) => setMetric(v as any)}
+                        options={[{ id: "value", label: "By value (KSh)" }, { id: "units", label: "By units" }]} />
+                </div>
+            </div>
+
+            {isLoading && !data ? (
+                <div className="space-y-3">{[1, 2, 3].map((i) => <div key={i} className="h-40 animate-pulse rounded-2xl bg-gray-100" />)}</div>
+            ) : isError ? (
+                <Card><p className="text-sm text-red-600">Couldn't load customer demand. Check you are signed in as a director or the administrator.</p></Card>
+            ) : isEmpty ? (
+                <Card>
+                    <p className="py-10 text-center text-sm text-gray-500">
+                        {scope === "paid" ? "No paid proforma invoices in this period yet — switch to “All quotations” to see what customers have asked for." : "No proforma invoices in this period."}
+                    </p>
+                </Card>
+            ) : (
+                <>
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                        <Tile icon={<Building2 size={14} />} label="Companies" value={nf.format(t.customers)} sub={`${nf.format(t.invoices)} invoices`} />
+                        <Tile icon={<Boxes size={14} />} label="Part units quoted" value={nf.format(t.part_units)} sub={`${nf.format(t.distinct_parts)} different parts · ${t.families} families`} />
+                        <Tile icon={<Receipt size={14} />} label="Parts value" value={kesFull(t.parts_value)} />
+                        <Tile icon={<Wrench size={14} />} label="Services value" value={kesFull(t.services_value)} sub={`${nf.format(t.service_hours)} hours`} />
+                        <Tile icon={<Users size={14} />} label="Total quoted" value={kesFull(t.total_value)} sub={scope === "paid" ? "paid invoices" : "sent, accepted, paid & expired"} />
+                    </div>
+
+                    {data.insights?.length > 0 && (
+                        <Card>
+                            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-gray-900"><Sparkles size={15} className="text-[#ff3d00]" /> What stands out</h3>
+                            <ul className="grid gap-2 sm:grid-cols-2">
+                                {data.insights.map((s: string, i: number) => (
+                                    <li key={i} className="rounded-xl bg-[#f7f7f8] px-3.5 py-2.5 text-[13px] leading-snug text-gray-700">{s}</li>
+                                ))}
+                            </ul>
+                        </Card>
+                    )}
+
+                    <div className="grid gap-5 lg:grid-cols-2">
+                        <Card>
+                            <h3 className="text-sm font-bold text-gray-900">Which kind of part sells most</h3>
+                            <p className="mb-3 text-xs text-gray-500">Part families, {metric === "value" ? "by value quoted" : "by units quoted"}</p>
+                            <div style={{ height: Math.max(220, famBars.length * 34 + 30) }}>
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={famBars} layout="vertical" margin={{ left: 0, right: 16, top: 0, bottom: 0 }}>
+                                        <CartesianGrid horizontal={false} stroke={GRID} />
+                                        <XAxis type="number" tickFormatter={metric === "value" ? compact : (v) => nf.format(v)} tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} />
+                                        <YAxis type="category" dataKey="name" width={170} tick={{ fontSize: 11, fill: "#374151" }} axisLine={false} tickLine={false} />
+                                        <Tooltip cursor={{ fill: "#f3f4f6" }} content={<ChartTip money={metric === "value"} unitLabel="units" />} />
+                                        <Bar dataKey="value" name={metric === "value" ? "Value" : "Units"} radius={[0, 4, 4, 0]} barSize={18}>
+                                            {famBars.map((_: any, i: number) => <Cell key={i} fill={i === 0 ? ORANGE : ORANGE_SOFT} />)}
+                                        </Bar>
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </Card>
+
+                        <Card>
+                            <h3 className="text-sm font-bold text-gray-900">Which companies buy the most</h3>
+                            <p className="mb-3 text-xs text-gray-500">Top companies by value quoted — parts and services</p>
+                            <div style={{ height: Math.max(220, custBars.length * 34 + 50) }}>
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={custBars} layout="vertical" margin={{ left: 0, right: 16, top: 0, bottom: 0 }}>
+                                        <CartesianGrid horizontal={false} stroke={GRID} />
+                                        <XAxis type="number" tickFormatter={compact} tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} />
+                                        <YAxis type="category" dataKey="name" width={150} tick={{ fontSize: 11, fill: "#374151" }} axisLine={false} tickLine={false} />
+                                        <Tooltip cursor={{ fill: "#f3f4f6" }} content={<ChartTip />} />
+                                        <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
+                                        <Bar dataKey="parts" name="Parts" stackId="a" fill={ORANGE} barSize={18} />
+                                        <Bar dataKey="services" name="Services" stackId="a" fill={BLUE} radius={[0, 4, 4, 0]} barSize={18} />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </Card>
+                    </div>
+
+                    <Card>
+                        <h3 className="text-sm font-bold text-gray-900">Best-selling specific parts</h3>
+                        <p className="mb-3 text-xs text-gray-500">Each part number (or exact wording where a quote has no number) · {metric === "value" ? "by value" : "by units"}</p>
+                        <div className="grid gap-5 lg:grid-cols-2">
+                            <div style={{ height: Math.max(220, partBars.length * 32 + 30) }}>
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={partBars} layout="vertical" margin={{ left: 0, right: 16, top: 0, bottom: 0 }}>
+                                        <CartesianGrid horizontal={false} stroke={GRID} />
+                                        <XAxis type="number" tickFormatter={metric === "value" ? compact : (v) => nf.format(v)} tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} />
+                                        <YAxis type="category" dataKey="name" width={200} tick={{ fontSize: 10.5, fill: "#374151" }} axisLine={false} tickLine={false} />
+                                        <Tooltip cursor={{ fill: "#f3f4f6" }} content={<ChartTip money={metric === "value"} unitLabel="units" />} />
+                                        <Bar dataKey="value" name={metric === "value" ? "Value" : "Units"} radius={[0, 4, 4, 0]} barSize={16}>
+                                            {partBars.map((_: any, i: number) => <Cell key={i} fill={i === 0 ? ORANGE : ORANGE_SOFT} />)}
+                                        </Bar>
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-xs">
+                                    <thead>
+                                        <tr className="border-b border-gray-100 text-left text-gray-400">
+                                            <th className="pb-2 font-medium">Part</th><th className="pb-2 font-medium">Machine</th>
+                                            <th className="pb-2 text-right font-medium">Units</th><th className="pb-2 text-right font-medium">Value</th><th className="pb-2 text-right font-medium">Cos.</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-50">
+                                        {partRows.slice(0, 10).map((p, i) => (
+                                            <tr key={i}>
+                                                <td className="py-2 pr-2">
+                                                    <p className="font-medium text-gray-800">{short(p.label, 42)}</p>
+                                                    <p className="font-mono text-[10.5px] text-gray-400">{p.part_number ?? "no part number on the quote"}</p>
+                                                </td>
+                                                <td className="py-2 pr-2 text-gray-500">{p.machine ?? "—"}</td>
+                                                <td className="py-2 text-right tabular-nums">{nf.format(p.units)}</td>
+                                                <td className="py-2 text-right tabular-nums font-semibold">{nf.format(Math.round(p.value))}</td>
+                                                <td className="py-2 text-right tabular-nums">{p.customers}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </Card>
+
+                    <div className="grid gap-5 lg:grid-cols-3">
+                        <Card className="lg:col-span-2">
+                            <h3 className="text-sm font-bold text-gray-900">Quoted value over time</h3>
+                            <p className="mb-3 text-xs text-gray-500">By invoice month — is demand rising or falling?</p>
+                            <div className="h-64">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <AreaChart data={monthly} margin={{ left: 0, right: 12, top: 8, bottom: 0 }}>
+                                        <defs>
+                                            <linearGradient id="gParts" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={ORANGE} stopOpacity={0.35} /><stop offset="100%" stopColor={ORANGE} stopOpacity={0.02} /></linearGradient>
+                                            <linearGradient id="gServ" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={BLUE} stopOpacity={0.3} /><stop offset="100%" stopColor={BLUE} stopOpacity={0.02} /></linearGradient>
+                                        </defs>
+                                        <CartesianGrid vertical={false} stroke={GRID} />
+                                        <XAxis dataKey="label" tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} />
+                                        <YAxis tickFormatter={compact} tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} width={44} />
+                                        <Tooltip content={<ChartTip />} />
+                                        <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
+                                        <Area type="monotone" dataKey="parts_value" name="Parts" stroke={ORANGE} strokeWidth={2} fill="url(#gParts)" dot={{ r: 3, fill: ORANGE, stroke: "#fff", strokeWidth: 2 }} />
+                                        <Area type="monotone" dataKey="services_value" name="Services" stroke={BLUE} strokeWidth={2} fill="url(#gServ)" dot={{ r: 3, fill: BLUE, stroke: "#fff", strokeWidth: 2 }} />
+                                    </AreaChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </Card>
+                        <Card>
+                            <h3 className="text-sm font-bold text-gray-900">Which machines need parts</h3>
+                            <p className="mb-3 text-xs text-gray-500">Value quoted per machine model</p>
+                            <div style={{ height: Math.max(200, machines.length * 30 + 20) }}>
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={machines} layout="vertical" margin={{ left: 0, right: 12, top: 0, bottom: 0 }}>
+                                        <CartesianGrid horizontal={false} stroke={GRID} />
+                                        <XAxis type="number" tickFormatter={compact} tick={{ fontSize: 11, fill: MUTED }} axisLine={false} tickLine={false} />
+                                        <YAxis type="category" dataKey="name" width={64} tick={{ fontSize: 11, fill: "#374151" }} axisLine={false} tickLine={false} />
+                                        <Tooltip cursor={{ fill: "#f3f4f6" }} content={<ChartTip />} />
+                                        <Bar dataKey="value" name="Value" radius={[0, 4, 4, 0]} barSize={16}>
+                                            {machines.map((_: any, i: number) => <Cell key={i} fill={i === 0 ? ORANGE : ORANGE_SOFT} />)}
+                                        </Bar>
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </Card>
+                    </div>
+
+                    {/* Company x part-family heat map */}
+                    <Card>
+                        <h3 className="text-sm font-bold text-gray-900">Who buys which kind of part</h3>
+                        <p className="mb-3 text-xs text-gray-500">Value quoted — the darker the square, the more that company buys of that kind of part. Blank = none yet.</p>
+                        <div className="overflow-x-auto">
+                            <table className="w-full min-w-[720px] border-separate border-spacing-1 text-[11px]">
+                                <thead>
+                                    <tr>
+                                        <th className="w-44 text-left font-medium text-gray-400">Company</th>
+                                        {data.grid.families.map((f: string) => (
+                                            <th key={f} className="px-1 pb-1 text-center align-bottom font-medium leading-tight text-gray-500">{short(f, 22)}</th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {data.grid.rows.map((r: any) => (
+                                        <tr key={r.customer}>
+                                            <td className="truncate pr-2 font-semibold text-gray-800" title={r.customer}>{short(titleCase(r.customer), 26)}</td>
+                                            {r.cells.map((c: any) => {
+                                                const k = c.value / maxCell;
+                                                return (
+                                                    <td key={c.family} title={`${titleCase(r.customer)} · ${c.family}: ${kesFull(c.value)} (${nf.format(c.units)} units)`}
+                                                        className="h-9 rounded-md text-center font-semibold tabular-nums"
+                                                        style={{ background: c.value ? `rgba(255,61,0,${0.1 + 0.85 * Math.sqrt(k)})` : "#f7f7f8", color: k > 0.5 ? "#fff" : INK }}>
+                                                        {c.value ? compact(c.value) : ""}
+                                                    </td>
+                                                );
+                                            })}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </Card>
+
+                    {/* Companies: targets */}
+                    <Card>
+                        <h3 className="text-sm font-bold text-gray-900">Clients and what to offer them</h3>
+                        <p className="mb-3 text-xs text-gray-500">“Could offer” = kinds of part that at least two other companies buy and this one has not bought yet.</p>
+                        <div className="overflow-x-auto">
+                            <table className="w-full min-w-[760px] text-xs">
+                                <thead>
+                                    <tr className="border-b border-gray-100 text-left text-gray-400">
+                                        <th className="pb-2 font-medium">Company</th><th className="pb-2 text-right font-medium">Invoices</th>
+                                        <th className="pb-2 text-right font-medium">Quoted (KSh)</th><th className="pb-2 pl-4 font-medium">Share</th>
+                                        <th className="pb-2 font-medium">Buys mostly</th><th className="pb-2 font-medium">Could offer</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-50">
+                                    {data.customers.map((c: any) => (
+                                        <tr key={c.customer} className="align-top">
+                                            <td className="py-2.5 pr-3">
+                                                <p className="font-semibold text-gray-900">{titleCase(c.customer)}</p>
+                                                <p className="text-[10.5px] text-gray-400">{c.last_invoice ? `last invoice ${c.last_invoice}` : ""}{c.service_hours ? ` · ${nf.format(c.service_hours)} service hrs` : ""}</p>
+                                            </td>
+                                            <td className="py-2.5 text-right tabular-nums">{c.invoices}</td>
+                                            <td className="py-2.5 text-right tabular-nums font-semibold">{nf.format(Math.round(c.total_value))}</td>
+                                            <td className="py-2.5 pl-4">
+                                                <div className="flex items-center gap-2">
+                                                    <div className="h-1.5 w-20 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full" style={{ width: `${Math.min(100, c.share_pct)}%`, background: ORANGE }} /></div>
+                                                    <span className="tabular-nums text-gray-500">{c.share_pct}%</span>
+                                                </div>
+                                            </td>
+                                            <td className="py-2.5 pr-3">
+                                                <div className="flex flex-wrap gap-1">{c.top_families.map((f: any) => (
+                                                    <span key={f.family} className="rounded-full bg-orange-50 px-2 py-0.5 text-[10.5px] font-medium text-orange-700">{f.family}</span>
+                                                ))}{c.top_families.length === 0 && <span className="text-gray-400">services only</span>}</div>
+                                            </td>
+                                            <td className="py-2.5">
+                                                <div className="flex flex-wrap gap-1">{c.could_offer.map((f: string) => (
+                                                    <span key={f} className="rounded-full bg-sky-50 px-2 py-0.5 text-[10.5px] font-medium text-sky-700">{f}</span>
+                                                ))}{c.could_offer.length === 0 && <span className="text-gray-300">—</span>}</div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </Card>
+
+                    {data.widely_bought?.length > 0 && (
+                        <Card>
+                            <h3 className="text-sm font-bold text-gray-900">Parts several companies want</h3>
+                            <p className="mb-3 text-xs text-gray-500">The same part asked for by two or more companies — safest to keep in stock.</p>
+                            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                {data.widely_bought.slice(0, 9).map((p: any, i: number) => (
+                                    <div key={i} className="rounded-xl bg-[#f7f7f8] px-3.5 py-3">
+                                        <p className="text-[13px] font-semibold text-gray-800">{short(p.label, 40)}</p>
+                                        <p className="font-mono text-[10.5px] text-gray-400">{p.part_number ?? "no part number"}</p>
+                                        <p className="mt-1 text-[11px] text-gray-600"><b>{p.customers}</b> companies · {nf.format(p.units)} units · KSh {nf.format(Math.round(p.value))}</p>
+                                        <p className="mt-0.5 text-[10.5px] text-gray-400">{p.buyers.map(titleCase).join(", ")}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        </Card>
+                    )}
+                </>
+            )}
+        </div>
+    );
+}

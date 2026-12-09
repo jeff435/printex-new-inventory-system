@@ -236,6 +236,8 @@ export const analyticsApi = {
     api.get("/analytics/summary", { params }),
   stockStatus: (params?: Record<string, unknown>) =>
     api.get("/analytics/stock-status", { params }),
+  demand: (params?: Record<string, unknown>) =>
+    api.get("/analytics/demand", { params }),
   customerPurchases: (params?: Record<string, unknown>) =>
     api.get("/analytics/customer-purchases", { params }),
   topParts: (params?: Record<string, unknown>) =>

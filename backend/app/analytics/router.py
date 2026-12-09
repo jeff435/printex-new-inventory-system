@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, cast, BigInteger, case, and_
+from sqlalchemy import select, func, cast, BigInteger, case, and_, Date as SADate
 from sqlalchemy.orm import selectinload, joinedload, aliased
 from typing import Optional, List
 from datetime import datetime, timedelta, timezone
@@ -1033,3 +1033,46 @@ async def export_excel(
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.get("/demand")
+async def get_customer_demand(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_director),   # directors + administrator only; a secretary gets 403
+    paid_only: bool = Query(False, description="Only invoices that have been paid"),
+    start: Optional[datetime] = Query(None),
+    end: Optional[datetime] = Query(None),
+    top: int = Query(15, ge=5, le=50),
+):
+    """What customers buy, and which companies buy it.
+
+    Reads every proforma invoice line in the system (drafts and voided quotes are
+    left out - nobody has been quoted those). `paid_only` narrows it to money
+    actually received. See app.analytics.demand for how lines are grouped.
+    """
+    from app.analytics.demand import build_demand
+
+    statuses = [ProformaStatus.PAID, ProformaStatus.CONVERTED] if paid_only else [
+        ProformaStatus.SENT, ProformaStatus.ACCEPTED, ProformaStatus.PAID,
+        ProformaStatus.CONVERTED, ProformaStatus.EXPIRED,
+    ]
+    day = func.coalesce(ProformaInvoice.invoice_date, cast(ProformaInvoice.created_at, SADate))
+    query = (
+        select(
+            ProformaInvoice.id, ProformaInvoice.customer_name, day,
+            ProformaInvoiceItem.kind, ProformaInvoiceItem.description,
+            func.coalesce(ProformaInvoiceItem.part_number, Product.part_number),
+            ProformaInvoiceItem.quantity, ProformaInvoiceItem.line_total_kes,
+        )
+        .join(ProformaInvoiceItem, ProformaInvoiceItem.proforma_invoice_id == ProformaInvoice.id)
+        .outerjoin(Product, ProformaInvoiceItem.product_id == Product.id)
+        .where(ProformaInvoice.status.in_(statuses))
+    )
+    if start:
+        query = query.where(day >= start.date())
+    if end:
+        query = query.where(day <= end.date())
+    rows = (await db.execute(query)).all()
+    data = build_demand(rows, top=top)
+    data["scope"] = "paid" if paid_only else "all_quotes"
+    return data

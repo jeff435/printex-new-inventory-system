@@ -66,6 +66,15 @@ async def _database_setup() -> bool:
             print(f"💲 Price list: added/filled {n} parts (KES + USD)")
     except Exception as exc:  # noqa: BLE001
         print(f"⚠️  price list import skipped: {exc}")
+    try:
+        # One-time (recorded in data_imports): the Oct–Dec 2026 proforma
+        # invoices and the November fuel summary. Deleted rows stay deleted.
+        from app.scripts.import_proformas_2026 import import_proformas_2026
+        n = await import_proformas_2026()
+        if n:
+            print(f"🧾 Imported {n} proforma invoices / fuel expenses")
+    except Exception as exc:  # noqa: BLE001
+        print(f"⚠️  proforma import skipped: {exc}")
     return True
 
 

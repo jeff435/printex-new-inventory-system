@@ -45,6 +45,9 @@ class CategoryValueRow(BaseModel):
     total_qty: int
     stock_value_usd: Decimal      # whole USD
     potential_sales_kes: Decimal  # whole KES
+    # Stocked parts missing a price — their value is not in the totals above.
+    unpriced_cost_items: int = 0   # no buying price (USD)
+    unpriced_sales_items: int = 0  # no selling price (KES)
 
 
 class GoodsReceivedRow(BaseModel):
@@ -69,7 +72,10 @@ class AnalyticsSummary(BaseModel):
     total_parts: int
     low_stock_parts: int
     out_of_stock_parts: int
-    total_stock_value: Decimal
+    total_stock_value: Decimal           # selling price x qty, KES (potential sales)
+    total_stock_cost_usd: Decimal = Decimal(0)   # buying price x qty, USD (what the stock cost)
+    unpriced_cost_items: int = 0         # stocked parts with no buying price
+    unpriced_sales_items: int = 0        # stocked parts with no selling price
     goods_received_value: Decimal
     goods_received_qty: int
     # Stock added by a manual "+" on the Inventory page (reason=stock_take,

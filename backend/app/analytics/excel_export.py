@@ -36,7 +36,10 @@ def render_analytics_excel(
         ("Total parts tracked", summary.get("total_parts", 0)),
         ("Low stock parts", summary.get("low_stock_parts", 0)),
         ("Out of stock parts", summary.get("out_of_stock_parts", 0)),
-        ("Total stock value (KES)", float(summary.get("total_stock_value", 0))),
+        ("Stock value at cost (USD)", float(summary.get("total_stock_cost_usd", 0))),
+        ("Potential sales at selling price (KES)", float(summary.get("total_stock_value", 0))),
+        ("Stocked parts with no buying price", summary.get("unpriced_cost_items", 0)),
+        ("Stocked parts with no selling price", summary.get("unpriced_sales_items", 0)),
         ("Goods received qty (period)", summary.get("goods_received_qty", 0)),
         ("Goods received value (KES)", float(summary.get("goods_received_value", 0))),
         ("Manual stock added qty (period)", summary.get("manual_stock_added_qty", 0)),
@@ -169,20 +172,33 @@ def render_category_value_excel(rows: list) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Stock Value"
-    headers = ["Category", "Line Items", "Total Qty", "Stock Value (USD)", "Potential Sales (KES)"]
+    headers = ["Col", "Category", "Line Items", "Total Qty", "Stock Value at Cost (USD)",
+               "Potential Sales at Selling Price (KES)", "No Buying Price", "No Selling Price"]
     ws.append(headers)
     _style_header(ws, ncols=len(headers))
-    total_qty = total_usd = total_kes = 0
+    total_qty = total_usd = total_kes = no_cost = no_sell = 0
     for r in rows:
         ws.append([
-            r.category_name, r.line_items, r.total_qty,
+            r.register_column or "", r.category_name, r.line_items, r.total_qty,
             float(r.stock_value_usd), float(r.potential_sales_kes),
+            r.unpriced_cost_items, r.unpriced_sales_items,
         ])
         total_qty += r.total_qty
         total_usd += float(r.stock_value_usd)
         total_kes += float(r.potential_sales_kes)
-    ws.append(["TOTAL", sum(r.line_items for r in rows), total_qty, total_usd, total_kes])
-    for col, width in zip("ABCDE", (34, 12, 12, 18, 20)):
+        no_cost += r.unpriced_cost_items
+        no_sell += r.unpriced_sales_items
+    ws.append(["", "TOTAL", sum(r.line_items for r in rows), total_qty, total_usd, total_kes, no_cost, no_sell])
+    for cell in ws[ws.max_row]:
+        cell.font = Font(bold=True)
+    for row in ws.iter_rows(min_row=2, max_row=ws.max_row, min_col=5, max_col=6):
+        for cell in row:
+            cell.number_format = "#,##0.00"
+    ws.append([])
+    ws.append(["", "Stock value at cost = quantity x buying price (USD). Potential sales = quantity x selling price (KES). "
+                   "Parts counted under 'No Buying / Selling Price' are on the shelf but have no price recorded, so they add nothing to that column."])
+    ws.freeze_panes = "A2"
+    for col, width in zip("ABCDEFGH", (6, 46, 12, 12, 24, 30, 16, 16)):
         ws.column_dimensions[col].width = width
 
     if rows:
@@ -190,12 +206,12 @@ def render_category_value_excel(rows: list) -> bytes:
         bar = BarChart()
         bar.title = "Potential Sales by Category (KES)"
         bar.y_axis.title = "KES"
-        data_ref = Reference(ws, min_col=5, min_row=1, max_row=1 + n)
-        cats_ref = Reference(ws, min_col=1, min_row=2, max_row=1 + n)
+        data_ref = Reference(ws, min_col=6, min_row=1, max_row=1 + n)
+        cats_ref = Reference(ws, min_col=2, min_row=2, max_row=1 + n)
         bar.add_data(data_ref, titles_from_data=True)
         bar.set_categories(cats_ref)
         bar.width, bar.height = 18, 10
-        ws.add_chart(bar, "G2")
+        ws.add_chart(bar, "J2")
 
     buf = io.BytesIO()
     wb.save(buf)

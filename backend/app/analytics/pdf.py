@@ -166,7 +166,9 @@ def render_summary_pdf(summary) -> bytes:
         ["Total parts in catalogue", str(summary.total_parts)],
         ["Low stock parts", str(summary.low_stock_parts)],
         ["Out of stock parts", str(summary.out_of_stock_parts)],
-        ["Total stock value", kes(summary.total_stock_value)],
+        ["Stock value at cost (USD)", f"${float(summary.total_stock_cost_usd):,.2f}"],
+        ["Potential sales at selling price", kes(summary.total_stock_value)],
+        ["Stocked parts with no buying / selling price", f"{summary.unpriced_cost_items} / {summary.unpriced_sales_items}"],
         ["Goods received (qty)", str(summary.goods_received_qty)],
         ["Goods received (value)", kes(summary.goods_received_value)],
         ["Manual stock added (qty)", str(summary.manual_stock_added_qty)],
@@ -314,35 +316,42 @@ def render_category_value_pdf(rows) -> bytes:
 
     cell, hdr, num, num_hdr = _cell_styles(styles)
     data = [[
-        Paragraph("Category", hdr), Paragraph("Line Items", num_hdr),
-        Paragraph("Total Qty", num_hdr), Paragraph("Stock Value (USD)", num_hdr),
-        Paragraph("Potential Sales (KES)", num_hdr),
+        Paragraph("Col", hdr), Paragraph("Category", hdr), Paragraph("Line Items", num_hdr),
+        Paragraph("Total Qty", num_hdr), Paragraph("Stock Value at Cost (USD)", num_hdr),
+        Paragraph("Potential Sales (KES)", num_hdr), Paragraph("No Buying Price", num_hdr),
+        Paragraph("No Selling Price", num_hdr),
     ]]
-    total_items = total_qty = 0
+    total_items = total_qty = no_cost = no_sell = 0
     total_usd = total_kes = Decimal("0")
     for r in rows:
         data.append([
+            Paragraph(_esc(r.register_column or ""), cell),
             Paragraph(_esc(r.category_name), cell),
             Paragraph(str(r.line_items), num),
             Paragraph(str(r.total_qty), num),
             Paragraph(f"{float(r.stock_value_usd):,.2f}", num),
             Paragraph(f"{float(r.potential_sales_kes):,.2f}", num),
+            Paragraph(str(r.unpriced_cost_items), num),
+            Paragraph(str(r.unpriced_sales_items), num),
         ])
         total_items += r.line_items
         total_qty += r.total_qty
         total_usd += r.stock_value_usd
         total_kes += r.potential_sales_kes
+        no_cost += r.unpriced_cost_items
+        no_sell += r.unpriced_sales_items
 
     if len(data) == 1:
         story.append(Paragraph("No priced stock on hand.", styles["Normal"]))
     else:
         data.append([
-            Paragraph("<b>TOTAL</b>", hdr), Paragraph(f"<b>{total_items}</b>", num_hdr),
+            Paragraph("", hdr), Paragraph("<b>TOTAL</b>", hdr), Paragraph(f"<b>{total_items}</b>", num_hdr),
             Paragraph(f"<b>{total_qty}</b>", num_hdr),
             Paragraph(f"<b>{float(total_usd):,.2f}</b>", num_hdr),
             Paragraph(f"<b>{float(total_kes):,.2f}</b>", num_hdr),
+            Paragraph(f"<b>{no_cost}</b>", num_hdr), Paragraph(f"<b>{no_sell}</b>", num_hdr),
         ])
-        tbl = Table(data, colWidths=[54*mm, 24*mm, 24*mm, 32*mm, 40*mm], repeatRows=1)
+        tbl = Table(data, colWidths=[9*mm, 48*mm, 16*mm, 16*mm, 25*mm, 28*mm, 16*mm, 16*mm], repeatRows=1)
         tbl.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), NAVY),
             ("BACKGROUND", (0, -1), (-1, -1), LIGHT_GREY),
@@ -355,11 +364,11 @@ def render_category_value_pdf(rows) -> bytes:
             ("RIGHTPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(tbl)
+        small = ParagraphStyle("note", parent=styles["Normal"], fontSize=8, leading=10, textColor=colors.HexColor("#6b7078"))
+        story.append(Spacer(1, 6))
         story.append(Paragraph(
-            "Stock Value (USD) = Qty × Buying Price. Potential Sales (KES) = Qty × Selling Price. "
-            "The two totals are separate currencies and are not comparable to one another.",
-            styles["Normal"],
-        ))
+            "Stock value at cost = quantity x buying price (USD). Potential sales = quantity x selling price (KES). "
+            "Parts counted under \"No Buying / Selling Price\" are on the shelf but have no price recorded, so they add nothing to that column.", small))
 
     doc.build(story)
     return buf.getvalue()

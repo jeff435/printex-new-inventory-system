@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAdminBranchStore, useAuthStore } from "@/stores";
 import toast from "react-hot-toast";
 import PartThumb from "@/components/admin/PartThumb";
 import InventoryAnalytics from "@/components/admin/InventoryAnalytics";
-import { Search, Plus, Minus, Printer, FileSpreadsheet, Loader2, Check } from "lucide-react";
+import { Search, Plus, Minus, Printer, FileSpreadsheet, Loader2, Check, ChevronLeft, ChevronRight } from "lucide-react";
 
 type StockStatus = "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
 
@@ -104,6 +104,8 @@ function OnHandCell({ item, branchId }: { item: any; branchId: string }) {
     );
 }
 
+const PAGE_SIZE = 50;
+
 export default function AdminInventoryPage() {
     const queryClient = useQueryClient();
     const { selectedBranchId } = useAdminBranchStore();
@@ -118,6 +120,9 @@ export default function AdminInventoryPage() {
         const q = new URLSearchParams(window.location.search).get("search");
         if (q) setSearch(q);
     }, []);
+    const [page, setPage] = useState(1);
+    // A new search, filter or branch always starts again from page 1.
+    useEffect(() => { setPage(1); }, [search, filter, selectedBranchId]);
     const [adjustQtys, setAdjustQtys] = useState<Record<string, string>>({});
     const [exporting, setExporting] = useState(false);
 
@@ -128,12 +133,13 @@ export default function AdminInventoryPage() {
     };
 
     const { data, isLoading } = useQuery({
-        queryKey: ["admin-inventory", search, filter, selectedBranchId],
+        queryKey: ["admin-inventory", search, filter, selectedBranchId, page],
         queryFn: () =>
             api.get("/inventory", {
-                params: { limit: 100, ...filters },
+                params: { limit: PAGE_SIZE, page, ...filters },
             }).then((r) => r.data),
         enabled: selectedBranchId !== null,
+        placeholderData: keepPreviousData,   // keep the old page on screen while the next loads
         // Two people on two different laptops/phones can be looking at the
         // same branch at once. Without this, whoever adjusted stock sees it
         // update instantly (via invalidateQueries below) but everyone else's
@@ -166,6 +172,19 @@ export default function AdminInventoryPage() {
     });
 
     const items = data?.items ?? [];
+    const total: number = data?.total ?? items.length;
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const firstShown = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+    const lastShown = (page - 1) * PAGE_SIZE + items.length;
+    // Page numbers to show: first, last and a window around the current page.
+    const pageNumbers = Array.from({ length: totalPages }, (_, i) => i + 1)
+        .filter((n) => n === 1 || n === totalPages || Math.abs(n - page) <= 2)
+        .reduce<(number | "…")[]>((acc, n) => {
+            const prev = acc[acc.length - 1];
+            if (typeof prev === "number" && n - prev > 1) acc.push("…");
+            acc.push(n);
+            return acc;
+        }, []);
 
     const handlePrint = () => window.print();
 
@@ -372,8 +391,22 @@ export default function AdminInventoryPage() {
                             </tbody>
                         </table>
                     </div>
-                    <div className="px-4 py-2.5 border-t border-gray-100 bg-gray-50/60 print:hidden">
-                        <p className="text-xs text-gray-400">{items.length} items · {data?.total ?? items.length} total</p>
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border-t border-gray-100 bg-gray-50/60 print:hidden">
+                        <p className="text-xs text-gray-400">Showing {firstShown}–{lastShown} of {total} parts</p>
+                        {totalPages > 1 && (
+                            <div className="flex items-center gap-1">
+                                <button disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page"
+                                    className="flex h-8 w-8 items-center justify-center rounded-full bg-white ring-1 ring-black/10 disabled:opacity-40"><ChevronLeft size={15} /></button>
+                                {pageNumbers.map((n, i) => n === "…" ? (
+                                    <span key={`gap-${i}`} className="px-1 text-xs text-gray-400">…</span>
+                                ) : (
+                                    <button key={n} onClick={() => setPage(n)} aria-current={n === page ? "page" : undefined}
+                                        className={`h-8 min-w-8 rounded-full px-2 text-xs font-medium ${n === page ? "bg-[#14151a] text-white" : "bg-white text-[#4b5058] ring-1 ring-black/10 hover:bg-gray-50"}`}>{n}</button>
+                                ))}
+                                <button disabled={page >= totalPages} onClick={() => setPage(page + 1)} aria-label="Next page"
+                                    className="flex h-8 w-8 items-center justify-center rounded-full bg-white ring-1 ring-black/10 disabled:opacity-40"><ChevronRight size={15} /></button>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}

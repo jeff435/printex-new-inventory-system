@@ -381,12 +381,15 @@ export default function DirectorAnalyticsPage() {
 
             {/* KPI Cards — always visible, real data from /analytics/summary */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print:grid-cols-2 print:gap-3">
+                {/* What the stock cost (qty x buying price, USD) is the value of the
+                    stock; qty x selling price (KES) is what it could sell for. Parts
+                    with no price recorded can't be valued, so they are counted. */}
                 <KpiCard
-                    label="Total Stock Value"
-                    value={summaryLoading ? null : kes(summary?.total_stock_value)}
+                    label="Stock Value at Cost"
+                    value={summaryLoading ? null : `$${Number(summary?.total_stock_cost_usd ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                     icon={<Warehouse size={16} />}
                     color="blue"
-                    sub={summaryLoading ? "" : `${summary?.total_parts ?? 0} parts tracked`}
+                    sub={summaryLoading ? "" : `Potential sales ${kes(summary?.total_stock_value)} · ${summary?.total_parts ?? 0} parts${(summary?.unpriced_cost_items ?? 0) > 0 ? ` · ${summary.unpriced_cost_items} stocked parts have no buying price` : ""}`}
                 />
                 <KpiCard
                     label="Low / Out of Stock"
@@ -533,21 +536,27 @@ export default function DirectorAnalyticsPage() {
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="text-left text-gray-400 text-xs border-b border-gray-100">
+                                        <th className="px-5 py-2.5 font-medium w-10">Col</th>
                                         <th className="px-5 py-2.5 font-medium">Category</th>
                                         <th className="px-5 py-2.5 font-medium text-right">Line Items</th>
                                         <th className="px-5 py-2.5 font-medium text-right">Total Qty</th>
-                                        <th className="px-5 py-2.5 font-medium text-right">Stock Value (USD)</th>
+                                        <th className="px-5 py-2.5 font-medium text-right">Stock Value at Cost (USD)</th>
                                         <th className="px-5 py-2.5 font-medium text-right">Potential Sales (KES)</th>
+                                        <th className="px-5 py-2.5 font-medium text-right" title="Parts on the shelf with no buying price - missing from the USD column">No buying price</th>
+                                        <th className="px-5 py-2.5 font-medium text-right" title="Parts on the shelf with no selling price - missing from the KES column">No selling price</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {stockValue.map((c: any) => (
                                         <tr key={c.category_id ?? c.category_name} className="border-b border-gray-50 text-gray-700">
+                                            <td className="px-5 py-2.5 font-mono text-xs text-gray-400">{c.register_column ?? ""}</td>
                                             <td className="px-5 py-2.5 font-semibold">{c.category_name}</td>
                                             <td className="px-5 py-2.5 text-right">{c.line_items}</td>
                                             <td className="px-5 py-2.5 text-right">{c.total_qty}</td>
                                             <td className="px-5 py-2.5 text-right">${Number(c.stock_value_usd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             <td className="px-5 py-2.5 text-right font-semibold">{kes(c.potential_sales_kes)}</td>
+                                            <td className={`px-5 py-2.5 text-right ${c.unpriced_cost_items ? "text-amber-700 font-medium" : "text-gray-300"}`}>{c.unpriced_cost_items || "-"}</td>
+                                            <td className={`px-5 py-2.5 text-right ${c.unpriced_sales_items ? "text-amber-700 font-medium" : "text-gray-300"}`}>{c.unpriced_sales_items || "-"}</td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -558,6 +567,7 @@ export default function DirectorAnalyticsPage() {
                                     column actually adds up on screen. */}
                                 <tfoot>
                                     <tr className="border-t-2 border-gray-200 bg-gray-50/70 font-bold text-gray-900">
+                                        <td className="px-5 py-3" />
                                         <td className="px-5 py-3">Total</td>
                                         <td className="px-5 py-3 text-right">
                                             {stockValue.reduce((t: number, c: any) => t + Number(c.line_items ?? 0), 0)}
@@ -573,6 +583,8 @@ export default function DirectorAnalyticsPage() {
                                         <td className="px-5 py-3 text-right">
                                             {kes(stockValue.reduce((t: number, c: any) => t + Number(c.potential_sales_kes ?? 0), 0))}
                                         </td>
+                                        <td className="px-5 py-3 text-right">{stockValue.reduce((t: number, c: any) => t + Number(c.unpriced_cost_items ?? 0), 0)}</td>
+                                        <td className="px-5 py-3 text-right">{stockValue.reduce((t: number, c: any) => t + Number(c.unpriced_sales_items ?? 0), 0)}</td>
                                     </tr>
                                 </tfoot>
                             </table>

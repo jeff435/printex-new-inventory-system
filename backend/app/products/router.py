@@ -745,7 +745,8 @@ async def list_inventory(
     total = (await db.execute(count_q)).scalar()
 
     offset = (page - 1) * limit
-    result = await db.execute(query.order_by(InventoryItem.stock_status).offset(offset).limit(limit))
+    # InventoryItem.id last: without a unique tiebreaker the same row can land on two pages.
+    result = await db.execute(query.order_by(InventoryItem.stock_status, InventoryItem.id).offset(offset).limit(limit))
     items = result.scalars().all()
 
     out = [InventoryOut.model_validate(i) for i in items]
@@ -759,6 +760,7 @@ async def list_inventory(
         "total": total,
         "page": page,
         "limit": limit,
+        "pages": max(1, -(-total // limit)),
     }
 
 

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, cast, BigInteger
+from sqlalchemy import select, func, cast, BigInteger, case, and_
 from sqlalchemy.orm import selectinload, joinedload, aliased
 from typing import Optional, List
 from datetime import datetime, timedelta, timezone
@@ -317,13 +317,20 @@ async def get_summary(
     # greatest(quantity_on_hand, 0): a negative on-hand figure is a data fault,
     # not negative money, and letting it through silently reduced the total
     # stock value of every other part on the shelf.
+    _qty = func.greatest(InventoryItem.quantity_on_hand, 0)
     stock_value_q = select(
-        func.coalesce(
-            func.sum(
-                func.greatest(InventoryItem.quantity_on_hand, 0) * Product.price_kes
-            ), 0)
+        # potential sales: qty x selling price (KES minor units)
+        func.coalesce(func.sum(_qty * func.coalesce(Product.price_kes, 0)), 0),
+        # what the stock cost: qty x buying price (USD minor units)
+        func.coalesce(func.sum(_qty * func.coalesce(Product.buying_price_usd, 0)), 0),
+        # stocked parts whose value is missing from the totals because no price is set
+        func.count(func.distinct(case(
+            (and_(_qty > 0, func.coalesce(Product.buying_price_usd, 0) <= 0), Product.id), else_=None))),
+        func.count(func.distinct(case(
+            (and_(_qty > 0, func.coalesce(Product.price_kes, 0) <= 0), Product.id), else_=None))),
     ).select_from(InventoryItem).join(Product, InventoryItem.product_id == Product.id)
-    total_stock_value = (await db.execute(stock_value_q)).scalar() or 0
+    (total_stock_value, total_stock_cost, unpriced_cost_items, unpriced_sales_items) = (
+        await db.execute(stock_value_q)).one()
 
     def movement_qty_value(reason: StockMovementReason, positive: bool):
         q = select(
@@ -422,6 +429,9 @@ async def get_summary(
         low_stock_parts=low_stock,
         out_of_stock_parts=out_of_stock,
         total_stock_value=_money(total_stock_value),
+        total_stock_cost_usd=_money(total_stock_cost),
+        unpriced_cost_items=unpriced_cost_items or 0,
+        unpriced_sales_items=unpriced_sales_items or 0,
         goods_received_value=goods_received_value,
         goods_received_qty=gr_qty or 0,
         manual_stock_added_value=manual_added_value,
@@ -614,6 +624,7 @@ async def get_stock_value_by_category(
     q = select(
         Category.id.label("category_id"),
         func.coalesce(Category.name, "Uncategorised").label("category_name"),
+        func.min(Category.sort_order).label("sort_order"),
         func.count(func.distinct(Product.id)).label("line_items"),
         func.coalesce(func.sum(qty), 0).label("qty"),
         func.coalesce(
@@ -622,6 +633,11 @@ async def get_stock_value_by_category(
         func.coalesce(
             func.sum(qty * func.coalesce(Product.price_kes, 0)), 0
         ).label("potential_sales_kes"),
+        # stocked parts missing a price: their value is not in the two columns above
+        func.count(func.distinct(case(
+            (and_(qty > 0, func.coalesce(Product.buying_price_usd, 0) <= 0), Product.id), else_=None))).label("unpriced_cost"),
+        func.count(func.distinct(case(
+            (and_(qty > 0, func.coalesce(Product.price_kes, 0) <= 0), Product.id), else_=None))).label("unpriced_sales"),
     ).select_from(Product).outerjoin(
         Category, Product.category_id == Category.id
     ).outerjoin(
@@ -629,25 +645,28 @@ async def get_stock_value_by_category(
     ).group_by(
         Category.id, Category.name
     ).order_by(
-        # Alphabetical, and it stays alphabetical when a new category is
-        # added. sort_order defaults to 0 for every row, so ordering by it
-        # alone left the sequence up to the planner.
-        func.coalesce(Category.name, "Uncategorised").asc()
+        # Register order (A, B, C ... then the older price-list groups, then
+        # anything uncategorised) — the same order the Parts page uses.
+        func.coalesce(func.min(Category.sort_order), 9999).asc(),
+        func.coalesce(Category.name, "Uncategorised").asc(),
     )
 
     result = await db.execute(q)
     rows = []
     for r in result.all():
-        # register_column is a single letter kept on the product, not the
-        # category — pull it back out of the category name's "A — " prefix
-        # so the export tables can show it as its own column.
-        name = r.category_name
-        code = name.split(" — ")[0] if " — " in name else None
+        # Categories sit in register slots: 0-25 are the letters A-Z, 26/27 the
+        # older price-list groups (AA / AB). Anything beyond has no letter.
+        so = r.sort_order
+        code = None
+        if r.category_id and so is not None:
+            code = chr(65 + so) if 0 <= so < 26 else ("A" + chr(65 + so - 26) if 26 <= so < 28 else None)
         rows.append(CategoryValueRow(
-            category_id=r.category_id, category_name=name, register_column=code,
+            category_id=r.category_id, category_name=r.category_name, register_column=code,
             line_items=r.line_items, total_qty=r.qty,
             stock_value_usd=_money(r.stock_value_usd),
             potential_sales_kes=_money(r.potential_sales_kes),
+            unpriced_cost_items=r.unpriced_cost or 0,
+            unpriced_sales_items=r.unpriced_sales or 0,
         ))
     return rows
 

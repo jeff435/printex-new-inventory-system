@@ -193,82 +193,83 @@ def _fill(status: str) -> PatternFill:
     return PatternFill("solid", start_color=XL_FILL[status], end_color=XL_FILL[status])
 
 
-def _write_parts_sheet(ws, rows: list[dict], show_price: bool):
-    headers = ["Status", "Part", "Part number", "SKU", "Category", "On hand", "Reorder at"]
-    if show_price:
-        headers += ["Price (KES)", "Stock value (KES)"]
-    ws.append(headers)
-    for c in range(1, len(headers) + 1):
-        cell = ws.cell(row=1, column=c)
-        cell.fill, cell.font, cell.border = _HDR_FILL, Font(color="FFFFFF", bold=True), _BORDER
-        cell.alignment = Alignment(horizontal="center", vertical="center")
-    for r in rows:
-        line = [STATUS_LABEL[r["status"]], r["name"], r["part_number"] or "", r["sku"], r["category"],
-                r["quantity_on_hand"], r["reorder_point"]]
-        if show_price:
-            line += [r["price_kes"] if r["price_kes"] is not None else "",
-                     r["stock_value_kes"] if r["stock_value_kes"] is not None else ""]
-        ws.append(line)
-        row_idx = ws.max_row
-        for c in range(1, len(headers) + 1):
-            cell = ws.cell(row=row_idx, column=c)
-            cell.fill, cell.border = _fill(r["status"]), _BORDER
-            cell.font = Font(color=XL_FONT[r["status"]], bold=(c == 1))
-            if c >= 6:
-                cell.alignment = Alignment(horizontal="right")
-            if show_price and c >= 8:
-                cell.number_format = "#,##0.00"
-    widths = [14, 38, 18, 14, 30, 10, 11] + ([14, 18] if show_price else [])
-    for i, w in enumerate(widths, 1):
-        ws.column_dimensions[get_column_letter(i)].width = w
-    ws.freeze_panes = "A2"
-    if rows:
-        ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{ws.max_row}"
+# The Excel file mirrors the PDF exactly: the same title and summary line, one
+# table with the same columns, and every row tinted by status in the same colours.
+_PDF_ROW_BG = {"out_of_stock": "FFD6D6", "low_stock": "FFF1B8", "in_stock": "D4F1DB"}
+_PDF_ROW_FG = {"out_of_stock": "9C0006", "low_stock": "7F6000", "in_stock": "006100"}
+_INK = "14151A"
+_GRID = Side(style="thin", color="D0D3D8")
+_GRID_BORDER = Border(left=_GRID, right=_GRID, top=_GRID, bottom=_GRID)
 
 
 def render_stock_report_excel(rows: list[dict], flt: str, show_price: bool, generated_by: str = "") -> bytes:
     wb = Workbook()
-    cnt = counts(rows)
     ws = wb.active
-    ws.title = "Summary"
-    ws["A1"] = "Printex Engineers — Stock report"
-    ws["A1"].font = Font(size=14, bold=True)
-    ws["A2"] = f"{FILTER_TITLE[flt]} · generated {datetime.now(NAIROBI).strftime('%d %b %Y %H:%M')} (EAT)" + (f" · {generated_by}" if generated_by else "")
-    ws["A2"].font = Font(color="666666")
-    ws.append([])
-    ws.append(["Status", "Parts", "Share"])
-    for c in range(1, 4):
-        cell = ws.cell(row=4, column=c)
-        cell.fill, cell.font, cell.border = _HDR_FILL, Font(color="FFFFFF", bold=True), _BORDER
-    total = cnt["total"] or 1
-    for key in ("out_of_stock", "low_stock", "in_stock"):
-        ws.append([STATUS_LABEL[key], cnt[key], cnt[key] / total])
-        r = ws.max_row
-        for c in range(1, 4):
-            cell = ws.cell(row=r, column=c)
-            cell.fill, cell.font, cell.border = _fill(key), Font(color=XL_FONT[key], bold=True), _BORDER
-        ws.cell(row=r, column=3).number_format = "0%"
-    ws.append(["Total parts", cnt["total"], 1])
-    ws.cell(row=ws.max_row, column=3).number_format = "0%"
-    for c in range(1, 4):
-        ws.cell(row=ws.max_row, column=c).font = Font(bold=True)
-        ws.cell(row=ws.max_row, column=c).border = _BORDER
-    ws.append(["Units on hand", cnt["units"]])
-    if show_price:
-        ws.append(["Stock value (KES)", sum(r["stock_value_kes"] or 0 for r in rows)])
-        ws.cell(row=ws.max_row, column=2).number_format = "#,##0.00"
-    ws.append([])
-    ws.append(["Colour key:  red = out of stock · yellow = low stock · green = in stock"])
-    ws.column_dimensions["A"].width = 26
-    ws.column_dimensions["B"].width = 14
-    ws.column_dimensions["C"].width = 10
+    ws.title = FILTER_TITLE[flt][:31]
+    cnt = counts(rows)
 
-    _write_parts_sheet(wb.create_sheet("All parts" if flt == "all" else FILTER_TITLE[flt][:31]), rows, show_price)
-    if flt in ("all", "attention"):
-        for key, title in (("out_of_stock", "Out of stock"), ("low_stock", "Low stock"), ("in_stock", "In stock")):
-            sub = [r for r in rows if r["status"] == key]
-            if sub:
-                _write_parts_sheet(wb.create_sheet(title), sub, show_price)
+    headers = ["Status", "Part", "Part number", "SKU", "Category", "On hand", "Reorder at"]
+    widths = [24, 70, 34, 26, 44, 17, 19]            # same proportions as the PDF table
+    if show_price:
+        headers += ["Price (KES)", "Value (KES)"]
+        widths += [24, 28]
+    ncols = len(headers)
+    last = get_column_letter(ncols)
+
+    ws["A1"] = "Printex Engineers — Stock report"
+    ws["A1"].font = Font(bold=True, size=17, color=_INK)
+    ws.merge_cells(f"A1:{last}1")
+    ws.row_dimensions[1].height = 26
+
+    summary = (f"{FILTER_TITLE[flt]} · {len(rows)} part{'s' if len(rows) != 1 else ''} · "
+               f"{cnt['out_of_stock']} out · {cnt['low_stock']} low · {cnt['in_stock']} in stock · "
+               f"generated {datetime.now(NAIROBI).strftime('%d %b %Y %H:%M')}"
+               + (f" · {generated_by}" if generated_by else ""))
+    ws["A2"] = summary
+    ws["A2"].font = Font(size=9, color=_INK)
+    ws.merge_cells(f"A2:{last}2")
+
+    head_row = 4
+    for c, h in enumerate(headers, start=1):
+        cell = ws.cell(row=head_row, column=c, value=h)
+        cell.fill = PatternFill("solid", start_color=_INK, end_color=_INK)
+        cell.font = Font(bold=True, color="FFFFFF", size=9)
+        cell.border = _GRID_BORDER
+        cell.alignment = Alignment(horizontal="right" if c >= 6 else "left", vertical="center")
+    ws.row_dimensions[head_row].height = 20
+
+    r_idx = head_row
+    for r in rows:
+        r_idx += 1
+        line = [STATUS_LABEL[r["status"]], r["name"], r["part_number"] or "—", r["sku"], r["category"],
+                r["quantity_on_hand"], r["reorder_point"]]
+        if show_price:
+            line += [r["price_kes"] if r["price_kes"] is not None else "—",
+                     r["stock_value_kes"] if r["stock_value_kes"] is not None else "—"]
+        fill = PatternFill("solid", start_color=_PDF_ROW_BG[r["status"]], end_color=_PDF_ROW_BG[r["status"]])
+        for c, v in enumerate(line, start=1):
+            cell = ws.cell(row=r_idx, column=c, value=v)
+            cell.fill, cell.border = fill, _GRID_BORDER
+            cell.font = Font(size=9, bold=(c == 1), color=_PDF_ROW_FG[r["status"]] if c == 1 else _INK)
+            cell.alignment = Alignment(horizontal="right" if c >= 6 else "left", vertical="center", wrap_text=(c in (2, 5)))
+            if show_price and c >= 8 and isinstance(v, (int, float)):
+                cell.number_format = "#,##0.00"
+    if not rows:
+        ws.cell(row=head_row + 1, column=1, value="No parts in this list.").font = Font(size=9, color=_INK)
+
+    for i, w in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = round(w * 0.5, 1)
+    ws.freeze_panes = ws.cell(row=head_row + 1, column=1)
+    if rows:
+        ws.auto_filter.ref = f"A{head_row}:{last}{r_idx}"
+    # Print the way the PDF is laid out: landscape A4, one page wide, header on every page.
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_title_rows = f"{head_row}:{head_row}"
+    ws.page_margins.left = ws.page_margins.right = ws.page_margins.top = ws.page_margins.bottom = 0.47
+
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

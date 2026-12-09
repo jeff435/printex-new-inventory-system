@@ -103,7 +103,7 @@ async def import_stock_register_2026_jt(dry: bool = False) -> int:
         added = changed = stock_moves = price_changes = 0
         for row in rows:
             letter = row["col"]
-            cat = cats[letter]
+            cat = cats.get(letter)   # None for a row that belongs back in an earlier column (e.g. I): its category stays
             p = products.get(row["sku"])
             is_new = p is None
             if is_new:
@@ -121,7 +121,8 @@ async def import_stock_register_2026_jt(dry: bool = False) -> int:
             if row.get("part_number") and not (p.part_number or "").strip():
                 p.part_number = row["part_number"]
             p.register_column = letter
-            p.category_id = cat.id
+            if cat is not None:
+                p.category_id = cat.id
             if row.get("unit") and (is_new or not p.unit):
                 p.unit = row["unit"]
             if row.get("sell_kes_cents"):

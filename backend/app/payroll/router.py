@@ -1,9 +1,10 @@
 """
-Payroll API. Everyone who signs in as staff (secretary, director, super admin)
-can view and export it; only a director or the super admin can change it.
-Money is KSh cents on the way in and out - the screen formats it.
+Payroll API. A month's payroll is a saved record: draft (can be filled in,
+changed, reset, moved or deleted) until it is finalised, then locked until it is
+reopened. Everyone who signs in as staff can view and export; only a director or
+the super admin can change anything. Money is KSh cents.
 """
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -16,20 +17,15 @@ from app.core.deps import require_director, require_secretary
 from app.database import get_db
 from app.payroll import exports
 from app.payroll.models import (FARE_RATE, HOUR_RATE, MONEY_FIELDS, QUANTITIES, RATES, PayrollEmployee,
-                                PayrollEntry, calculate, figures)
+                                PayrollEntry, PayrollRun, calculate, figures)
 
 router = APIRouter(prefix="/payroll", tags=["Payroll"])
 
 PERIOD = r"^20\d{2}-(0[1-9]|1[0-2])$"
-STATUS = r"^(active|on_leave|left)$"
+STATUS = r"^(active|left)$"
 MAX_CENTS = 10_000_000_000  # KSh 100 million: anything above is a typing mistake
-SUMMED = MONEY_FIELDS + ("total", "deductions", "amount_due")
+SUMMED = MONEY_FIELDS + ("total", "deductions", "amount_due", "leave_days")
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
-
-async def _periods(db: AsyncSession) -> list[str]:
-    q = select(PayrollEntry.period).group_by(PayrollEntry.period).order_by(PayrollEntry.period.desc())
-    return [p for (p,) in (await db.execute(q)).all()]
 
 
 async def _entries(db: AsyncSession, period: Optional[str] = None) -> list[PayrollEntry]:
@@ -43,7 +39,7 @@ async def _entries(db: AsyncSession, period: Optional[str] = None) -> list[Payro
 def _row(e: PayrollEntry) -> dict:
     return {
         "entry_id": e.id, "employee_id": e.employee_id, "period": e.period,
-        "name": e.employee.name, "phone": e.employee.phone, "status": e.employee.status,
+        "name": e.employee.name, "phone": e.employee.phone,
         "paid_on": e.paid_on.isoformat() if e.paid_on else None, "note": e.note,
         **figures(e),
     }
@@ -53,11 +49,68 @@ def _totals(rows: list[dict]) -> dict:
     return {f: sum(r[f] for r in rows) for f in SUMMED}
 
 
-async def _rows_or_404(db: AsyncSession, period: str) -> list[dict]:
-    rows = [_row(e) for e in await _entries(db, period)]
-    if not rows:
+def _summary(run: PayrollRun, rows: list[dict]) -> dict:
+    t = _totals(rows)
+    return {
+        "period": run.period, "status": run.status, "finalised_by": run.finalised_by,
+        "finalised_at": run.finalised_at.isoformat() if run.finalised_at else None,
+        "people": len(rows), "gross": t["total"], "net": t["amount_due"],
+        # Only people with pay: gross less take-home, so the two add up.
+        "deducted": t["total"] - t["amount_due"],
+        "on_leave": sum(1 for r in rows if r["leave_days"] > 0), "leave_days": t["leave_days"],
+        "unpaid": sum(1 for r in rows if r["total"] > 0 and not r["paid_on"]),
+    }
+
+
+async def _run(db: AsyncSession, period: str) -> PayrollRun:
+    run = await db.get(PayrollRun, period)
+    if not run:
         raise HTTPException(status_code=404, detail="There is no payroll for that month.")
-    return rows
+    return run
+
+
+async def _draft(db: AsyncSession, period: str) -> PayrollRun:
+    run = await _run(db, period)
+    if run.status == "final":
+        raise HTTPException(status_code=409, detail="This payroll is finalised. Reopen it to make changes.")
+    return run
+
+
+async def _entry_or_404(db: AsyncSession, entry_id: str) -> PayrollEntry:
+    e = (await db.execute(select(PayrollEntry).where(PayrollEntry.id == entry_id))).scalar_one_or_none()
+    if not e:
+        raise HTTPException(status_code=404, detail="That payroll line no longer exists.")
+    return e
+
+
+def _new_line(person: PayrollEmployee, period: str) -> PayrollEntry:
+    """A blank month for one person, carrying their standing pay settings."""
+    by_day = bool(person.daily_rate)
+    line = PayrollEntry(
+        employee_id=person.id, period=period,
+        daily_rate=person.daily_rate or 0, hour_rate=person.hour_rate, fare_rate=person.fare_rate,
+        days_worked=0 if by_day else None, sundays=0 if by_day else None,
+        wages=0 if by_day else (person.fixed_wage or 0),
+        statutory_basic=person.statutory_basic or 0, loan=person.loan or 0, savings=person.savings or 0,
+        leave_days=0)
+    calculate(line)
+    return line
+
+
+async def _remember(db: AsyncSession, e: PayrollEntry, person: PayrollEmployee) -> None:
+    """Keeps the person's latest rates for the next payroll. Editing an older
+    month doesn't overwrite newer settings."""
+    later = (await db.execute(select(func.count()).select_from(PayrollEntry).where(
+        PayrollEntry.employee_id == person.id, PayrollEntry.period > e.period))).scalar_one()
+    if later:
+        return
+    person.daily_rate = e.daily_rate or 0
+    person.hour_rate = HOUR_RATE if e.hour_rate is None else e.hour_rate
+    person.fare_rate = FARE_RATE if e.fare_rate is None else e.fare_rate
+    person.fixed_wage = 0 if e.daily_rate else (e.wages or 0)
+    person.statutory_basic = e.statutory_basic or 0
+    person.savings = e.savings or 0
+    person.loan = e.loan or 0
 
 
 @router.get("")
@@ -66,81 +119,97 @@ async def get_payroll(
     _: User = Depends(require_secretary),
     period: Optional[str] = Query(None, pattern=PERIOD),
 ):
-    """One month's pay sheet plus a month-by-month summary for the chart."""
-    periods = await _periods(db)
-    chosen = period if period in periods else (periods[0] if periods else None)
+    """Every saved payroll in brief, and the lines of the one asked for."""
     by_month: dict[str, list[dict]] = {}
     for e in await _entries(db):
         by_month.setdefault(e.period, []).append(_row(e))
-    history = []
-    for p in sorted(by_month):
-        month = by_month[p]
-        t = _totals(month)
-        paid_rows = [r for r in month if r["total"] > 0]
-        # Net + advance + savings + statutory = gross, so only people with pay count.
-        advance = sum(r["advance"] + r["loan"] for r in paid_rows)
-        savings = sum(r["savings"] for r in paid_rows)
-        history.append({
-            "period": p, "people": len(month), "gross": t["total"], "net": t["amount_due"],
-            "advance": advance, "savings": savings,
-            # Taken as the remainder so the four parts add to gross to the shilling.
-            "statutory": t["total"] - t["amount_due"] - advance - savings,
-        })
-    rows = by_month.get(chosen, [])
-    return {"period": chosen, "periods": periods, "rows": rows, "totals": _totals(rows), "history": history}
+    runs = (await db.execute(select(PayrollRun).order_by(PayrollRun.period.desc()))).scalars().all()
+    saved = [_summary(r, by_month.get(r.period, [])) for r in runs]
+    chosen = next((s for s in saved if s["period"] == period), None)
+    rows = by_month.get(period, []) if chosen else []
+    return {"payrolls": saved, "current": chosen, "rows": rows, "totals": _totals(rows)}
 
 
 class PeriodIn(BaseModel):
     period: str = Field(pattern=PERIOD)
 
 
+async def _fill(db: AsyncSession, period: str) -> int:
+    people = (await db.execute(select(PayrollEmployee).where(PayrollEmployee.status != "left")
+                               .order_by(PayrollEmployee.sort_order))).scalars().all()
+    if not people:
+        raise HTTPException(status_code=400, detail="There is nobody on the staff list. Add a person first.")
+    for person in people:
+        db.add(_new_line(person, period))
+    return len(people)
+
+
 @router.post("/periods", status_code=201)
 async def create_period(body: PeriodIn, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
-    """Start a month from the latest one. Rates, loan repayment, savings and the
-    statutory basic are carried over; days, Sundays, extra time, fare and
-    advance start at zero. A fixed wage (no day rate) is carried over as it is."""
-    periods = await _periods(db)
-    if body.period in periods:
-        raise HTTPException(status_code=409, detail="That month already has a payroll.")
-    if not periods:
-        raise HTTPException(status_code=400, detail="Add employees to a month first.")
-    earlier = [p for p in periods if p < body.period]
-    source = earlier[0] if earlier else periods[-1]
-    made = 0
-    for e in await _entries(db, source):
-        if e.employee.status == "left":
-            continue
-        by_day = bool(e.daily_rate)
-        line = PayrollEntry(
-            employee_id=e.employee_id, period=body.period,
-            daily_rate=e.daily_rate, hour_rate=e.hour_rate, fare_rate=e.fare_rate,
-            days_worked=0 if by_day else None, sundays=0 if by_day else None,
-            wages=0 if by_day else e.wages, statutory_basic=e.statutory_basic,
-            housing_levy=e.housing_levy, nssf=e.nssf, shif=e.shif, paye=e.paye,
-            loan=e.loan, savings=e.savings)
-        calculate(line)
-        db.add(line)
-        made += 1
+    """A new draft with everyone on the staff list. Rates, loan repayment,
+    savings and statutory basic carry over; days and advance start empty."""
+    if await db.get(PayrollRun, body.period):
+        raise HTTPException(status_code=409, detail="That month already has a payroll. Open it from the list.")
+    db.add(PayrollRun(period=body.period))
+    made = await _fill(db, body.period)
     await db.commit()
-    return {"period": body.period, "people": made, "copied_from": source}
+    return {"period": body.period, "people": made}
 
 
 @router.patch("/periods/{period}")
 async def move_period(period: str, body: PeriodIn, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
-    """File a whole month's payroll under a different month."""
-    periods = await _periods(db)
-    if period not in periods:
-        raise HTTPException(status_code=404, detail="There is no payroll for that month.")
-    if body.period in periods:
+    """File a draft under a different month."""
+    run = await _draft(db, period)
+    if await db.get(PayrollRun, body.period):
         raise HTTPException(status_code=409, detail="That month already has a payroll.")
     await db.execute(update(PayrollEntry).where(PayrollEntry.period == period).values(period=body.period))
+    run.period = body.period
     await db.commit()
     return {"period": body.period}
 
 
+@router.delete("/periods/{period}", status_code=204)
+async def delete_period(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+    """Deletes the month's payroll. The staff list is not touched."""
+    run = await _run(db, period)
+    await db.execute(delete(PayrollEntry).where(PayrollEntry.period == period))
+    await db.delete(run)
+    await db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/periods/{period}/reset")
+async def reset_period(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+    """Start a draft again: what was typed for the month is thrown away."""
+    await _draft(db, period)
+    await db.execute(delete(PayrollEntry).where(PayrollEntry.period == period))
+    made = await _fill(db, period)
+    await db.commit()
+    return {"period": period, "people": made}
+
+
+@router.post("/periods/{period}/finalise")
+async def finalise(period: str, db: AsyncSession = Depends(get_db), user: User = Depends(require_director)):
+    run = await _draft(db, period)
+    run.status, run.finalised_at, run.finalised_by = "final", datetime.now(timezone.utc), user.full_name
+    await db.commit()
+    return {"period": period, "status": "final"}
+
+
+@router.post("/periods/{period}/reopen")
+async def reopen(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+    run = await _run(db, period)
+    run.status, run.finalised_at, run.finalised_by = "draft", None, None
+    await db.commit()
+    return {"period": period, "status": "draft"}
+
+
 @router.post("/periods/{period}/paid")
 async def mark_all_paid(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
-    ids = [r["entry_id"] for r in await _rows_or_404(db, period) if r["total"] > 0 and not r["paid_on"]]
+    run = await _run(db, period)
+    if run.status != "final":
+        raise HTTPException(status_code=409, detail="Finalise the payroll before marking people as paid.")
+    ids = [e.id for e in await _entries(db, period) if figures(e)["total"] > 0 and not e.paid_on]
     if ids:
         await db.execute(update(PayrollEntry).where(PayrollEntry.id.in_(ids)).values(paid_on=date.today()))
         await db.commit()
@@ -167,6 +236,7 @@ class Figures(BaseModel):
     hour_rate: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     fare_rate: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     statutory_basic: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
+    leave_days: Optional[float] = Field(None, ge=0, le=31)
 
 
 class EntryUpdate(Figures):
@@ -174,37 +244,33 @@ class EntryUpdate(Figures):
     note: Optional[str] = Field(None, max_length=300)
     name: Optional[str] = Field(None, min_length=1, max_length=120)
     phone: Optional[str] = Field(None, max_length=30)
-    status: Optional[str] = Field(None, pattern=STATUS)
-
-
-async def _entry_or_404(db: AsyncSession, entry_id: str) -> PayrollEntry:
-    e = (await db.execute(select(PayrollEntry).where(PayrollEntry.id == entry_id))).scalar_one_or_none()
-    if not e:
-        raise HTTPException(status_code=404, detail="That payroll line no longer exists.")
-    return e
 
 
 @router.patch("/entries/{entry_id}")
 async def update_entry(entry_id: str, body: EntryUpdate, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
     e = await _entry_or_404(db, entry_id)
     sent = body.model_dump(exclude_unset=True)
-    for f in MONEY_FIELDS + RATES:
-        if sent.get(f) is not None:
-            setattr(e, f, sent[f])
-    for f in QUANTITIES:        # null is meaningful: the amount is typed by hand
-        if f in sent:
-            setattr(e, f, sent[f])
-    calculate(e)
+    # A finalised payroll is locked; recording that someone was paid is not a change to it.
+    if set(sent) - {"paid"}:
+        await _draft(db, e.period)
+        for f in MONEY_FIELDS + RATES:
+            if sent.get(f) is not None:
+                setattr(e, f, sent[f])
+        for f in QUANTITIES:        # null is meaningful: the amount is typed by hand
+            if f in sent:
+                setattr(e, f, sent[f])
+        if sent.get("leave_days") is not None:
+            e.leave_days = sent["leave_days"]
+        calculate(e)
+        if "note" in sent:
+            e.note = (sent["note"] or "").strip() or None
+        if sent.get("name"):
+            e.employee.name = " ".join(sent["name"].split())
+        if "phone" in sent:
+            e.employee.phone = (sent["phone"] or "").strip() or None
+        await _remember(db, e, e.employee)
     if sent.get("paid") is not None:
         e.paid_on = (e.paid_on or date.today()) if sent["paid"] else None
-    if "note" in sent:
-        e.note = (sent["note"] or "").strip() or None
-    if sent.get("name"):
-        e.employee.name = sent["name"].strip()
-    if "phone" in sent:
-        e.employee.phone = (sent["phone"] or "").strip() or None
-    if sent.get("status"):
-        e.employee.status = sent["status"]
     row = _row(e)
     await db.commit()
     return row
@@ -218,34 +284,49 @@ class NewPerson(Figures):
 
 @router.post("/employees", status_code=201)
 async def add_person(body: NewPerson, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+    """Adds someone to a draft. A name already on the staff list is reused, so
+    putting a removed person back doesn't create a second one."""
+    await _draft(db, body.period)
     name = " ".join(body.name.split())
     if not name:
         raise HTTPException(status_code=422, detail="Type the person's name.")
-    last = (await db.execute(select(func.coalesce(func.max(PayrollEmployee.sort_order), 0)))).scalar_one()
-    person = PayrollEmployee(name=name, phone=(body.phone or "").strip() or None, sort_order=last + 1)
-    db.add(person)
+    person = (await db.execute(select(PayrollEmployee).where(func.lower(PayrollEmployee.name) == name.lower())
+                               .limit(1))).scalar_one_or_none()
+    if person:
+        there = (await db.execute(select(func.count()).select_from(PayrollEntry).where(
+            PayrollEntry.employee_id == person.id, PayrollEntry.period == body.period))).scalar_one()
+        if there:
+            raise HTTPException(status_code=409, detail=f"{person.name} is already on this payroll.")
+        person.status = "active"
+    else:
+        last = (await db.execute(select(func.coalesce(func.max(PayrollEmployee.sort_order), 0)))).scalar_one()
+        person = PayrollEmployee(name=name, sort_order=last + 1, status="active",
+                                 hour_rate=HOUR_RATE, fare_rate=FARE_RATE)
+        db.add(person)
+    if body.phone and body.phone.strip():
+        person.phone = body.phone.strip()
     await db.flush()
-    values = {f: getattr(body, f) or 0 for f in MONEY_FIELDS + RATES}
-    values["hour_rate"] = HOUR_RATE if body.hour_rate is None else body.hour_rate
-    values["fare_rate"] = FARE_RATE if body.fare_rate is None else body.fare_rate
-    line = PayrollEntry(employee_id=person.id, period=body.period, **values,
-                        **{f: getattr(body, f) for f in QUANTITIES})
+    line = _new_line(person, body.period)
+    for f, value in body.model_dump(exclude_unset=True, exclude={"period", "name", "phone"}).items():
+        if value is not None:
+            setattr(line, f, value)
     calculate(line)
     db.add(line)
+    await _remember(db, line, person)
     await db.commit()
-    return {"employee_id": person.id}
+    return {"employee_id": person.id, "entry_id": line.id}
 
 
 @router.delete("/entries/{entry_id}", status_code=204)
-async def remove_from_month(entry_id: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
-    """Takes one person off one month. Their other months are untouched."""
+async def remove_from_month(entry_id: str, leaver: bool = Query(False), db: AsyncSession = Depends(get_db),
+                            _: User = Depends(require_director)):
+    """Takes one person off a draft. With leaver=true they have also left the
+    company, so later payrolls don't include them. Their history stays."""
     e = await _entry_or_404(db, entry_id)
-    employee_id = e.employee_id
+    await _draft(db, e.period)
+    if leaver:
+        e.employee.status = "left"
     await db.execute(delete(PayrollEntry).where(PayrollEntry.id == entry_id))
-    left = (await db.execute(select(func.count()).select_from(PayrollEntry)
-                             .where(PayrollEntry.employee_id == employee_id))).scalar_one()
-    if not left:
-        await db.execute(delete(PayrollEmployee).where(PayrollEmployee.id == employee_id))
     await db.commit()
     return Response(status_code=204)
 
@@ -254,21 +335,29 @@ def _file(data: bytes, media: str, name: str) -> Response:
     return Response(content=data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
+async def _export(db: AsyncSession, period: str) -> tuple[PayrollRun, list[dict]]:
+    run = await _run(db, period)
+    return run, [_row(e) for e in await _entries(db, period)]
+
+
 @router.get("/export/pdf")
 async def export_pdf(period: str = Query(..., pattern=PERIOD), db: AsyncSession = Depends(get_db),
                      _: User = Depends(require_secretary)):
-    rows = await _rows_or_404(db, period)
-    return _file(exports.render_payroll_pdf(rows, _totals(rows), period), "application/pdf", f"printex-payroll-{period}.pdf")
+    run, rows = await _export(db, period)
+    data = exports.render_payroll_pdf(rows, _totals(rows), period, run.status != "final")
+    return _file(data, "application/pdf", f"printex-payroll-{period}.pdf")
 
 
 @router.get("/export/excel")
 async def export_excel(period: str = Query(..., pattern=PERIOD), db: AsyncSession = Depends(get_db),
                        _: User = Depends(require_secretary)):
-    rows = await _rows_or_404(db, period)
-    return _file(exports.render_payroll_excel(rows, period), XLSX, f"printex-payroll-{period}.xlsx")
+    run, rows = await _export(db, period)
+    return _file(exports.render_payroll_excel(rows, period, run.status != "final"), XLSX, f"printex-payroll-{period}.xlsx")
 
 
 @router.get("/entries/{entry_id}/payslip")
 async def payslip(entry_id: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
     e = await _entry_or_404(db, entry_id)
-    return _file(exports.render_payslip_pdf(_row(e), e.period), "application/pdf", f"printex-payslip-{e.period}.pdf")
+    run = await _run(db, e.period)
+    data = exports.render_payslip_pdf(_row(e), e.period, run.status != "final")
+    return _file(data, "application/pdf", f"printex-payslip-{e.period}.pdf")

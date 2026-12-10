@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { Bot, X, Send, Paperclip, Loader2, PackageMinus, BarChart3, FileText, ImagePlus, ExternalLink, PackagePlus, ClipboardList } from "lucide-react";
@@ -87,6 +88,7 @@ export default function AdminAIWidget() {
     const [uploading, setUploading] = useState(false);
     const scrollRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const queryClient = useQueryClient();
 
     useEffect(() => {
         if (isOpen && !providers) {
@@ -117,6 +119,8 @@ export default function AdminAIWidget() {
             // The server falls back to the offline assistant if the chosen model isn't configured.
             if (res.data.provider && res.data.provider !== provider) setProvider(res.data.provider);
             setMessages((m) => [...m, { role: "assistant", content: res.data.reply, at: Date.now() }]);
+            // The assistant may have created or changed a payroll: show it straight away.
+            queryClient.invalidateQueries({ queryKey: ["payroll"] });
         } catch (err: any) {
             const detail = err.response?.data?.detail || err.response?.data?.message || "Something went wrong reaching the assistant.";
             setMessages((m) => [...m, { role: "assistant", content: String(detail), at: Date.now() }]);

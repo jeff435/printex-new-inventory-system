@@ -21,6 +21,9 @@ SOFT = colors.HexColor("#f5f6f8")
 COLUMNS = EARNINGS + ("total",) + DEDUCTIONS + ("amount_due",)
 
 
+DRAFT = "DRAFT - not yet finalised"
+
+
 def month_label(period: str) -> str:
     y, m = period.split("-")
     return date(int(y), int(m), 1).strftime("%B %Y")
@@ -63,14 +66,15 @@ def _styles(size=8):
     return cell, num, hdr, ParagraphStyle("nh", parent=hdr, alignment=TA_RIGHT)
 
 
-def render_payroll_pdf(rows: list[dict], totals: dict, period: str) -> bytes:
+def render_payroll_pdf(rows: list[dict], totals: dict, period: str, draft: bool = False) -> bytes:
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=8 * mm, rightMargin=8 * mm,
                             topMargin=10 * mm, bottomMargin=10 * mm, title=f"Payroll - {month_label(period)}")
     cell, num, hdr, num_h = _styles(7.5)
     bold = ParagraphStyle("b", parent=cell, fontName="Helvetica-Bold")
     bold_n = ParagraphStyle("bn", parent=num, fontName="Helvetica-Bold")
-    head = [Paragraph("Name", hdr), Paragraph("Phone", hdr)] + [Paragraph(LABELS[c], num_h) for c in COLUMNS]
+    head = ([Paragraph("Name", hdr), Paragraph("Phone", hdr), Paragraph("Leave days", num_h)]
+            + [Paragraph(LABELS[c], num_h) for c in COLUMNS])
     data = [head]
     def amount(r, c, working):
         small = f'<br/><font size="5.5" color="#6b7078">{working[c]}</font>' if c in working and c in EARNINGS and r[c] else ""
@@ -78,10 +82,13 @@ def render_payroll_pdf(rows: list[dict], totals: dict, period: str) -> bytes:
 
     for r in rows:
         working = _working(r)
-        data.append([Paragraph(_esc(r["name"]), cell), Paragraph(_esc(r["phone"]), cell)]
+        data.append([Paragraph(_esc(r["name"]), cell), Paragraph(_esc(r["phone"]), cell),
+                     Paragraph(f"{r['leave_days']:g}" if r["leave_days"] else "-", num)]
                     + [amount(r, c, working) for c in COLUMNS])
-    data.append([Paragraph("TOTAL", bold), Paragraph("", cell)] + [Paragraph(_n(totals[c]), bold_n) for c in COLUMNS])
-    widths = [30, 20] + [19] * len(EARNINGS) + [19] + [16] * len(DEDUCTIONS) + [20]
+    data.append([Paragraph("TOTAL", bold), Paragraph("", cell),
+                 Paragraph(f"{totals['leave_days']:g}" if totals["leave_days"] else "-", bold_n)]
+                + [Paragraph(_n(totals[c]), bold_n) for c in COLUMNS])
+    widths = [30, 20, 13] + [19] * len(EARNINGS) + [19] + [16] * len(DEDUCTIONS) + [20]
     scale = (doc.width / mm) / sum(widths)
     table = Table(data, colWidths=[w * scale * mm for w in widths], repeatRows=1)
     table.setStyle(TableStyle([
@@ -94,13 +101,14 @@ def render_payroll_pdf(rows: list[dict], totals: dict, period: str) -> bytes:
     title = ParagraphStyle("t", parent=cell, fontName="Helvetica-Bold", fontSize=15, leading=19)
     doc.build([
         Paragraph("Printex Engineers - Payroll", title),
-        Paragraph(f"{month_label(period)} · {len(rows)} people · amounts in KSh", ParagraphStyle("s", parent=cell, fontSize=9)),
+        Paragraph(f"{month_label(period)} · {len(rows)} people · amounts in KSh" + (f" · <b>{DRAFT}</b>" if draft else ""),
+                  ParagraphStyle("s", parent=cell, fontSize=9)),
         Spacer(1, 8), table,
     ])
     return buf.getvalue()
 
 
-def render_payslip_pdf(row: dict, period: str) -> bytes:
+def render_payslip_pdf(row: dict, period: str, draft: bool = False) -> bytes:
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A5, leftMargin=12 * mm, rightMargin=12 * mm,
                             topMargin=12 * mm, bottomMargin=12 * mm, title=f"Payslip - {row['name']} - {month_label(period)}")
@@ -131,7 +139,8 @@ def render_payslip_pdf(row: dict, period: str) -> bytes:
     doc.build([
         Paragraph("Printex Engineers - Payslip", title),
         Paragraph(f"{_esc(row['name'])} · {_esc(row['phone'] or '')}", bold),
-        Paragraph(f"{month_label(period)} · {paid}", cell),
+        Paragraph(f"{month_label(period)} · {paid}" + (f" · <b>{DRAFT}</b>" if draft else ""), cell),
+        Paragraph(f"<b>Days on leave this month: {row['leave_days']:g}</b>", cell),
         Spacer(1, 8), block("Earnings", EARNINGS, "Total", row["total"]),
         Spacer(1, 6), block("Deductions", DEDUCTIONS, "Total deductions", row["deductions"]),
         Spacer(1, 8), due,
@@ -148,10 +157,10 @@ def _paye_formula(taxable: str) -> str:
     return f"=ROUND(MAX(0,{'+'.join(parts)}-{PAYE_RELIEF / 100:g}),2)"
 
 
-def render_payroll_excel(rows: list[dict], period: str) -> bytes:
+def render_payroll_excel(rows: list[dict], period: str, draft: bool = False) -> bytes:
     """The business's sheet with the inputs behind it and live formulas, so
     changing the days or a rate in Excel works the pay out again."""
-    layout = (("name", "NAME"), ("phone", "Phone No"), ("days_worked", "Days"), ("daily_rate", "Day rate"),
+    layout = (("name", "NAME"), ("phone", "Phone No"), ("leave_days", "Leave days"), ("days_worked", "Days"), ("daily_rate", "Day rate"),
               ("sundays", "Sundays"), ("et_hours", "E.T hours"), ("hour_rate", "Hour rate"),
               ("fare_days", "Fare days"), ("fare_rate", "Fare rate"), *((c, LABELS[c]) for c in EARNINGS),
               ("total", LABELS["total"]), ("statutory_basic", "Statutory basic"),
@@ -163,7 +172,7 @@ def render_payroll_excel(rows: list[dict], period: str) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = month_label(period)[:31]
-    ws.append([f"Printex Engineers - Payroll, {month_label(period)} (KSh)"])
+    ws.append([f"Printex Engineers - Payroll, {month_label(period)} (KSh)" + (f" - {DRAFT}" if draft else "")])
     ws["A1"].font = Font(bold=True, size=14)
     ws.append([label for _, label in layout])
     first = 3
@@ -193,7 +202,7 @@ def render_payroll_excel(rows: list[dict], period: str) -> bytes:
         # Names and numbers are text even if they begin with "=" or "+".
         ws.cell(row=n, column=1).data_type = ws.cell(row=n, column=2).data_type = "s"
     last = first + len(rows) - 1
-    summed = set(EARNINGS + DEDUCTIONS) | {"total", "amount_due"}
+    summed = set(EARNINGS + DEDUCTIONS) | {"total", "amount_due", "leave_days"}
     ws.append(["TOTAL" if k == "name" else (f"=SUM({col[k]}{first}:{col[k]}{last})" if k in summed else None)
                for k in keys])
     side = Side(style="thin", color="BFBFBF")

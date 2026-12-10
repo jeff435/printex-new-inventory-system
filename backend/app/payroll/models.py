@@ -1,5 +1,5 @@
 """
-Payroll tables (migrations 024 and 025) and the pay calculation. Money in KSh cents.
+Payroll tables (migrations 024 to 026) and the pay calculation. Money in KSh cents.
 
 A pay line follows the business's own pay slip:
   wages = days worked x day rate          O.T  = Sundays x day rate x 2
@@ -9,7 +9,7 @@ then less advance, loan, savings and the statutory deductions.
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import BigInteger, Column, Date, ForeignKey, Integer, Numeric, String, UniqueConstraint, text
+from sqlalchemy import BigInteger, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -99,6 +99,24 @@ class PayrollEmployee(Base):
     phone = Column(String(30), nullable=True)
     status = Column(String(10), nullable=False, default="active", server_default="active")
     sort_order = Column(Integer, nullable=False, default=0, server_default="0")
+    # Standing pay settings: copied onto each new payroll.
+    daily_rate = _money()
+    hour_rate = Column(BigInteger, nullable=False, default=HOUR_RATE, server_default=str(HOUR_RATE))
+    fare_rate = Column(BigInteger, nullable=False, default=FARE_RATE, server_default=str(FARE_RATE))
+    fixed_wage = _money()
+    statutory_basic = _money()
+    savings = _money()
+    loan = _money()
+
+
+class PayrollRun(Base):
+    """One month's saved payroll."""
+    __tablename__ = "payroll_runs"
+
+    period = Column(String(7), primary_key=True)
+    status = Column(String(10), nullable=False, default="draft", server_default="draft")
+    finalised_at = Column(DateTime(timezone=True), nullable=True)
+    finalised_by = Column(String(120), nullable=True)
 
 
 class PayrollEntry(Base):
@@ -129,6 +147,7 @@ class PayrollEntry(Base):
     statutory_basic = _money()
     paid_on = Column(Date, nullable=True)
     note = Column(String(300), nullable=True)
+    leave_days = Column(Numeric(4, 1), nullable=False, default=0, server_default="0")
 
     employee = relationship("PayrollEmployee", lazy="joined")
 
@@ -142,6 +161,7 @@ def figures(entry: PayrollEntry) -> dict:
     for f in QUANTITIES:
         value = getattr(entry, f)
         out[f] = None if value is None else float(value)
+    out["leave_days"] = float(entry.leave_days or 0)
     out["total"] = sum(out[f] for f in EARNINGS)
     out["deductions"] = sum(out[f] for f in DEDUCTIONS)
     net = out["total"] - out["deductions"]

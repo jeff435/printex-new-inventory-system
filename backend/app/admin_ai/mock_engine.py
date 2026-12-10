@@ -434,6 +434,31 @@ _FAST_READS = [
 ]
 
 
+_CREATE_PAYROLL = re.compile(
+    r"(?:please |can you |could you )?(?:create|make|prepare|generate|produce|start|do)(?: me)?(?: a| the)?(?: new)?"
+    r" payroll(?: (?:for|of))?(?: the month of)?(?P<month>[a-z0-9 \-]*?)(?: please)?[.?!]?")
+
+
+async def _payroll_command(msg: str, db: AsyncSession, user_id: str) -> str | None:
+    """'Create the payroll for December' works even when no AI model is reachable."""
+    from app.payroll import assistant
+
+    found = _CREATE_PAYROLL.fullmatch(" ".join(msg.split()))
+    if not found:
+        return None
+    try:
+        assistant.parse_month(found.group("month"))
+    except ValueError:
+        return None
+    result = await assistant.create_payroll(db, user_id, found.group("month"))
+    if result.get("error"):
+        return str(result["error"])
+    missing = result["no_day_rate_yet"]
+    return (f"Done. The {result['month']} payroll is saved as a draft with {result['people']} people. "
+            f"Open it on the Payroll page ({result['open_in_app']}), fill in days and leave, check the preview, "
+            "then finalise." + (f" No day rate or wage yet for {len(missing)} of them." if missing else ""))
+
+
 async def fast_reply(message: str, db: AsyncSession, user_id: str | None) -> str | None:
     """The instant path. Clear commands (change stock, set a price, add a category or
     part, raise or update an invoice, show history / analytics / low stock / stats)
@@ -447,7 +472,9 @@ async def fast_reply(message: str, db: AsyncSession, user_id: str | None) -> str
     msg = raw.lower()
     token = _STRICT.set(True)
     try:
-        reply = await _action_commands(raw, msg, db, user_id)
+        reply = await _payroll_command(msg, db, user_id)
+        if reply is None:
+            reply = await _action_commands(raw, msg, db, user_id)
         if reply is not None:
             return reply
         plain = re.sub(r"[^a-z' ]", " ", msg)

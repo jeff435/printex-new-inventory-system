@@ -1,0 +1,149 @@
+"use client";
+/**
+ * What the payroll screens share: types, the pay sums and small pieces of UI.
+ *
+ * Pay follows the business's own pay slip: days x day rate, Sundays x day rate
+ * x 2, extra-time hours x 150, fare days x 200, less advance, loan, savings and
+ * the statutory deductions on a basic figure. The same sums are in
+ * backend/app/payroll/models.py, which has the final word on what is saved.
+ */
+import { useEffect } from "react";
+import { X } from "lucide-react";
+
+export type Money = "et" | "ot" | "wages" | "fare" | "housing_levy" | "nssf" | "shif" | "advance" | "loan" | "savings" | "paye";
+export type Quantity = "days_worked" | "sundays" | "et_hours" | "fare_days";
+export type Rate = "daily_rate" | "hour_rate" | "fare_rate" | "statutory_basic";
+export type Totals = Record<Money | "total" | "deductions" | "amount_due" | "leave_days", number>;
+export type Row = Totals & Record<Rate, number> & Record<Quantity, number | null> & {
+    entry_id: string; employee_id: string; period: string; name: string; phone: string | null;
+    paid_on: string | null; note: string | null;
+};
+export type Saved = {
+    period: string; status: "draft" | "final"; finalised_by: string | null; finalised_at: string | null;
+    people: number; gross: number; net: number; deducted: number; on_leave: number; leave_days: number; unpaid: number;
+};
+export type Payroll = { payrolls: Saved[]; current: Saved | null; rows: Row[]; totals: Totals };
+
+export const EARNINGS: [Money, string][] = [["et", "E.T"], ["ot", "O.T"], ["wages", "Wages"], ["fare", "Fare"]];
+export const DEDUCTIONS: [Money, string][] = [
+    ["housing_levy", "Housing levy"], ["nssf", "NSSF"], ["shif", "SHIF"],
+    ["advance", "Advance"], ["loan", "Loan"], ["savings", "Savings"], ["paye", "PAYE"],
+];
+export const MONEY = [...EARNINGS, ...DEDUCTIONS];
+const QUANTITIES: Quantity[] = ["days_worked", "sundays", "et_hours", "fare_days"];
+const RATES: Rate[] = ["daily_rate", "hour_rate", "fare_rate", "statutory_basic"];
+
+// Amounts arrive in cents.
+export const exact = (cents: number) => (cents / 100).toLocaleString("en-KE", { maximumFractionDigits: 2 });
+export const ksh = (cents: number) => `KSh ${Math.round(cents / 100).toLocaleString("en-KE")}`;
+export const cell = (cents: number) => (cents ? exact(cents) : "-");
+export const toCents = (text?: string) => Math.round(Number(text || 0) * 100);
+const fromCents = (c: number) => (c ? String(c / 100) : "");
+export const monthDate = (p: string) => new Date(Number(p.slice(0, 4)), Number(p.slice(5, 7)) - 1, 1);
+export const monthName = (p: string) => monthDate(p).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+export const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const errorText = (e: any) => {
+    const d = e?.response?.data?.detail ?? e?.response?.data?.message;
+    return typeof d === "string" ? d : "Couldn't save. Please try again.";
+};
+
+// Statutory deductions on a monthly basic figure, in cents (rates in parts per thousand).
+const PAYE_BANDS: [number, number][] = [[2_400_000, 100], [3_233_300, 250], [50_000_000, 300], [80_000_000, 325], [Infinity, 350]];
+function statutory(basic: number) {
+    const housing_levy = Math.round((basic * 15) / 1000);
+    const nssf = Math.round((Math.min(basic, 10_800_000) * 60) / 1000);
+    const shif = Math.max(Math.round((basic * 275) / 10000), 30_000);
+    const taxable = basic - housing_levy - nssf - shif;
+    let tax = 0, floor = 0;
+    for (const [top, rate] of PAYE_BANDS) {
+        tax += Math.max(0, Math.min(taxable, top) - floor) * rate;
+        floor = top;
+    }
+    return { housing_levy, nssf, shif, paye: Math.max(0, Math.round((tax - 240_000 * 1000) / 1000)) };
+}
+
+export type Values = Record<string, string>;
+const quantity = (text?: string) => (text === undefined || text === "" ? null : Number(text));
+
+/** What the form adds up to. "auto" marks the amounts worked out from other fields. */
+export function work(v: Values) {
+    const amount = Object.fromEntries(MONEY.map(([k]) => [k, toCents(v[k])])) as Record<Money, number>;
+    const auto = new Set<Money>();
+    const put = (k: Money, cents: number) => { amount[k] = Math.round(cents); auto.add(k); };
+    const rate = toCents(v.daily_rate);
+    const days = quantity(v.days_worked), sundays = quantity(v.sundays), hours = quantity(v.et_hours), fares = quantity(v.fare_days);
+    if (rate && days !== null) put("wages", days * rate);
+    if (rate && sundays !== null) put("ot", sundays * rate * 2);
+    if (hours !== null) put("et", hours * toCents(v.hour_rate));
+    if (fares !== null) put("fare", fares * toCents(v.fare_rate));
+    const basic = toCents(v.statutory_basic);
+    if (basic) Object.entries(statutory(basic)).forEach(([k, c]) => put(k as Money, c));
+    const total = EARNINGS.reduce((s, [k]) => s + amount[k], 0);
+    const less = DEDUCTIONS.reduce((s, [k]) => s + amount[k], 0);
+    return { amount, auto, total, less, due: total ? Math.round((total - less) / 100) * 100 : 0 };
+}
+
+/** The same sums written out, as on the pay slip. */
+export function workings(r: Row): Partial<Record<Money, string>> {
+    const out: Partial<Record<Money, string>> = {};
+    if (r.daily_rate && r.days_worked !== null) out.wages = `${r.days_worked} days × ${exact(r.daily_rate)}`;
+    if (r.daily_rate && r.sundays !== null) out.ot = `${r.sundays} Sun × ${exact(r.daily_rate)} × 2`;
+    if (r.et_hours !== null) out.et = `${r.et_hours} hrs × ${exact(r.hour_rate)}`;
+    if (r.fare_days !== null) out.fare = `${r.fare_days} days × ${exact(r.fare_rate)}`;
+    if (r.statutory_basic) {
+        const basic = exact(r.statutory_basic);
+        Object.assign(out, { housing_levy: `1.5% of ${basic}`, nssf: `6% of ${basic}`, shif: `2.75% of ${basic}`, paye: `on ${basic}, less 2,400 relief` });
+    }
+    return out;
+}
+
+export const formValues = (row: Row): Values => ({
+    ...Object.fromEntries(MONEY.map(([k]) => [k, fromCents(row[k])])),
+    ...Object.fromEntries(QUANTITIES.map((k) => [k, row[k] == null ? "" : String(row[k])])),
+    ...Object.fromEntries(RATES.map((k) => [k, fromCents(row[k])])),
+    leave_days: row.leave_days ? String(row.leave_days) : "",
+});
+
+export const formPayload = (v: Values) => ({
+    ...work(v).amount,
+    ...Object.fromEntries(QUANTITIES.map((k) => [k, quantity(v[k])])),
+    ...Object.fromEntries(RATES.map((k) => [k, toCents(v[k])])),
+    leave_days: Number(v.leave_days || 0),
+});
+
+export const card = "min-w-0 rounded-3xl border border-white/[.06] bg-[#141415] p-4 sm:p-5";
+export const pill = "flex items-center gap-1.5 rounded-full border border-white/10 bg-[#1b1c1e] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#26272a] disabled:opacity-50";
+export const mint = "flex items-center justify-center gap-1.5 rounded-full bg-[#4ee6b0] px-4 py-2.5 text-sm font-bold text-[#06231a] hover:bg-[#6ff0c2] disabled:opacity-50";
+export const field = "w-full rounded-xl border border-white/10 px-3 py-2 text-sm outline-none focus:border-[#4ee6b0]";
+export const GREEN = "#1baf7a";
+
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+    useEffect(() => {
+        const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+        window.addEventListener("keydown", esc);
+        return () => window.removeEventListener("keydown", esc);
+    }, [onClose]);
+    return (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/70 sm:items-center sm:p-4" onClick={onClose}>
+            <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
+                className="payroll-dark max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-white/10 bg-[#141415] p-4 text-white sm:rounded-3xl sm:p-5">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                    <h3 className="min-w-0 truncate text-lg font-semibold">{title}</h3>
+                    <button type="button" onClick={onClose} aria-label="Close" className="rounded-full bg-white/10 p-1.5"><X size={16} /></button>
+                </div>
+                {children}
+            </div>
+        </div>
+    );
+}
+
+export function Field({ label, children }: { label: string; children: React.ReactNode }) {
+    return <label className="block"><span className="mb-1 block text-[11px] text-white/55">{label}</span>{children}</label>;
+}
+
+export function StatusChip({ status }: { status: Saved["status"] }) {
+    return status === "final"
+        ? <span className="whitespace-nowrap rounded-full bg-[#dff8ec] px-2.5 py-0.5 text-[11px] font-bold text-[#06603f]">Final · locked</span>
+        : <span className="whitespace-nowrap rounded-full bg-[#ffeccc] px-2.5 py-0.5 text-[11px] font-bold text-[#8a4b00]">Draft · can be changed</span>;
+}

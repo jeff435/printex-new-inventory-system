@@ -594,3 +594,9 @@ TOOL_IMPLEMENTATIONS.update({
     "list_parts": _actions.list_parts,
     "get_inventory_insights": get_inventory_insights,
 })
+
+# Payroll: see, create, fill in and finalise (see app.payroll.assistant).
+from app.payroll import assistant as _payroll  # noqa: E402
+
+TOOL_SCHEMAS.extend(_payroll.SCHEMAS)
+TOOL_IMPLEMENTATIONS.update(_payroll.IMPLEMENTATIONS)

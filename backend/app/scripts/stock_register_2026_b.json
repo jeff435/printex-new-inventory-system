@@ -1527,13 +1527,13 @@
    "sku": "PTX-R002",
    "new": true,
    "col": "R",
-   "name": "Pulley Belt for SM102",
-   "part_number": "66.020.0801F",
+   "name": "Pulley Belt for SM102 (1425 x 25)",
+   "part_number": "66.020.080/F",
    "qty": 1,
    "unit": "pcs",
    "buy_usd_cents": 400,
    "sell_kes_cents": null,
-   "register_note": "CHECK: buying price 4 or 40"
+   "register_note": null
   },
   {
    "line": 433,
@@ -1559,7 +1559,7 @@
    "unit": "pcs",
    "buy_usd_cents": null,
    "sell_kes_cents": null,
-   "register_note": "CHECK: size and number"
+   "register_note": null
   },
   {
    "line": 435,
@@ -1579,13 +1579,13 @@
    "sku": "PTX-R006",
    "new": true,
    "col": "R",
-   "name": "CD74 V-Belt 13PH 2070 XL75",
+   "name": "CD74 V-Belt 13PL 2070 XL75",
    "part_number": null,
    "qty": 1,
    "unit": "pcs",
    "buy_usd_cents": 5600,
-   "sell_kes_cents": 3900000,
-   "register_note": "CHECK: selling price"
+   "sell_kes_cents": 3200000,
+   "register_note": null
   },
   {
    "line": 437,
@@ -1618,7 +1618,7 @@
    "sku": "PTX-R009",
    "new": true,
    "col": "R",
-   "name": "Hoko T6/T77 Spray Unit Drive Band",
+   "name": "Weko T6/T77 Spray Unit Drive Band",
    "part_number": null,
    "qty": 2,
    "unit": "pcs",
@@ -1644,7 +1644,7 @@
    "sku": "PTX-R011",
    "new": true,
    "col": "R",
-   "name": "Timing Belt 451S-1000",
+   "name": "Timing Belt 4515-1000",
    "part_number": "20250408",
    "qty": 4,
    "unit": "pcs",
@@ -1670,7 +1670,7 @@
    "sku": "PTX-R013",
    "new": true,
    "col": "R",
-   "name": "V-Ribbed Belt 19PL2193",
+   "name": "V-Ribbed Belt 19PL2197",
    "part_number": null,
    "qty": 0,
    "unit": "pcs",
@@ -1683,7 +1683,7 @@
    "sku": "PTX-R014",
    "new": true,
    "col": "R",
-   "name": "Main Motor Toothed Belt PL-4622 (462 x 32mm)",
+   "name": "Main Motor Toothed Belt PL-4622 (4622 x 57mm)",
    "part_number": null,
    "qty": 0,
    "unit": "pcs",
@@ -1702,7 +1702,7 @@
    "unit": "pcs",
    "buy_usd_cents": 1400,
    "sell_kes_cents": null,
-   "register_note": null
+   "register_note": "CHECK: number F3.020.352 or F3.040.352 (overwritten in the register)"
   },
   {
    "line": 446,
@@ -1715,14 +1715,14 @@
    "unit": "pcs",
    "buy_usd_cents": 1800,
    "sell_kes_cents": 1950000,
-   "register_note": "Selling price overwritten (13,350 -> 19,500)"
+   "register_note": "A pencil figure 13,750 is written above the selling price 19,500 - confirm which applies"
   },
   {
    "line": 447,
    "sku": "PTX-R016",
    "new": true,
    "col": "R",
-   "name": "Toothed Belt TS-340 0495",
+   "name": "Toothed Belt T5-340 0425",
    "part_number": null,
    "qty": 8,
    "unit": "pcs",
@@ -1735,7 +1735,7 @@
    "sku": "PTX-R017",
    "new": true,
    "col": "R",
-   "name": "Toothed Belt SS-390",
+   "name": "Toothed Belt S5-390",
    "part_number": null,
    "qty": 5,
    "unit": "pcs",
@@ -1748,7 +1748,7 @@
    "sku": "PTX-R018",
    "new": true,
    "col": "R",
-   "name": "Toothed Belt SS-390-25",
+   "name": "Toothed Belt S5-390-25",
    "part_number": null,
    "qty": 2,
    "unit": "pcs",
@@ -1761,7 +1761,7 @@
    "sku": "PTX-R019",
    "new": true,
    "col": "R",
-   "name": "Toothed Belt SS-340-682",
+   "name": "Toothed Belt S5-340-682",
    "part_number": null,
    "qty": 7,
    "unit": "pcs",
@@ -1774,7 +1774,7 @@
    "sku": "PTX-R020",
    "new": true,
    "col": "R",
-   "name": "Timing Toothed Belt SSM 440 CD102",
+   "name": "Timing Toothed Belt S5M 440 CD102",
    "part_number": "F2.020.007",
    "qty": 9,
    "unit": "pcs",
@@ -1878,7 +1878,7 @@
    "sku": "PTX-S006",
    "new": true,
    "col": "S",
-   "name": "SM74 Feeder Transport Belt 1330 x 544 x 0.9",
+   "name": "SM74 Feeder Transport Belt 1330 x 54 x 0.9",
    "part_number": "M2.020.015",
    "qty": 4,
    "unit": "pcs",
@@ -1897,7 +1897,7 @@
    "unit": "pcs",
    "buy_usd_cents": 7500,
    "sell_kes_cents": 9500000,
-   "register_note": null
+   "register_note": "CHECK: selling price 95,000 or 95,600"
   },
   {
    "line": 461,
@@ -1930,7 +1930,7 @@
    "sku": "PTX-S007",
    "new": true,
    "col": "S",
-   "name": "Transport Belt 35 x 3850 x 1.5mm",
+   "name": "Transport Belt 35 x 3800 x 1.5mm",
    "part_number": null,
    "qty": 0,
    "unit": "pcs",
@@ -1943,13 +1943,13 @@
    "sku": "PTX-S008",
    "new": true,
    "col": "S",
-   "name": "Transport Belt 50 x 2350 x 1.2mm",
+   "name": "Transport Belt 50 x 2750 x 1.2mm",
    "part_number": null,
    "qty": 0,
    "unit": "pcs",
    "buy_usd_cents": 7200,
    "sell_kes_cents": 2376000,
-   "register_note": null
+   "register_note": "CHECK: length 2750 or 2350"
   },
   {
    "line": 465,
@@ -1957,12 +1957,12 @@
    "new": true,
    "col": "R",
    "name": "Double Sided Toothed Belt 710 x 9.4",
-   "part_number": "250 8x L037",
+   "part_number": "250DXL037",
    "qty": 1,
    "unit": "pcs",
    "buy_usd_cents": 1000,
    "sell_kes_cents": 1437500,
-   "register_note": "CHECK: size and selling price"
+   "register_note": "CHECK: size 710 x 9.4"
   },
   {
    "line": 466,
@@ -1970,12 +1970,12 @@
    "new": true,
    "col": "R",
    "name": "Stahl Holding Toothed Belt Reinforced",
-   "part_number": "FH.1107831/05",
+   "part_number": "FH.1107871/05",
    "qty": 2,
    "unit": "pcs",
    "buy_usd_cents": 5700,
    "sell_kes_cents": 4512500,
-   "register_note": null
+   "register_note": "May be the same belt as the older entry 'Stahl folder toothed belt FH.110.7871' - please check"
   },
   {
    "line": 467,
@@ -1995,7 +1995,7 @@
    "sku": "PTX-R027",
    "new": true,
    "col": "R",
-   "name": "Delivery Timing Belt CD102 TS-720",
+   "name": "Delivery Timing Belt CD102 T5-720",
    "part_number": "00.540.1526",
    "qty": 5,
    "unit": "pcs",
@@ -2013,7 +2013,7 @@
    "qty": 1,
    "unit": "pcs",
    "buy_usd_cents": 3800,
-   "sell_kes_cents": 1875000,
+   "sell_kes_cents": 1870000,
    "register_note": null
   },
   {
@@ -2036,7 +2036,7 @@
    "col": "R",
    "name": "Sidelay Timing Belt AT3 270mm x 6mm (90 Teeth)",
    "part_number": null,
-   "qty": 5,
+   "qty": 8,
    "unit": "pcs",
    "buy_usd_cents": 1000,
    "sell_kes_cents": null,
@@ -2073,7 +2073,7 @@
    "sku": "PTX-S011",
    "new": true,
    "col": "S",
-   "name": "Feeder Suction Tapes 245 x 20 (grey/white/yellow)",
+   "name": "Feeder Suction Tapes 245 x 20 (grey/white)",
    "part_number": null,
    "qty": 17,
    "unit": "pcs",
@@ -2086,7 +2086,7 @@
    "sku": "PTX-S012",
    "new": true,
    "col": "S",
-   "name": "Feeder Suction Tapes 240 x 20",
+   "name": "Feeder Suction Tapes 240 x 20 (yellow)",
    "part_number": null,
    "qty": 7,
    "unit": "pcs",
@@ -2144,7 +2144,7 @@
    "unit": "pcs",
    "buy_usd_cents": 600,
    "sell_kes_cents": null,
-   "register_note": "CHECK: prices sit between ruled lines in the register - confirm buying/selling price"
+   "register_note": null
   },
   {
    "line": 480,
@@ -2157,7 +2157,7 @@
    "unit": "pcs",
    "buy_usd_cents": 900,
    "sell_kes_cents": null,
-   "register_note": "CHECK: prices sit between ruled lines in the register - confirm buying/selling price"
+   "register_note": null
   },
   {
    "line": 481,
@@ -2170,7 +2170,7 @@
    "unit": "pcs",
    "buy_usd_cents": 900,
    "sell_kes_cents": null,
-   "register_note": "CHECK: prices sit between ruled lines in the register - confirm buying/selling price"
+   "register_note": null
   },
   {
    "line": 482,
@@ -2183,7 +2183,7 @@
    "unit": "pcs",
    "buy_usd_cents": 230,
    "sell_kes_cents": 1670000,
-   "register_note": "CHECK: prices sit between ruled lines in the register - confirm buying/selling price"
+   "register_note": null
   },
   {
    "line": 483,
@@ -2196,7 +2196,7 @@
    "unit": "pcs",
    "buy_usd_cents": 250,
    "sell_kes_cents": 375000,
-   "register_note": "CHECK: prices sit between ruled lines in the register - confirm buying/selling price"
+   "register_note": null
   },
   {
    "line": 484,
@@ -2209,7 +2209,7 @@
    "unit": "pcs",
    "buy_usd_cents": 250,
    "sell_kes_cents": 375000,
-   "register_note": "CHECK: prices sit between ruled lines in the register - confirm buying/selling price"
+   "register_note": null
   },
   {
    "line": 485,
@@ -2222,7 +2222,7 @@
    "unit": "pcs",
    "buy_usd_cents": 250,
    "sell_kes_cents": 375000,
-   "register_note": "CHECK: prices sit between ruled lines in the register - confirm buying/selling price"
+   "register_note": null
   },
   {
    "line": 486,
@@ -2235,7 +2235,7 @@
    "unit": "pcs",
    "buy_usd_cents": 650,
    "sell_kes_cents": 625000,
-   "register_note": "CHECK: prices sit between ruled lines in the register - confirm buying/selling price"
+   "register_note": null
   },
   {
    "line": 487,
@@ -2248,20 +2248,20 @@
    "unit": "pcs",
    "buy_usd_cents": 200,
    "sell_kes_cents": 350000,
-   "register_note": "CHECK: prices sit between ruled lines in the register - confirm buying/selling price"
+   "register_note": null
   },
   {
    "line": 488,
    "sku": "PTX-T009",
    "new": true,
    "col": "T",
-   "name": "Wash-up Blade SM52 685mm",
+   "name": "Wash-up Blade SM52 605mm",
    "part_number": null,
    "qty": 24,
    "unit": "pcs",
    "buy_usd_cents": 200,
    "sell_kes_cents": 350000,
-   "register_note": "CHECK: prices sit between ruled lines in the register - confirm buying/selling price"
+   "register_note": null
   },
   {
    "line": 489,
@@ -2274,7 +2274,7 @@
    "unit": "pcs",
    "buy_usd_cents": null,
    "sell_kes_cents": 450000,
-   "register_note": "CHECK: prices sit between ruled lines in the register - confirm buying/selling price"
+   "register_note": null
   }
  ]
 }

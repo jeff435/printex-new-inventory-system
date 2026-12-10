@@ -21,6 +21,7 @@ export type Row = Totals & Record<Rate, number> & Record<Quantity, number | null
 export type Saved = {
     period: string; status: "draft" | "final"; finalised_by: string | null; finalised_at: string | null;
     people: number; gross: number; net: number; deducted: number; on_leave: number; leave_days: number; unpaid: number;
+    advance: number; savings: number; statutory: number; created_at: string;
 };
 export type Payroll = { payrolls: Saved[]; current: Saved | null; rows: Row[]; totals: Totals };
 

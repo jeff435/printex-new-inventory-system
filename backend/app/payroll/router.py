@@ -51,12 +51,19 @@ def _totals(rows: list[dict]) -> dict:
 
 def _summary(run: PayrollRun, rows: list[dict]) -> dict:
     t = _totals(rows)
+    # Where gross pay went, counting only people with pay, so the parts add up.
+    # Statutory is the remainder, which keeps them exact to the shilling.
+    paid = [r for r in rows if r["total"] > 0]
+    advance = sum(r["advance"] + r["loan"] for r in paid)
+    savings = sum(r["savings"] for r in paid)
     return {
         "period": run.period, "status": run.status, "finalised_by": run.finalised_by,
         "finalised_at": run.finalised_at.isoformat() if run.finalised_at else None,
         "people": len(rows), "gross": t["total"], "net": t["amount_due"],
-        # Only people with pay: gross less take-home, so the two add up.
         "deducted": t["total"] - t["amount_due"],
+        "advance": advance, "savings": savings,
+        "statutory": t["total"] - t["amount_due"] - advance - savings,
+        "created_at": run.created_at.isoformat() if run.created_at else None,
         "on_leave": sum(1 for r in rows if r["leave_days"] > 0), "leave_days": t["leave_days"],
         "unpaid": sum(1 for r in rows if r["total"] > 0 and not r["paid_on"]),
     }

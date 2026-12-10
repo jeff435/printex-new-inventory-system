@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-    ArrowLeft, CalendarDays, CheckCheck, CheckCircle2, ChevronRight, Eye, FileSpreadsheet, FileText, Loader2, Lock,
+    ArrowLeft, BarChart3, CalendarDays, CheckCheck, CheckCircle2, ChevronRight, Eye, FileSpreadsheet, FileText, Loader2, Lock,
     LockOpen, Plus, Printer, RotateCcw, Search, Trash2, UserPlus, Users,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -19,8 +19,9 @@ import { useAuthStore } from "@/stores";
 import SharePdfButton from "@/components/admin/SharePdfButton";
 import PersonPanel from "./PersonPanel";
 import Preview from "./Preview";
+import { MonthStatistics, YearStatistics } from "./Statistics";
 import {
-    Field, GREEN, Sheet, StatusChip, card, errorText, exact, field, ksh, mint, monthDate, monthKey, monthName, pill,
+    Field, Sheet, StatusChip, card, errorText, exact, field, ksh, mint, monthKey, monthName, pill,
     plural, type Payroll, type Row, type Saved,
 } from "./pay";
 
@@ -31,7 +32,7 @@ export default function PayrollPage() {
     const canEdit = user?.role === "super_admin" || user?.role === "director";
     const queryClient = useQueryClient();
     const [open, setOpen] = useState<string | null>(null);
-    const [creating, setCreating] = useState(false);
+    const [creating, setCreating] = useState<string | null>(null);
 
     // The month stays in the address, so a refresh (or a link from the assistant) opens it.
     useEffect(() => { setOpen(inAddress()); }, []);
@@ -69,16 +70,16 @@ export default function PayrollPage() {
                 <OpenPayroll key={current.period} saved={current} data={data} canEdit={canEdit} onBack={() => show(null)} onMoved={show}
                     onDelete={() => askDelete(current)} refresh={refresh} />
             ) : (
-                <SavedList payrolls={data.payrolls} canEdit={canEdit} onOpen={show} onDelete={askDelete} onNew={() => setCreating(true)} />
+                <SavedList payrolls={data.payrolls} canEdit={canEdit} onOpen={show} onDelete={askDelete} onNew={setCreating} />
             )}
-            {creating && <NewPayroll taken={data.payrolls.map((p) => p.period)} onClose={() => setCreating(false)}
-                onDone={(p) => { setCreating(false); refresh(); show(p); }} />}
+            {creating !== null && <NewPayroll month={creating} taken={data.payrolls.map((p) => p.period)} onClose={() => setCreating(null)}
+                onDone={(p) => { setCreating(null); refresh(); show(p); }} />}
         </div>
     );
 }
 
 function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
-    payrolls: Saved[]; canEdit: boolean; onOpen: (p: string) => void; onDelete: (s: Saved) => void; onNew: () => void;
+    payrolls: Saved[]; canEdit: boolean; onOpen: (p: string) => void; onDelete: (s: Saved) => void; onNew: (month: string) => void;
 }) {
     const steps = ["Create the month's payroll", "Fill in days, leave and advance", "Preview, then finalise", "Share, print or download"];
     return (
@@ -88,23 +89,23 @@ function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
                     <h1 className="text-2xl font-semibold sm:text-[28px]">Payroll</h1>
                     <p className="text-sm text-white/50">Every payroll you create is saved here.</p>
                 </div>
-                {canEdit && <button type="button" onClick={onNew} className={mint}><Plus size={16} /> New payroll</button>}
+                {canEdit && <button type="button" onClick={() => onNew("")} className={mint}><Plus size={16} /> New payroll</button>}
             </header>
 
-            <ol className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {!payrolls.length && <ol className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 {steps.map((s, i) => (
                     <li key={s} className="flex items-center gap-2 rounded-2xl bg-white/[.05] px-3 py-2.5 text-xs text-white/70">
                         <b className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-white">{i + 1}</b>{s}
                     </li>
                 ))}
-            </ol>
+            </ol>}
 
             <section className={card} data-testid="saved-payrolls">
                 <h2 className="text-base font-semibold">Saved payrolls</h2>
                 {payrolls.length === 0 ? (
                     <div className="mt-3 rounded-2xl border border-dashed border-white/15 px-4 py-10 text-center">
                         <p className="text-sm text-white/70">No payroll saved yet.</p>
-                        {canEdit && <button type="button" onClick={onNew} className={`${mint} mx-auto mt-3`}><Plus size={16} /> Create the first one</button>}
+                        {canEdit && <button type="button" onClick={() => onNew("")} className={`${mint} mx-auto mt-3`}><Plus size={16} /> Create the first one</button>}
                     </div>
                 ) : (
                     <ul className="mt-2 divide-y divide-white/[.07]">
@@ -128,30 +129,8 @@ function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
                 )}
             </section>
 
-            <MonthBars payrolls={payrolls} onOpen={onOpen} />
+            <YearStatistics payrolls={payrolls} canEdit={canEdit} onOpen={onOpen} onCreate={onNew} />
         </>
-    );
-}
-
-/** One bar per saved month: what was paid out. */
-function MonthBars({ payrolls, onOpen }: { payrolls: Saved[]; onOpen: (p: string) => void }) {
-    const months = payrolls.filter((p) => p.net > 0).slice(0, 12).reverse();
-    if (!months.length) return null;
-    const max = Math.max(...months.map((m) => m.net));
-    return (
-        <section className={card} data-testid="payroll-months">
-            <h2 className="text-base font-semibold">Take-home pay by month</h2>
-            <div className="mt-3 flex h-48 items-end gap-2 sm:gap-4">
-                {months.map((m) => (
-                    <button key={m.period} type="button" onClick={() => onOpen(m.period)} aria-label={`${monthName(m.period)}: ${ksh(m.net)}`}
-                        className="flex h-full min-w-0 max-w-[110px] flex-1 flex-col items-center justify-end gap-1">
-                        <span className="text-[10px] font-semibold tabular-nums sm:text-xs">{new Intl.NumberFormat("en-KE", { notation: "compact", maximumFractionDigits: 1 }).format(m.net / 100)}</span>
-                        <span className="w-full max-w-[56px] rounded-t-md" style={{ height: `${Math.max(2, (m.net / max) * 76)}%`, background: GREEN }} />
-                        <span className="w-full truncate text-center text-[10px] text-white/60 sm:text-xs">{monthDate(m.period).toLocaleDateString("en-GB", { month: "short" })}</span>
-                    </button>
-                ))}
-            </div>
-        </section>
     );
 }
 
@@ -174,7 +153,7 @@ function OpenPayroll({ saved, data, canEdit, onBack, onMoved, onDelete, refresh 
     const { rows, totals } = data;
     const locked = saved.status === "final";
     const editable = canEdit && !locked;
-    const [view, setView] = useState<"people" | "preview">("people");
+    const [view, setView] = useState<"people" | "statistics" | "preview">("people");
     const [personId, setPersonId] = useState<string | null>(null);
     const [dialog, setDialog] = useState<null | "person" | "move">(null);
     const [busy, setBusy] = useState<"" | "pdf" | "excel" | "print">("");
@@ -257,9 +236,9 @@ function OpenPayroll({ saved, data, canEdit, onBack, onMoved, onDelete, refresh 
 
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex gap-1 rounded-full bg-white/[.06] p-1 text-sm font-semibold">
-                    {([["people", "People", Users], ["preview", "Preview", Eye]] as const).map(([v, label, Icon]) => (
+                    {([["people", "People", Users], ["statistics", "Statistics", BarChart3], ["preview", "Preview", Eye]] as const).map(([v, label, Icon]) => (
                         <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
-                            className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 ${view === v ? "bg-white text-black" : "text-white/70"}`}><Icon size={14} /> {label}</button>
+                            className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 sm:px-4 ${view === v ? "bg-white text-black" : "text-white/70"}`}><Icon size={14} /> {label}</button>
                     ))}
                 </div>
                 {canEdit && (
@@ -276,7 +255,8 @@ function OpenPayroll({ saved, data, canEdit, onBack, onMoved, onDelete, refresh 
                 )}
             </div>
 
-            {view === "preview" ? <section className={card}><Preview saved={saved} rows={rows} totals={totals} /></section> : (
+            {view === "statistics" ? <MonthStatistics saved={saved} rows={rows} onOpen={setPersonId} />
+                : view === "preview" ? <section className={card}><Preview saved={saved} rows={rows} totals={totals} /></section> : (
                 <>
                     <section className={card} data-testid="payroll-people">
                         <label className="relative block sm:max-w-xs">
@@ -289,7 +269,6 @@ function OpenPayroll({ saved, data, canEdit, onBack, onMoved, onDelete, refresh 
                         </ul>
                         {!list.length && <p className="py-8 text-center text-sm text-white/50">{rows.length ? "No one matches that." : "Nobody is on this payroll yet."}</p>}
                     </section>
-                    <PersonBars rows={rows} onOpen={setPersonId} />
                 </>
             )}
 
@@ -348,32 +327,10 @@ function PersonRow({ row, editable, onOpen, refresh }: { row: Row; editable: boo
     );
 }
 
-/** Who takes home what, largest first. */
-function PersonBars({ rows, onOpen }: { rows: Row[]; onOpen: (id: string) => void }) {
-    const paid = rows.filter((r) => r.amount_due > 0).sort((a, b) => b.amount_due - a.amount_due);
-    if (!paid.length) return null;
-    const max = paid[0].amount_due;
-    return (
-        <section className={card} data-testid="payroll-bars">
-            <h2 className="text-base font-semibold">Take-home pay per person</h2>
-            <ul className="mt-3 space-y-1.5">
-                {paid.map((r) => (
-                    <li key={r.entry_id}>
-                        <button type="button" onClick={() => onOpen(r.entry_id)} className="grid w-full grid-cols-[minmax(0,7.5rem)_1fr_auto] items-center gap-2 text-left text-xs sm:grid-cols-[minmax(0,12rem)_1fr_auto]">
-                            <span className="truncate">{r.name}</span>
-                            <span className="h-3.5"><span className="block h-full rounded-r-md" style={{ width: `${(r.amount_due / max) * 100}%`, background: GREEN }} /></span>
-                            <b className="tabular-nums">{ksh(r.amount_due)}</b>
-                        </button>
-                    </li>
-                ))}
-            </ul>
-        </section>
-    );
-}
-
-function NewPayroll({ taken, onClose, onDone }: { taken: string[]; onClose: () => void; onDone: (period: string) => void }) {
-    // This month, or the first month after it that has no payroll yet.
+function NewPayroll({ month, taken, onClose, onDone }: { month: string; taken: string[]; onClose: () => void; onDone: (period: string) => void }) {
+    // The month asked for, else this month or the first one after it with no payroll yet.
     const [value, setValue] = useState(() => {
+        if (month) return month;
         const d = new Date();
         d.setDate(1);
         while (taken.includes(monthKey(d))) d.setMonth(d.getMonth() + 1);

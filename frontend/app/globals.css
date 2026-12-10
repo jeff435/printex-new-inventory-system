@@ -844,6 +844,7 @@ html.dark .admin-root .attn-card { background: linear-gradient(160deg, #3a2a26 0
 }
 .admin-root .payroll-dark input::placeholder { color: #6f7176; }
 .admin-root .payroll-dark option { background: #1b1c1e; color: #fff; }
+@keyframes payrollRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 /* ── Fitting phones and tablets (admin area) ─────────────────────────────── */
 @media screen and (max-width: 1279px) {

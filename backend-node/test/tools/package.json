@@ -1,0 +1,1 @@
+{ "private": true, "description": "Used only by the comparison tests", "dependencies": { "pdfjs-dist": "^4.10.38" } }

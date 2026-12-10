@@ -1,0 +1,200 @@
+'use strict';
+// Port of backend/app/proforma/router.py. Secretaries see the invoices they
+// raised; directors and the super admin see them all. Stock moves only when an
+// invoice is marked paid.
+const db = require('../db');
+const v = require('../validate');
+const { notFound, forbidden, invalid } = require('../errors');
+const { sendFile } = require('../http');
+const { XLSX_TYPE } = require('../lib/xlsx');
+const service = require('../proforma/service');
+const { STATUSES, localToday } = require('../proforma/common');
+const { renderPdf } = require('../proforma/pdf');
+const { renderExcel } = require('../proforma/excel');
+const register = require('../proforma/register');
+
+const P = '/proforma-invoices';
+const METHODS = ['CASH', 'MPESA', 'BANK', 'CHEQUE', 'OTHER'];
+
+const ITEM = v.object({
+  product_id: v.opt(v.str()),
+  description: v.str(),
+  part_number: v.opt(v.str()),
+  kind: v.def(v.str({
+    check: (x) => {
+      const kind = (x || 'PART').trim().toUpperCase();
+      if (kind !== 'PART' && kind !== 'SERVICE') throw new v.ValueError('Line kind must be PART or SERVICE');
+      return kind;
+    },
+  }), 'PART'),
+  quantity: v.def(v.decimal({
+    check: (x) => { if (!(Number(x) > 0)) throw new v.ValueError('Quantity must be greater than zero'); return x; },
+  }), '1'),
+  unit_price_kes: v.def(v.int({
+    check: (x) => { if (x < 0) throw new v.ValueError('Unit price cannot be negative'); return x; },
+  }), 0),
+});
+const discountInRange = (x) => {
+  if (Number(x) < 0 || Number(x) > 100) throw new v.ValueError('Discount must be between 0 and 100 percent');
+  return x;
+};
+const someItems = (x) => {
+  if (!x.length) throw new v.ValueError('A proforma invoice needs at least one item');
+  return x;
+};
+const TEXTS = {
+  customer_phone: v.opt(v.str()), customer_email: v.opt(v.str()), customer_address: v.opt(v.str()),
+  branch_id: v.opt(v.str()), notes: v.opt(v.str()), valid_until: v.opt(v.str()), invoice_date: v.opt(v.date()),
+};
+
+// The invoice, if this person may see it.
+async function visible(conn, id, user) {
+  const inv = await service.loadOne(conn, id);
+  if (!inv) throw notFound('Proforma invoice');
+  if (!service.FULL_VISIBILITY.includes(user.role) && inv.created_by_id !== user.id) {
+    throw forbidden('You can only access proforma invoices you created');
+  }
+  return inv;
+}
+// The same, with the row locked for a change.
+async function visibleForUpdate(t, id, user) {
+  await t.q('SELECT 1 FROM proforma_invoices WHERE id = $1 FOR UPDATE', [id]);
+  return visible(t, id, user);
+}
+
+async function listFor(req) {
+  const { status } = v.query(req, { status: v.opt(v.str()) });
+  const where = db.where();
+  if (!service.FULL_VISIBILITY.includes(req.user.role)) where.add('i.created_by_id = ?', req.user.id);
+  if (status) {
+    if (!STATUSES.includes(status)) throw invalid(`Invalid status: ${status}`);
+    where.add('i.status = ?', status.toUpperCase());
+  }
+  return service.load(db, where, 'ORDER BY i.created_at DESC');
+}
+
+module.exports = (r) => {
+  r.post(P, 'secretary', async (req) => {
+    const body = v.body(req, {
+      customer_name: v.str(), ...TEXTS,
+      discount_pct: v.def(v.decimal({ check: discountInRange }), '0'),
+      items: v.list(ITEM, { check: someItems }),
+    });
+    return db.tx(async (t) => {
+      const { items, subtotal } = await service.buildItems(t, body.items);
+      const totals = service.computeTotals(subtotal, body.discount_pct);
+      const { items: _, ...fields } = body;
+      const row = await t.insert('proforma_invoices', {
+        ...fields, ...totals, pi_number: await service.nextPiNumber(t), subtotal_kes: subtotal,
+        created_by_id: req.user.id,
+      });
+      const saved = await service.insertItems(t, row.id, items);
+      const inv = await service.loadOne(t, row.id);
+      return service.serialize({ ...inv, items: saved, discount_pct: body.discount_pct });
+    });
+  }, { status: 201 });
+
+  r.get(P, 'secretary', async (req) => (await listFor(req)).map(service.serialize));
+
+  r.get(`${P}/register/excel`, 'secretary', async (req, res) => {
+    sendFile(res, await register.renderExcel(await listFor(req)), XLSX_TYPE, 'proforma_register.xlsx');
+  });
+  r.get(`${P}/register/pdf`, 'secretary', async (req, res) => {
+    sendFile(res, await register.renderPdf(await listFor(req)), 'application/pdf', 'proforma_register.pdf', 'inline');
+  });
+
+  r.get(`${P}/:id`, 'secretary', async (req) => service.serialize(await visible(db, req.params.id, req.user)));
+
+  // Full edit, only while still a draft.
+  r.patch(`${P}/:id`, 'secretary', async (req) => {
+    const body = v.body(req, {
+      customer_name: v.opt(v.str()), ...TEXTS,
+      discount_pct: v.opt(v.decimal({ check: discountInRange })),
+      items: v.opt(v.list(ITEM, { check: someItems })),
+    });
+    return db.tx(async (t) => {
+      const inv = await visibleForUpdate(t, req.params.id, req.user);
+      if (inv.status !== 'draft') throw forbidden('Only a draft proforma invoice can be edited');
+      const { items: lines, discount_pct: sentDiscount, ...fields } = body;
+      const discount = sentDiscount ?? inv.discount_pct;
+      const changes = v.compact(fields);
+      let subtotal = inv.subtotal_kes;
+      let { items } = inv;
+      if (lines !== null) {
+        await service.restoreStock(t, inv.pi_number, req.user.id, 'edited');
+        const built = await service.buildItems(t, lines);
+        await t.q('DELETE FROM proforma_invoice_items WHERE proforma_invoice_id = $1', [inv.id]);
+        items = await service.insertItems(t, inv.id, built.items);
+        subtotal = built.subtotal;
+        changes.subtotal_kes = subtotal;
+      }
+      Object.assign(changes, service.computeTotals(subtotal, discount), { discount_pct: Number(discount) });
+      const row = await t.get('proforma_invoices', inv.id);
+      await t.update('proforma_invoices', row, changes);
+      const after = await service.loadOne(t, inv.id);
+      return service.serialize({ ...after, items, discount_pct: discount });
+    });
+  });
+
+  r.patch(`${P}/:id/status`, 'secretary', async (req) => {
+    const body = v.body(req, {
+      status: v.str(),
+      paid_on: v.opt(v.date()),
+      payment_method: v.opt(v.str({
+        check: (x) => {
+          if (!x.trim()) return null;
+          const method = x.trim().toUpperCase();
+          if (!METHODS.includes(method)) throw new v.ValueError('Payment method must be CASH, MPESA, BANK, CHEQUE or OTHER');
+          return method;
+        },
+      })),
+      payment_reference: v.opt(v.str()),
+    });
+    if (!STATUSES.includes(body.status)) throw invalid(`Invalid status: ${body.status}`);
+    return db.tx(async (t) => {
+      const inv = await visibleForUpdate(t, req.params.id, req.user);
+      const old = inv.status;
+      const next = body.status;
+      const wasPaid = old === 'paid' || old === 'converted';
+      if (next === old || (next === 'paid' && wasPaid)) return service.serialize(inv);
+
+      const row = await t.get('proforma_invoices', inv.id);
+      if (next === 'paid') {
+        if (old !== 'sent' && old !== 'accepted') throw invalid('Mark the proforma invoice as sent before marking it paid');
+        await t.update('proforma_invoices', row, {
+          status: next, paid_on: body.paid_on || localToday(), payment_method: body.payment_method,
+          payment_reference: (body.payment_reference || '').trim() || null, paid_by_id: req.user.id,
+        });
+        // The customer has paid, so the parts are sold: take them off the shelf.
+        await service.deductStock(t, inv.items, inv.branch_id, inv.pi_number, req.user.id);
+      } else {
+        const changes = { status: next };
+        if (wasPaid) {
+          Object.assign(changes, { paid_on: null, payment_method: null, payment_reference: null, paid_by_id: null });
+        }
+        await t.update('proforma_invoices', row, changes);
+        if (wasPaid) await service.restoreStock(t, inv.pi_number, req.user.id, `changed from paid to ${next}`);
+        else if (next === 'void' || next === 'expired') await service.restoreStock(t, inv.pi_number, req.user.id, `marked ${next}`);
+      }
+      return service.serialize(await service.loadOne(t, inv.id));
+    });
+  });
+
+  r.delete(`${P}/:id`, 'secretary', async (req) => {
+    await db.tx(async (t) => {
+      const inv = await visibleForUpdate(t, req.params.id, req.user);
+      if (inv.status !== 'draft') throw forbidden('Only a draft proforma invoice can be deleted');
+      await service.restoreStock(t, inv.pi_number, req.user.id, 'deleted');
+      await t.remove('proforma_invoices', inv.id); // the lines go with it
+    });
+  });
+
+  r.get(`${P}/:id/pdf`, 'secretary', async (req, res) => {
+    const inv = await visible(db, req.params.id, req.user);
+    sendFile(res, await renderPdf(inv), 'application/pdf', `${inv.pi_number}.pdf`, 'inline');
+  });
+  r.get(`${P}/:id/export/excel`, 'secretary', async (req, res) => {
+    const inv = await visible(db, req.params.id, req.user);
+    sendFile(res, await renderExcel(inv), XLSX_TYPE, `${inv.pi_number}.xlsx`);
+  });
+};

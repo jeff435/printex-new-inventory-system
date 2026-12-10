@@ -1,0 +1,9 @@
+node_modules/
+.env
+media/
+.data/
+test/.node.log
+test/.py.log
+test/.media/
+test/.data/
+test/tools/node_modules/

@@ -6,7 +6,7 @@
  * reopened. Every staff role can view and share; only a director or the
  * administrator can change anything (the API enforces that too).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     ArrowLeft, BarChart3, CalendarCheck2, CalendarDays, CheckCheck, CheckCircle2, ChevronRight, Eye, FileSpreadsheet, FileText, Loader2, Lock,
@@ -160,7 +160,15 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
     const { rows, totals } = data;
     const locked = saved.status === "final";
     const editable = canEdit && !locked;
-    const [view, setView] = useState<View>(startView);
+    const [view, setViewState] = useState<View>(startView);
+    // What the "Get a copy" buttons produce. Opening the timesheet picks it.
+    const [copy, setCopy] = useState<"payroll" | "timesheet">(startView === "timesheet" ? "timesheet" : "payroll");
+    const setView = (v: View) => { setViewState(v); setCopy(v === "timesheet" ? "timesheet" : "payroll"); };
+    const flush = useRef<() => Promise<unknown>>(async () => {});
+    const sheetPdf = async () => {
+        await flush.current();
+        return copy === "timesheet" ? payrollApi.timesheetPdf(month) : payrollApi.pdfBlob(month);
+    };
     const [personId, setPersonId] = useState<string | null>(null);
     const [dialog, setDialog] = useState<null | "person" | "move">(null);
     const [busy, setBusy] = useState<"" | "pdf" | "excel" | "print">("");
@@ -184,10 +192,13 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
 
     async function file(kind: "pdf" | "excel" | "print") {
         setBusy(kind);
+        const name = `printex-${copy}-${month}`;
         try {
-            if (kind === "excel") downloadBlob(await payrollApi.excelBlob(month), `printex-payroll-${month}.xlsx`);
-            else if (kind === "pdf") downloadBlob(await payrollApi.pdfBlob(month), `printex-payroll-${month}.pdf`);
-            else printPdfBlob(await payrollApi.pdfBlob(month));
+            if (kind === "excel") {
+                await flush.current();
+                downloadBlob(await (copy === "timesheet" ? payrollApi.timesheetExcel(month) : payrollApi.excelBlob(month)), `${name}.xlsx`);
+            } else if (kind === "pdf") downloadBlob(await sheetPdf(), `${name}.pdf`);
+            else printPdfBlob(await sheetPdf());
         } catch { toast.error("Couldn't prepare that file. Please try again."); }
         finally { setBusy(""); }
     }
@@ -218,12 +229,18 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
             </header>
 
             <div className="flex flex-wrap items-center gap-2" data-testid="payroll-actions">
-                <span className="text-xs text-white/45">Get a copy:</span>
+                <span className="text-xs text-white/45">Get a copy of the</span>
+                <span className="flex gap-1 rounded-full bg-white/[.06] p-1 text-xs font-semibold">
+                    {([["payroll", "Pay sheet"], ["timesheet", "Timesheet"]] as const).map(([key, label]) => (
+                        <button key={key} type="button" onClick={() => setCopy(key)} aria-pressed={copy === key}
+                            className={`rounded-full px-3 py-1 ${copy === key ? "bg-white text-black" : "text-white/70"}`}>{label}</button>
+                    ))}
+                </span>
                 <button type="button" onClick={() => file("pdf")} disabled={!!busy} className={pill}>{spin("pdf", <FileText size={13} />)} PDF</button>
                 <button type="button" onClick={() => file("excel")} disabled={!!busy} className={pill}>{spin("excel", <FileSpreadsheet size={13} />)} Excel</button>
                 <button type="button" onClick={() => file("print")} disabled={!!busy} className={pill}>{spin("print", <Printer size={13} />)} Print</button>
-                <SharePdfButton getPdf={() => payrollApi.pdfBlob(month)} filename={`printex-payroll-${month}.pdf`}
-                    title={`Printex payroll - ${monthName(month)}`} className={`${pill} !border-[#4ee6b0]/40 !text-[#4ee6b0]`} />
+                <SharePdfButton key={copy} getPdf={sheetPdf} filename={`printex-${copy}-${month}.pdf`}
+                    title={`Printex ${copy} - ${monthName(month)}`} className={`${pill} !border-[#4ee6b0]/40 !text-[#4ee6b0]`} />
             </div>
 
             <section className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="payroll-stats">
@@ -262,7 +279,7 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
                 )}
             </div>
 
-            {view === "timesheet" ? <Timesheet saved={saved} rows={rows} canEdit={canEdit} refresh={refresh} />
+            {view === "timesheet" ? <Timesheet saved={saved} rows={rows} canEdit={canEdit} refresh={refresh} flush={flush} />
                 : view === "statistics" ? <MonthStatistics saved={saved} rows={rows} onOpen={setPersonId} />
                 : view === "preview" ? <section className={card}><Preview saved={saved} rows={rows} totals={totals} /></section> : (
                 <>

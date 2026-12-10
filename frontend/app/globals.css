@@ -837,12 +837,14 @@ html.dark .admin-root .attn-card { background: linear-gradient(160deg, #3a2a26 0
 
 /* Payroll is a dark screen in both themes, so its fields are dark too. */
 .admin-root .payroll-dark input:not([type="radio"]):not([type="checkbox"]),
-.admin-root .payroll-dark select {
+.admin-root .payroll-dark select,
+.admin-root .payroll-dark textarea {
   background-color: #1b1c1e;
   color: #fff;
   color-scheme: dark;
 }
-.admin-root .payroll-dark input::placeholder { color: #6f7176; }
+.admin-root .payroll-dark input::placeholder,
+.admin-root .payroll-dark textarea::placeholder { color: #6f7176; }
 .admin-root .payroll-dark option { background: #1b1c1e; color: #fff; }
 @keyframes payrollRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 

@@ -4,6 +4,7 @@ changed, reset, moved or deleted) until it is finalised, then locked until it is
 reopened. Everyone who signs in as staff can view and export; only a director or
 the super admin can change anything. Money is KSh cents.
 """
+import re
 from datetime import date, datetime, timezone
 from typing import Literal, Optional
 
@@ -41,7 +42,7 @@ def _row(e: PayrollEntry) -> dict:
         "entry_id": e.id, "employee_id": e.employee_id, "period": e.period,
         "name": e.employee.name, "phone": e.employee.phone,
         "paid_on": e.paid_on.isoformat() if e.paid_on else None, "note": e.note,
-        "timesheet": e.timesheet or {}, "sheet": timesheet.sheet_totals(e.timesheet, e.period),
+        "timesheet": e.timesheet or {},
         **figures(e),
     }
 
@@ -65,6 +66,7 @@ def _summary(run: PayrollRun, rows: list[dict]) -> dict:
         "advance": advance, "savings": savings,
         "statutory": t["total"] - t["amount_due"] - advance - savings,
         "created_at": run.created_at.isoformat() if run.created_at else None,
+        "day_hours": float(run.day_hours), "break_hours": float(run.break_hours),
         "on_leave": sum(1 for r in rows if r["leave_days"] > 0), "leave_days": t["leave_days"],
         "unpaid": sum(1 for r in rows if r["total"] > 0 and not r["paid_on"]),
     }
@@ -224,24 +226,40 @@ async def mark_all_paid(period: str, db: AsyncSession = Depends(get_db), _: User
     return {"marked": len(ids)}
 
 
+CLOCK = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
 class DayMark(BaseModel):
+    """One day, as it should now read. Everything empty clears the day."""
     entry_id: str
     day: int = Field(ge=1, le=31)
     mark: Optional[Literal["P", "L", "A"]] = None
     hours: Optional[float] = Field(None, ge=0, le=24)
+    time_in: Optional[str] = Field(None, pattern=CLOCK)
+    time_out: Optional[str] = Field(None, pattern=CLOCK)
+    work: Optional[str] = Field(None, max_length=300)
 
 
 class TimesheetIn(BaseModel):
     changes: list[DayMark] = Field(min_length=1, max_length=3000)
 
 
+def _cell(c: DayMark) -> dict:
+    mark, work = c.mark, " ".join((c.work or "").split())
+    # Times mean they were there; someone on leave or absent has no hours.
+    if not mark and (c.time_in or c.time_out or c.hours):
+        mark = "P"
+    here = mark == "P"
+    pairs = (("m", mark), ("in", here and c.time_in), ("out", here and c.time_out), ("h", here and c.hours), ("w", work))
+    return {key: value for key, value in pairs if value}
+
+
 @router.patch("/periods/{period}/timesheet")
 async def mark_timesheet(period: str, body: TimesheetIn, db: AsyncSession = Depends(get_db),
                          _: User = Depends(require_director)):
-    """Sets days on the timesheet. A day sent with no mark and no hours is cleared."""
     await _draft(db, period)
     last = len(timesheet.days_in(period))
-    # Locked while merging, so two quick taps can't overwrite each other.
+    # Locked while merging, so two quick saves can't overwrite each other.
     found = (await db.execute(select(PayrollEntry).where(PayrollEntry.period == period)
                               .with_for_update(of=PayrollEntry))).scalars().all()
     entries = {e.id: e for e in found}
@@ -252,7 +270,7 @@ async def mark_timesheet(period: str, body: TimesheetIn, db: AsyncSession = Depe
         if c.day > last:
             raise HTTPException(status_code=422, detail="That day is not in this month.")
         sheet = sheets.setdefault(c.entry_id, dict(entries[c.entry_id].timesheet or {}))
-        cell = {k: v for k, v in (("m", c.mark), ("h", c.hours)) if v}
+        cell = _cell(c)
         if cell:
             sheet[str(c.day)] = cell
         else:
@@ -263,19 +281,34 @@ async def mark_timesheet(period: str, body: TimesheetIn, db: AsyncSession = Depe
     return {"changed": len(body.changes)}
 
 
+class HoursRule(BaseModel):
+    day_hours: float = Field(ge=1, le=24)
+    break_hours: float = Field(ge=0, le=5)
+
+
+@router.patch("/periods/{period}/timesheet/rules")
+async def set_hours_rule(period: str, body: HoursRule, db: AsyncSession = Depends(get_db),
+                         _: User = Depends(require_director)):
+    run = await _draft(db, period)
+    run.day_hours, run.break_hours = body.day_hours, body.break_hours
+    await db.commit()
+    return {"day_hours": body.day_hours, "break_hours": body.break_hours}
+
+
 @router.post("/periods/{period}/timesheet/apply")
 async def apply_timesheet(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
     """Works out the pay from the timesheet: days, Sundays, extra hours and leave
     are taken from it for everyone who has anything marked."""
-    await _draft(db, period)
+    run = await _draft(db, period)
     updated, no_rate = 0, []
     for e in await _entries(db, period):
-        if not e.timesheet:
+        if not any(c.get("m") for c in (e.timesheet or {}).values()):
             continue
-        t = timesheet.sheet_totals(e.timesheet, period)
+        t = timesheet.sheet_totals(e.timesheet, period, float(run.day_hours), float(run.break_hours))
         e.days_worked, e.sundays, e.leave_days = t["days"], t["sundays"], t["leave"]
-        if t["et_hours"] or e.et_hours is not None:
-            e.et_hours = t["et_hours"]
+        timed = any(c.get("out") or c.get("h") for c in e.timesheet.values())
+        if timed or e.et_hours is not None:
+            e.et_hours = t["weekday_overtime"]
         calculate(e)
         updated += 1
         if not e.daily_rate and (t["days"] or t["sundays"]):
@@ -286,19 +319,31 @@ async def apply_timesheet(period: str, db: AsyncSession = Depends(get_db), _: Us
     return {"updated": updated, "no_rate": no_rate}
 
 
-@router.get("/timesheet/pdf")
-async def timesheet_pdf(period: str = Query(..., pattern=PERIOD), db: AsyncSession = Depends(get_db),
-                        _: User = Depends(require_secretary)):
+async def _timesheet_file(db: AsyncSession, period: str, entry_id: Optional[str], kind: str) -> Response:
+    """The whole month, or one person's sheet when entry_id is given."""
     run, rows = await _export(db, period)
-    data = timesheet.render_pdf(rows, period, run.status != "final")
-    return _file(data, "application/pdf", f"printex-timesheet-{period}.pdf")
+    name = f"printex-timesheet-{period}"
+    if entry_id:
+        rows = [r for r in rows if r["entry_id"] == entry_id]
+        if not rows:
+            raise HTTPException(status_code=404, detail="That person is not on this payroll.")
+        name += "-" + (re.sub(r"[^A-Za-z0-9]+", "-", rows[0]["name"]).strip("-") or "person")
+    args = (rows, period, run.status != "final", float(run.day_hours), float(run.break_hours), not entry_id)
+    if kind == "pdf":
+        return _file(timesheet.render_pdf(*args), "application/pdf", f"{name}.pdf")
+    return _file(timesheet.render_excel(*args), XLSX, f"{name}.xlsx")
+
+
+@router.get("/timesheet/pdf")
+async def timesheet_pdf(period: str = Query(..., pattern=PERIOD), entry_id: Optional[str] = Query(None, max_length=40),
+                        db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
+    return await _timesheet_file(db, period, entry_id, "pdf")
 
 
 @router.get("/timesheet/excel")
-async def timesheet_excel(period: str = Query(..., pattern=PERIOD), db: AsyncSession = Depends(get_db),
-                          _: User = Depends(require_secretary)):
-    run, rows = await _export(db, period)
-    return _file(timesheet.render_excel(rows, period, run.status != "final"), XLSX, f"printex-timesheet-{period}.xlsx")
+async def timesheet_excel(period: str = Query(..., pattern=PERIOD), entry_id: Optional[str] = Query(None, max_length=40),
+                          db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
+    return await _timesheet_file(db, period, entry_id, "excel")
 
 
 class Figures(BaseModel):
@@ -425,11 +470,19 @@ async def _export(db: AsyncSession, period: str) -> tuple[PayrollRun, list[dict]
     return run, [_row(e) for e in await _entries(db, period)]
 
 
+def _hours(run: PayrollRun, rows: list[dict]) -> Optional[list]:
+    """(name, timesheet totals) for everyone, or None while nothing is filled in."""
+    if not any(r["timesheet"] for r in rows):
+        return None
+    rules = float(run.day_hours), float(run.break_hours)
+    return [(r["name"], timesheet.sheet_totals(r["timesheet"], run.period, *rules)) for r in rows]
+
+
 @router.get("/export/pdf")
 async def export_pdf(period: str = Query(..., pattern=PERIOD), db: AsyncSession = Depends(get_db),
                      _: User = Depends(require_secretary)):
     run, rows = await _export(db, period)
-    data = exports.render_payroll_pdf(rows, _totals(rows), period, run.status != "final")
+    data = exports.render_payroll_pdf(rows, _totals(rows), period, run.status != "final", _hours(run, rows))
     return _file(data, "application/pdf", f"printex-payroll-{period}.pdf")
 
 
@@ -437,12 +490,15 @@ async def export_pdf(period: str = Query(..., pattern=PERIOD), db: AsyncSession 
 async def export_excel(period: str = Query(..., pattern=PERIOD), db: AsyncSession = Depends(get_db),
                        _: User = Depends(require_secretary)):
     run, rows = await _export(db, period)
-    return _file(exports.render_payroll_excel(rows, period, run.status != "final"), XLSX, f"printex-payroll-{period}.xlsx")
+    data = exports.render_payroll_excel(rows, period, run.status != "final", _hours(run, rows))
+    return _file(data, XLSX, f"printex-payroll-{period}.xlsx")
 
 
 @router.get("/entries/{entry_id}/payslip")
 async def payslip(entry_id: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
     e = await _entry_or_404(db, entry_id)
     run = await _run(db, e.period)
-    data = exports.render_payslip_pdf(_row(e), e.period, run.status != "final")
+    row = _row(e)
+    hours = _hours(run, [row])
+    data = exports.render_payslip_pdf(row, e.period, run.status != "final", hours[0][1] if hours else None)
     return _file(data, "application/pdf", f"printex-payslip-{e.period}.pdf")

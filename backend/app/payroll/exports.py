@@ -10,7 +10,7 @@ from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4, A5, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import CondPageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.payroll.models import (DEDUCTIONS, EARNINGS, LABELS, NSSF_CEILING, PAYE_BANDS, PAYE_RELIEF,
                                 SHIF_MINIMUM)
@@ -22,6 +22,13 @@ COLUMNS = EARNINGS + ("total",) + DEDUCTIONS + ("amount_due",)
 
 
 DRAFT = "DRAFT - not yet finalised"
+# The timesheet's totals, shown beside the pay when a timesheet has been filled in.
+HOURS = (("days", "Days"), ("sundays", "Sundays"), ("leave", "Leave"), ("absent", "Absent"),
+         ("regular", "Regular hrs"), ("overtime", "Overtime"), ("total", "Total hrs"))
+
+
+def _count(value) -> str:
+    return f"{value:g}" if value else "-"
 
 
 def month_label(period: str) -> str:
@@ -66,7 +73,9 @@ def _styles(size=8):
     return cell, num, hdr, ParagraphStyle("nh", parent=hdr, alignment=TA_RIGHT)
 
 
-def render_payroll_pdf(rows: list[dict], totals: dict, period: str, draft: bool = False) -> bytes:
+def render_payroll_pdf(rows: list[dict], totals: dict, period: str, draft: bool = False,
+                       hours: list | None = None) -> bytes:
+    """hours: (name, timesheet totals) for each person, or None if nothing is filled in."""
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=8 * mm, rightMargin=8 * mm,
                             topMargin=10 * mm, bottomMargin=10 * mm, title=f"Payroll - {month_label(period)}")
@@ -99,16 +108,32 @@ def render_payroll_pdf(rows: list[dict], totals: dict, period: str, draft: bool 
         ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     title = ParagraphStyle("t", parent=cell, fontName="Helvetica-Bold", fontSize=15, leading=19)
-    doc.build([
+    story = [
         Paragraph("Printex Engineers - Payroll", title),
         Paragraph(f"{month_label(period)} · {len(rows)} people · amounts in KSh" + (f" · <b>{DRAFT}</b>" if draft else ""),
                   ParagraphStyle("s", parent=cell, fontSize=9)),
         Spacer(1, 8), table,
-    ])
+    ]
+    if hours:
+        data = [[Paragraph("Name", hdr)] + [Paragraph(label, num_h) for _, label in HOURS]]
+        data += [[Paragraph(_esc(name), cell)] + [Paragraph(_count(t[k]), num) for k, _ in HOURS] for name, t in hours]
+        data.append([Paragraph("TOTAL", bold)] + [Paragraph(_count(round(sum(t[k] for _, t in hours), 2)), bold_n)
+                                                  for k, _ in HOURS])
+        worked = Table(data, colWidths=[55 * mm] + [24 * mm] * len(HOURS), repeatRows=1, hAlign="LEFT")
+        worked.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), INK), ("GRID", (0, 0), (-1, -1), 0.4, GRID),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -2), [colors.white, SOFT]),
+            ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#e4f9ef")), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ]))
+        heading = ParagraphStyle("h2", parent=title, fontSize=12, leading=16)
+        # Keep the heading with its table: start a new page if there isn't room.
+        story += [Spacer(1, 12), CondPageBreak((18 + 6 * len(data)) * mm),
+                  Paragraph("Hours worked (from the timesheet)", heading), Spacer(1, 5), worked]
+    doc.build(story)
     return buf.getvalue()
 
 
-def render_payslip_pdf(row: dict, period: str, draft: bool = False) -> bytes:
+def render_payslip_pdf(row: dict, period: str, draft: bool = False, hours: dict | None = None) -> bytes:
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A5, leftMargin=12 * mm, rightMargin=12 * mm,
                             topMargin=12 * mm, bottomMargin=12 * mm, title=f"Payslip - {row['name']} - {month_label(period)}")
@@ -141,6 +166,8 @@ def render_payslip_pdf(row: dict, period: str, draft: bool = False) -> bytes:
         Paragraph(f"{_esc(row['name'])} · {_esc(row['phone'] or '')}", bold),
         Paragraph(f"{month_label(period)} · {paid}" + (f" · <b>{DRAFT}</b>" if draft else ""), cell),
         Paragraph(f"<b>Days on leave this month: {row['leave_days']:g}</b>", cell),
+        *([Paragraph(f"Hours: regular {hours['regular']:g} · overtime {hours['overtime']:g} · total {hours['total']:g}", cell)]
+          if hours else []),
         Spacer(1, 8), block("Earnings", EARNINGS, "Total", row["total"]),
         Spacer(1, 6), block("Deductions", DEDUCTIONS, "Total deductions", row["deductions"]),
         Spacer(1, 8), due,
@@ -157,7 +184,7 @@ def _paye_formula(taxable: str) -> str:
     return f"=ROUND(MAX(0,{'+'.join(parts)}-{PAYE_RELIEF / 100:g}),2)"
 
 
-def render_payroll_excel(rows: list[dict], period: str, draft: bool = False) -> bytes:
+def render_payroll_excel(rows: list[dict], period: str, draft: bool = False, hours: list | None = None) -> bytes:
     """The business's sheet with the inputs behind it and live formulas, so
     changing the days or a rate in Excel works the pay out again."""
     layout = (("name", "NAME"), ("phone", "Phone No"), ("leave_days", "Leave days"), ("days_worked", "Days"), ("daily_rate", "Day rate"),
@@ -224,6 +251,28 @@ def render_payroll_excel(rows: list[dict], period: str, draft: bool = False) -> 
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
+    if hours:
+        sheet = wb.create_sheet("Hours worked")
+        sheet.append([f"Printex Engineers - Hours worked, {month_label(period)}" + (f" - {DRAFT}" if draft else "")])
+        sheet["A1"].font = Font(bold=True, size=14)
+        sheet.append(["Name"] + [label for _, label in HOURS])
+        for name, t in hours:
+            sheet.append([name] + [t[k] for k, _ in HOURS])
+            sheet.cell(row=sheet.max_row, column=1).data_type = "s"
+        end = sheet.max_row
+        sheet.append(["TOTAL"] + [f"=SUM({get_column_letter(i)}3:{get_column_letter(i)}{end})" for i in range(2, len(HOURS) + 2)])
+        for row in sheet.iter_rows(min_row=2, max_row=sheet.max_row, max_col=len(HOURS) + 1):
+            for c in row:
+                c.border = border
+        for c in sheet[2]:
+            c.font, c.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", start_color="14151A", end_color="14151A")
+        for c in sheet[sheet.max_row]:
+            c.font = Font(bold=True)
+        sheet.column_dimensions["A"].width = 28
+        for i in range(2, len(HOURS) + 2):
+            sheet.column_dimensions[get_column_letter(i)].width = 13
+        sheet.page_setup.fitToWidth, sheet.page_setup.fitToHeight = 1, 0
+        sheet.sheet_properties.pageSetUpPr.fitToPage = True
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

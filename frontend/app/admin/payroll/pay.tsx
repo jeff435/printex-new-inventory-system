@@ -14,8 +14,8 @@ export type Money = "et" | "ot" | "wages" | "fare" | "housing_levy" | "nssf" | "
 export type Quantity = "days_worked" | "sundays" | "et_hours" | "fare_days";
 export type Rate = "daily_rate" | "hour_rate" | "fare_rate" | "statutory_basic";
 export type Totals = Record<Money | "total" | "deductions" | "amount_due" | "leave_days", number>;
-/** One day on the timesheet: m is P, L or A; h is extra hours. */
-export type DayCell = { m?: string; h?: number };
+/** One day on the timesheet: m is P, L or A; times are "HH:MM"; w is the work done; h is extra hours typed without times. */
+export type DayCell = { m?: string; in?: string; out?: string; w?: string; h?: number };
 export type Row = Totals & Record<Rate, number> & Record<Quantity, number | null> & {
     entry_id: string; employee_id: string; period: string; name: string; phone: string | null;
     paid_on: string | null; note: string | null;
@@ -25,6 +25,7 @@ export type Saved = {
     period: string; status: "draft" | "final"; finalised_by: string | null; finalised_at: string | null;
     people: number; gross: number; net: number; deducted: number; on_leave: number; leave_days: number; unpaid: number;
     advance: number; savings: number; statutory: number; created_at: string;
+    day_hours: number; break_hours: number;
 };
 export type Payroll = { payrolls: Saved[]; current: Saved | null; rows: Row[]; totals: Totals };
 

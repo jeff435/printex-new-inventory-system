@@ -313,8 +313,10 @@ export const payrollApi = {
   payslipBlob: (id: string) => api.get(`/payroll/entries/${id}/payslip`, { responseType: "blob" }),
   setTimesheet: (period: string, changes: unknown[]) => api.patch(`/payroll/periods/${period}/timesheet`, { changes }),
   applyTimesheet: (period: string) => api.post(`/payroll/periods/${period}/timesheet/apply`),
-  timesheetPdf: (period: string) => api.get("/payroll/timesheet/pdf", { params: { period }, responseType: "blob" }),
-  timesheetExcel: (period: string) => api.get("/payroll/timesheet/excel", { params: { period }, responseType: "blob" }),
+  setTimesheetRules: (period: string, data: unknown) => api.patch(`/payroll/periods/${period}/timesheet/rules`, data),
+  // entry_id: just that person's sheet.
+  timesheetPdf: (period: string, entry_id?: string) => api.get("/payroll/timesheet/pdf", { params: { period, entry_id }, responseType: "blob" }),
+  timesheetExcel: (period: string, entry_id?: string) => api.get("/payroll/timesheet/excel", { params: { period, entry_id }, responseType: "blob" }),
 };
 
 export const purchasesApi = {

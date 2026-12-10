@@ -1,10 +1,16 @@
 "use client";
 /** The month on white "paper", with the same columns as the PDF. */
 import { DEDUCTIONS, EARNINGS, cell, monthName, plural, type Row, type Saved, type Totals } from "./pay";
+import { monthDays, totalsOf } from "./Timesheet";
 
 export default function Preview({ saved, rows, totals }: { saved: Saved; rows: Row[]; totals: Totals }) {
     const th = "border border-[#d0d3d8] bg-[#17181d] px-2 py-2 text-white";
     const td = "border border-[#d0d3d8] px-2 py-1.5";
+    const days = monthDays(saved.period);
+    const rules = { normal: saved.day_hours, rest: saved.break_hours };
+    const filled = rows.some((r) => Object.keys(r.timesheet).length > 0);
+    const hours = filled ? rows.map((r) => ({ id: r.entry_id, name: r.name, t: totalsOf(r.timesheet, days, rules) })) : [];
+    const columns = [["days", "Days"], ["sundays", "Sundays"], ["leave", "Leave"], ["absent", "Absent"], ["regular", "Regular hrs"], ["overtime", "Overtime"], ["total", "Total hrs"]] as const;
     return (
         <div data-testid="payroll-preview">
             <p className="mb-2 text-xs text-white/55">This is how the PDF will look. On a phone, swipe sideways to see every column.</p>
@@ -53,6 +59,35 @@ export default function Preview({ saved, rows, totals }: { saved: Saved; rows: R
                         </tfoot>
                     </table>
                 </div>
+                {filled && (
+                    <div className="mt-5" data-testid="preview-hours">
+                        <h4 className="text-sm font-bold">Hours worked (from the timesheet)</h4>
+                        <div className="mt-2 overflow-x-auto">
+                            <table data-nostack className="min-w-[640px] border-collapse text-[11px] tabular-nums">
+                                <thead>
+                                    <tr className="text-right">
+                                        <th className={`${th} text-left`}>Name</th>
+                                        {columns.map(([k, l]) => <th key={k} className={th}>{l}</th>)}
+                                    </tr>
+                                </thead>
+                                <tbody className="text-right">
+                                    {hours.map((h) => (
+                                        <tr key={h.id} className="even:bg-[#f5f6f8]">
+                                            <td className={`${td} whitespace-nowrap text-left`}>{h.name}</td>
+                                            {columns.map(([k]) => <td key={k} className={td}>{h.t[k] || "-"}</td>)}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                                <tfoot className="text-right font-bold">
+                                    <tr style={{ background: "#e4f9ef" }}>
+                                        <td className={`${td} text-left`}>TOTAL</td>
+                                        {columns.map(([k]) => <td key={k} className={td}>{Math.round(hours.reduce((sum, h) => sum + h.t[k], 0) * 100) / 100 || "-"}</td>)}
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+                )}
             </div>
         </div>
     );

@@ -117,6 +117,9 @@ class PayrollRun(Base):
     status = Column(String(10), nullable=False, default="draft", server_default="draft")
     finalised_at = Column(DateTime(timezone=True), nullable=True)
     finalised_by = Column(String(120), nullable=True)
+    # The timesheet's hours rule (migration 028).
+    day_hours = Column(Numeric(4, 2), nullable=False, default=8, server_default="8")
+    break_hours = Column(Numeric(4, 2), nullable=False, default=1, server_default="1")
 
 
 class PayrollEntry(Base):

@@ -10,7 +10,7 @@ import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import BigInteger, Column, Date, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -148,6 +148,8 @@ class PayrollEntry(Base):
     paid_on = Column(Date, nullable=True)
     note = Column(String(300), nullable=True)
     leave_days = Column(Numeric(4, 1), nullable=False, default=0, server_default="0")
+    # Daily marks, {"3": {"m": "P", "h": 2}} (migration 027).
+    timesheet = Column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
 
     employee = relationship("PayrollEmployee", lazy="joined")
 

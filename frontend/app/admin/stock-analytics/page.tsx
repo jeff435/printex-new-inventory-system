@@ -403,7 +403,7 @@ export default function StockAnalyticsPage() {
                         </div>
                     </Card>
 
-                    <Card className="text-white" style={{ background: "linear-gradient(150deg,#7287da 0%,#9a8be0 55%,#c0a6e4 100%)" }}>
+                    <Card className="text-white" style={{ background: "linear-gradient(150deg,#5468bd 0%,#7967bd 55%,#9470ad 100%)" }}>
                         <SwipeFigure testId="sa-purple-swipe" loading={loading} slides={purpleSlides} onActivate={() => setPanel("all")} />
                         {miniBars}
                     </Card>

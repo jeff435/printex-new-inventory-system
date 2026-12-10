@@ -5,9 +5,11 @@
  * visible and fills in as payrolls are created and pay is entered.
  */
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CalendarCheck2, CheckCircle2, ChevronLeft, ChevronRight, Lock, Palmtree, PencilLine, Plus, Wallet } from "lucide-react";
-import { card, exact, ksh, monthName, plural, type Row, type Saved } from "./pay";
+import { Banknote, CalendarCheck2, CheckCircle2, ChevronLeft, ChevronRight, Lock, MinusCircle, Palmtree, PencilLine, Plus, Wallet } from "lucide-react";
+import { payrollApi } from "@/lib/api";
+import { StatusChip, card, exact, ksh, mint, monthKey, monthName, plural, type Payroll, type Row, type Saved } from "./pay";
 
 // The four parts of gross pay. Checked for colour-blind separation on this dark surface.
 const PARTS = [
@@ -129,10 +131,125 @@ function Donut({ title, values }: { title: string; values: Record<(typeof PARTS)
     );
 }
 
+const ARROW = "flex h-8 w-8 items-center justify-center rounded-full bg-white/[.07] hover:bg-white/15";
+const ATTENDANCE = [
+    { key: "present", label: "Present", color: "#1baf7a" },
+    { key: "leave", label: "On leave", color: LEAVE },
+    { key: "absent", label: "Absent", color: "#ff6b5e" },
+] as const;
+
+/** How many were present, on leave or absent each day, from the timesheet. */
+function Attendance({ period, rows }: { period: string; rows: Row[] }) {
+    const [y, m] = period.split("-").map(Number);
+    const days = Array.from({ length: new Date(y, m, 0).getDate() }, (_, i) => {
+        const marks = rows.map((r) => r.timesheet?.[String(i + 1)]?.m);
+        return { label: String(i + 1), present: marks.filter((x) => x === "P").length, leave: marks.filter((x) => x === "L").length, absent: marks.filter((x) => x === "A").length };
+    });
+    const any = days.some((d) => d.present || d.leave || d.absent);
+    return (
+        <section className={card} data-testid="payroll-attendance">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <h3 className="text-sm font-semibold">Attendance day by day</h3>
+                <ul className="flex flex-wrap gap-x-3 text-[11px] text-white/70">
+                    {ATTENDANCE.map((a) => <li key={a.key} className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full" style={{ background: a.color }} />{a.label}</li>)}
+                </ul>
+            </div>
+            {!any && <p className="mt-1 text-xs text-white/45">The bars appear as the timesheet is marked.</p>}
+            <div className="mt-2 h-48">
+                <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={days} margin={{ top: 8, right: 4, left: -22, bottom: 0 }}>
+                        <CartesianGrid vertical={false} stroke="rgba(255,255,255,.07)" />
+                        <XAxis dataKey="label" {...axis} />
+                        <YAxis width={52} allowDecimals={false} domain={[0, any ? Math.max(rows.length, 1) : 1]} {...axis} tick={any ? axis.tick : false} />
+                        <Tooltip content={<Tip money={false} />} cursor={{ fill: "rgba(255,255,255,.05)" }} />
+                        {ATTENDANCE.map((a) => <Bar key={a.key} dataKey={a.key} name={a.label} stackId="day" fill={a.color} maxBarSize={22} />)}
+                    </BarChart>
+                </ResponsiveContainer>
+            </div>
+        </section>
+    );
+}
+
+type Common = { payrolls: Saved[]; canEdit: boolean; onOpen: (period: string) => void; onCreate: (period: string) => void };
+
+/** Statistics for one month or for a whole year. */
+export default function Statistics(props: Common) {
+    const [mode, setMode] = useState<"month" | "year">("month");
+    return (
+        <div className="space-y-3" data-testid="payroll-statistics">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <h2 className="text-lg font-semibold">Statistics</h2>
+                <div className="flex gap-1 rounded-full bg-white/[.06] p-1 text-xs font-semibold sm:text-sm">
+                    {([["month", "Monthly"], ["year", "Yearly"]] as const).map(([key, label]) => (
+                        <button key={key} type="button" onClick={() => setMode(key)} aria-pressed={mode === key}
+                            className={`rounded-full px-4 py-1.5 ${mode === key ? "bg-white text-black" : "text-white/70"}`}>{label}</button>
+                    ))}
+                </div>
+            </div>
+            {mode === "month" ? <MonthlyStatistics {...props} /> : <YearStatistics {...props} />}
+        </div>
+    );
+}
+
+/** One month at a time, compared with the month before. */
+function MonthlyStatistics({ payrolls, canEdit, onOpen, onCreate }: Common) {
+    const [period, setPeriod] = useState(() => payrolls[0]?.period ?? monthKey(new Date()));
+    const step = (by: number) => { const [y, m] = period.split("-").map(Number); return monthKey(new Date(y, m - 1 + by, 1)); };
+    const saved = payrolls.find((p) => p.period === period);
+    const before = payrolls.find((p) => p.period === step(-1));
+    const { data } = useQuery<Payroll>({ queryKey: ["payroll", period], queryFn: () => payrollApi.get(period).then((r) => r.data), enabled: !!saved });
+    const rows = saved && data?.current?.period === period ? data.rows : [];
+    const compare = (now: number, then: number | undefined, format: (n: number) => string) => {
+        if (!saved || then === undefined) return "no payroll the month before";
+        const name = monthName(step(-1)).split(" ")[0];
+        return now === then ? `same as ${name}` : `${format(Math.abs(now - then))} ${now > then ? "more" : "less"} than ${name}`;
+    };
+    const money = (n: number) => ksh(n);
+    const count = (n: number) => String(Math.round(n * 10) / 10);
+
+    return (
+        <div className="space-y-3" data-testid="monthly-statistics">
+            <div className={`${card} flex flex-wrap items-center justify-between gap-2 !py-3`}>
+                <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setPeriod(step(-1))} aria-label="Previous month" className={ARROW}><ChevronLeft size={16} /></button>
+                    <b className="min-w-[8.5rem] text-center" aria-live="polite">{monthName(period)}</b>
+                    <button type="button" onClick={() => setPeriod(step(1))} aria-label="Next month" className={ARROW}><ChevronRight size={16} /></button>
+                </div>
+                {saved ? (
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-white/50">
+                        <StatusChip status={saved.status} />
+                        <span>Created {new Date(saved.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
+                        <button type="button" onClick={() => onOpen(period)} className={mint}>Open payroll</button>
+                    </div>
+                ) : (
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-white/50">
+                        <span>No payroll for this month.</span>
+                        {canEdit && <button type="button" onClick={() => onCreate(period)} className={mint}><Plus size={14} /> Create it</button>}
+                    </div>
+                )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                <Tile icon={Wallet} color="#1baf7a" label="Take-home pay" value={(saved?.net ?? 0) / 100} format={(n) => ksh(n * 100)} note={compare(saved?.net ?? 0, before?.net, money)} />
+                <Tile icon={Banknote} color="#4ea8ff" label="Gross pay" value={(saved?.gross ?? 0) / 100} format={(n) => ksh(n * 100)} note={compare(saved?.gross ?? 0, before?.gross, money)} />
+                <Tile icon={MinusCircle} color="#e0608f" label="Taken off" value={(saved?.deducted ?? 0) / 100} format={(n) => ksh(n * 100)} note={compare(saved?.deducted ?? 0, before?.deducted, money)} />
+                <Tile icon={Palmtree} color={LEAVE} label="Days of leave" value={saved?.leave_days ?? 0} format={count} note={compare(saved?.leave_days ?? 0, before?.leave_days, count)} />
+            </div>
+
+            {saved && rows.length
+                ? <MonthStatistics key={period} saved={saved} rows={rows} onOpen={() => onOpen(period)} />
+                : (
+                    <div className="grid gap-3 lg:grid-cols-3 [&>*]:min-w-0">
+                        <div className="lg:col-span-2"><Attendance period={period} rows={[]} /></div>
+                        <Donut title="Where this month's pay goes" values={{ net: 0, advance: 0, savings: 0, statutory: 0 }} />
+                    </div>
+                )}
+        </div>
+    );
+}
+
 /** The whole year: which months have a payroll, and what they came to. */
-export function YearStatistics({ payrolls, canEdit, onOpen, onCreate }: {
-    payrolls: Saved[]; canEdit: boolean; onOpen: (period: string) => void; onCreate: (period: string) => void;
-}) {
+function YearStatistics({ payrolls, canEdit, onOpen, onCreate }: Common) {
     const thisYear = new Date().getFullYear();
     // Start on the newest year that has a payroll.
     const [year, setYear] = useState(() => (payrolls[0] ? Number(payrolls[0].period.slice(0, 4)) : thisYear));
@@ -152,17 +269,13 @@ export function YearStatistics({ payrolls, canEdit, onOpen, onCreate }: {
     const hasLeave = made.some((p) => p.leave_days > 0);
     const narrow = useNarrow();
     const monthTick = (m: string) => (narrow ? m[0] : m);
-    const arrow = "flex h-8 w-8 items-center justify-center rounded-full bg-white/[.07] hover:bg-white/15";
 
     return (
-        <div className="space-y-3" data-testid="payroll-statistics">
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                <h2 className="text-lg font-semibold">Statistics</h2>
-                <div className="flex items-center gap-2">
-                    <button type="button" onClick={() => setYear(year - 1)} aria-label="Previous year" className={arrow}><ChevronLeft size={16} /></button>
-                    <b className="w-12 text-center tabular-nums" aria-live="polite">{year}</b>
-                    <button type="button" onClick={() => setYear(year + 1)} aria-label="Next year" className={arrow}><ChevronRight size={16} /></button>
-                </div>
+        <div className="space-y-3" data-testid="yearly-statistics">
+            <div className="flex items-center justify-end gap-2">
+                <button type="button" onClick={() => setYear(year - 1)} aria-label="Previous year" className={ARROW}><ChevronLeft size={16} /></button>
+                <b className="w-12 text-center tabular-nums" aria-live="polite">{year}</b>
+                <button type="button" onClick={() => setYear(year + 1)} aria-label="Next year" className={ARROW}><ChevronRight size={16} /></button>
             </div>
 
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -291,6 +404,8 @@ export function MonthStatistics({ saved, rows, onOpen }: { saved: Saved; rows: R
                 <Donut title="Where this month's pay goes"
                     values={{ net: saved.net, advance: saved.advance, savings: saved.savings, statutory: saved.statutory }} />
             </div>
+
+            <Attendance period={saved.period} rows={rows} />
 
             <section className={card}>
                 <h3 className="text-sm font-semibold">Who was on leave</h3>

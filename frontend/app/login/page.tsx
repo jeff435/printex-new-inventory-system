@@ -7,7 +7,7 @@ import { useAuthStore } from "@/stores";
 import {
   ArrowRight, Check, Contact, Eye, EyeOff, Loader2, Lock, LayoutDashboard, ShieldCheck, User, UserCog,
 } from "lucide-react";
-import { markLoginForCookieReminder } from "@/lib/cookieConsent";
+import { openCookieSettings } from "@/lib/cookieConsent";
 
 type StaffRole = "super_admin" | "director" | "secretary";
 
@@ -158,7 +158,6 @@ function LoginContent() {
 
       setUser(data.user, data.access_token, data.refresh_token);
       toast.success(`Welcome back, ${data.user.full_name.split(" ")[0]}!`);
-      markLoginForCookieReminder();
       router.push("/admin");
     } catch (err: any) {
       const status = err.response?.status;
@@ -228,7 +227,7 @@ function LoginContent() {
               <div>
                 <label htmlFor="identifier" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#6b7078]">Email or phone</label>
                 <div className="relative">
-                  <User size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#9a9ea6]" aria-hidden />
+                  <User size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#6b7078]" aria-hidden />
                   <input id="identifier" ref={idRef} type="text" value={identifier} onChange={(e) => setIdentifier(e.target.value)}
                     placeholder="you@printex.co.ke or +2547…" required autoComplete="username" autoCapitalize="none" spellCheck={false}
                     className={field} />
@@ -237,13 +236,13 @@ function LoginContent() {
               <div>
                 <label htmlFor="password" className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#6b7078]">Password</label>
                 <div className="relative">
-                  <Lock size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#9a9ea6]" aria-hidden />
+                  <Lock size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#6b7078]" aria-hidden />
                   <input id="password" type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)}
                     onKeyUp={(e) => setCapsOn(e.getModifierState?.("CapsLock") ?? false)}
                     onBlur={() => setCapsOn(false)}
                     placeholder="Your password" required autoComplete="current-password" className={`${field} pr-12`} />
                   <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl text-[#9a9ea6] transition hover:bg-black/5 hover:text-[#14151a]">
+                    className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl text-[#6b7078] transition hover:bg-black/5 hover:text-[#14151a]">
                     {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
                 </div>
@@ -269,8 +268,9 @@ function LoginContent() {
                 : (<>Sign in as {current.label}<ArrowRight size={18} className="transition-transform group-hover:translate-x-0.5" /></>)}
             </button>
 
-            <p className="mt-auto flex items-center justify-center gap-1.5 pt-6 text-center text-xs text-[#9a9ea6]">
-              <ShieldCheck size={13} aria-hidden /> Staff only · encrypted session
+            <p className="mt-auto flex items-center justify-center gap-1.5 pt-6 text-center text-xs text-[#6b7078]">
+              <ShieldCheck size={13} aria-hidden /> Staff only · encrypted session ·
+              <button type="button" onClick={openCookieSettings} className="underline underline-offset-2 hover:text-[#14151a]">Cookie settings</button>
             </p>
           </form>
         </section>

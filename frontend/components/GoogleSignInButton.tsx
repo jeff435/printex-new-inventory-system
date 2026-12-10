@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { authApi } from "@/lib/api";
 import { useAuthStore } from "@/stores";
-import { markLoginForCookieReminder } from "@/lib/cookieConsent";
 
 declare global {
     interface Window {
@@ -48,7 +47,6 @@ export default function GoogleSignInButton({
                         const { data } = await authApi.google(response.credential);
                         setUser(data.user, data.access_token, data.refresh_token);
                         toast.success(`Welcome, ${data.user.full_name.split(" ")[0]}!`);
-                        if (mode === "signin") markLoginForCookieReminder();
                         const role = data.user.role;
                         const ADMIN_ROLES = ["super_admin", "branch_manager", "inventory_manager"];
                         if (role === "driver") router.push("/driver");

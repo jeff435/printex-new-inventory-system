@@ -5,7 +5,7 @@ reopened. Everyone who signs in as staff can view and export; only a director or
 the super admin can change anything. Money is KSh cents.
 """
 from datetime import date, datetime, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.core.deps import require_director, require_secretary
 from app.database import get_db
-from app.payroll import exports
+from app.payroll import exports, timesheet
 from app.payroll.models import (FARE_RATE, HOUR_RATE, MONEY_FIELDS, QUANTITIES, RATES, PayrollEmployee,
                                 PayrollEntry, PayrollRun, calculate, figures)
 
@@ -41,6 +41,7 @@ def _row(e: PayrollEntry) -> dict:
         "entry_id": e.id, "employee_id": e.employee_id, "period": e.period,
         "name": e.employee.name, "phone": e.employee.phone,
         "paid_on": e.paid_on.isoformat() if e.paid_on else None, "note": e.note,
+        "timesheet": e.timesheet or {}, "sheet": timesheet.sheet_totals(e.timesheet, e.period),
         **figures(e),
     }
 
@@ -221,6 +222,83 @@ async def mark_all_paid(period: str, db: AsyncSession = Depends(get_db), _: User
         await db.execute(update(PayrollEntry).where(PayrollEntry.id.in_(ids)).values(paid_on=date.today()))
         await db.commit()
     return {"marked": len(ids)}
+
+
+class DayMark(BaseModel):
+    entry_id: str
+    day: int = Field(ge=1, le=31)
+    mark: Optional[Literal["P", "L", "A"]] = None
+    hours: Optional[float] = Field(None, ge=0, le=24)
+
+
+class TimesheetIn(BaseModel):
+    changes: list[DayMark] = Field(min_length=1, max_length=3000)
+
+
+@router.patch("/periods/{period}/timesheet")
+async def mark_timesheet(period: str, body: TimesheetIn, db: AsyncSession = Depends(get_db),
+                         _: User = Depends(require_director)):
+    """Sets days on the timesheet. A day sent with no mark and no hours is cleared."""
+    await _draft(db, period)
+    last = len(timesheet.days_in(period))
+    # Locked while merging, so two quick taps can't overwrite each other.
+    found = (await db.execute(select(PayrollEntry).where(PayrollEntry.period == period)
+                              .with_for_update(of=PayrollEntry))).scalars().all()
+    entries = {e.id: e for e in found}
+    sheets: dict[str, dict] = {}
+    for c in body.changes:
+        if c.entry_id not in entries:
+            raise HTTPException(status_code=404, detail="That payroll line no longer exists.")
+        if c.day > last:
+            raise HTTPException(status_code=422, detail="That day is not in this month.")
+        sheet = sheets.setdefault(c.entry_id, dict(entries[c.entry_id].timesheet or {}))
+        cell = {k: v for k, v in (("m", c.mark), ("h", c.hours)) if v}
+        if cell:
+            sheet[str(c.day)] = cell
+        else:
+            sheet.pop(str(c.day), None)
+    for entry_id, sheet in sheets.items():
+        entries[entry_id].timesheet = sheet
+    await db.commit()
+    return {"changed": len(body.changes)}
+
+
+@router.post("/periods/{period}/timesheet/apply")
+async def apply_timesheet(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+    """Works out the pay from the timesheet: days, Sundays, extra hours and leave
+    are taken from it for everyone who has anything marked."""
+    await _draft(db, period)
+    updated, no_rate = 0, []
+    for e in await _entries(db, period):
+        if not e.timesheet:
+            continue
+        t = timesheet.sheet_totals(e.timesheet, period)
+        e.days_worked, e.sundays, e.leave_days = t["days"], t["sundays"], t["leave"]
+        if t["et_hours"] or e.et_hours is not None:
+            e.et_hours = t["et_hours"]
+        calculate(e)
+        updated += 1
+        if not e.daily_rate and (t["days"] or t["sundays"]):
+            no_rate.append(e.employee.name)
+    if not updated:
+        raise HTTPException(status_code=400, detail="Nothing is marked on the timesheet yet.")
+    await db.commit()
+    return {"updated": updated, "no_rate": no_rate}
+
+
+@router.get("/timesheet/pdf")
+async def timesheet_pdf(period: str = Query(..., pattern=PERIOD), db: AsyncSession = Depends(get_db),
+                        _: User = Depends(require_secretary)):
+    run, rows = await _export(db, period)
+    data = timesheet.render_pdf(rows, period, run.status != "final")
+    return _file(data, "application/pdf", f"printex-timesheet-{period}.pdf")
+
+
+@router.get("/timesheet/excel")
+async def timesheet_excel(period: str = Query(..., pattern=PERIOD), db: AsyncSession = Depends(get_db),
+                          _: User = Depends(require_secretary)):
+    run, rows = await _export(db, period)
+    return _file(timesheet.render_excel(rows, period, run.status != "final"), XLSX, f"printex-timesheet-{period}.xlsx")
 
 
 class Figures(BaseModel):

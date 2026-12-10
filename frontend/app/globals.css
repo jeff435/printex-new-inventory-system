@@ -846,6 +846,90 @@ html.dark .admin-root .attn-card { background: linear-gradient(160deg, #3a2a26 0
 .admin-root .payroll-dark option { background: #1b1c1e; color: #fff; }
 @keyframes payrollRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
+/* Text and surfaces the rules above missed (they were unreadable in dark). */
+html.dark .admin-root .glass-card,
+html.dark .admin-root .glass-panel { background: #1a1c24; border-color: #272a35; box-shadow: none; }
+html.dark .admin-root .glass-card::before, html.dark .admin-root .glass-card::after,
+html.dark .admin-root .glass-panel::before, html.dark .admin-root .glass-panel::after { display: none; }
+/* Large dark panels stay dark: only buttons and chips take the orange lift above. */
+html.dark .admin-root section.bg-\[\#14151a\],
+html.dark .admin-root div.bg-\[\#14151a\] { background-color: #232631; box-shadow: inset 0 0 0 1px #343847; }
+
+html.dark .admin-root .text-\[\#666\],
+html.dark .admin-root .text-\[\#999\] { color: #9a9fb0; }
+html.dark .admin-root .text-\[\#14151a\]\/55,
+html.dark .admin-root .text-\[\#14151a\]\/60,
+html.dark .admin-root .text-\[\#14151a\]\/65,
+html.dark .admin-root .text-\[\#14151a\]\/70 { color: rgba(243,244,248,.68); }
+html.dark .admin-root .text-blue-800 { color: #93c5fd; }
+html.dark .admin-root .text-\[\#3b5bdb\] { color: #9db0ff; }
+html.dark .admin-root .text-indigo-700 { color: #a5b4fc; }
+html.dark .admin-root .text-sky-700, html.dark .admin-root .text-sky-800 { color: #7dd3fc; }
+html.dark .admin-root .text-lime-700, html.dark .admin-root .text-lime-800 { color: #bef264; }
+html.dark .admin-root .text-teal-700 { color: #5eead4; }
+html.dark .admin-root .text-green-800,
+html.dark .admin-root .text-\[\#0b6b3a\],
+html.dark .admin-root .text-\[\#06603f\],
+html.dark .admin-root .text-\[\#006100\] { color: #86efac; }
+html.dark .admin-root .text-orange-700, html.dark .admin-root .text-orange-800 { color: #fdba74; }
+html.dark .admin-root .text-amber-800,
+html.dark .admin-root .text-\[\#8a4b00\],
+html.dark .admin-root .text-\[\#7f6000\],
+html.dark .admin-root .text-\[\#b45309\] { color: #fcd34d; }
+html.dark .admin-root .text-\[\#9c0006\],
+html.dark .admin-root .text-\[\#a52714\],
+html.dark .admin-root .text-\[\#dc3c3d\] { color: #fca5a5; }
+/* On a solid bright button the ink stays dark. */
+html.dark .admin-root .bg-lime-200.text-gray-900,
+html.dark .admin-root .bg-lime-300.text-gray-900 { color: #14151a; }
+
+/* Pale panels and chips become soft tints of the same colour. */
+html.dark .admin-root .bg-red-50\/60,
+html.dark .admin-root .bg-\[\#ffd6d6\],
+html.dark .admin-root .bg-\[\#fdecea\],
+html.dark .admin-root .bg-\[\#fff6f2\] { background-color: rgba(248,113,113,.13); }
+html.dark .admin-root .bg-yellow-50\/60,
+html.dark .admin-root .bg-amber-50\/70,
+html.dark .admin-root .bg-\[\#fff1b8\],
+html.dark .admin-root .bg-\[\#ffeccc\] { background-color: rgba(250,204,21,.12); }
+html.dark .admin-root .bg-sky-50,
+html.dark .admin-root .bg-sky-100 { background-color: rgba(56,189,248,.17); }
+html.dark .admin-root .bg-indigo-50,
+html.dark .admin-root .bg-indigo-100 { background-color: rgba(129,140,248,.2); }
+html.dark .admin-root .bg-teal-50,
+html.dark .admin-root .bg-teal-100 { background-color: rgba(45,212,191,.16); }
+html.dark .admin-root .bg-lime-100 { background-color: rgba(163,230,53,.16); }
+html.dark .admin-root .bg-\[\#e7f8ee\],
+html.dark .admin-root .bg-\[\#e4f9ef\],
+html.dark .admin-root .bg-\[\#dff8ec\],
+html.dark .admin-root .bg-\[\#d4f1db\] { background-color: rgba(74,222,128,.14); }
+html.dark .admin-root .bg-gray-50\/70 { background-color: #1f222b; }
+html.dark .admin-root .bg-\[\#f7f7f9\],
+html.dark .admin-root .bg-\[\#e6e8f0\] { background-color: #232631; }
+html.dark .admin-root .hover\:bg-\[\#d5f2e1\]:hover { background-color: rgba(74,222,128,.24); }
+html.dark .admin-root .border-red-100 { border-color: rgba(248,113,113,.28); }
+html.dark .admin-root .border-yellow-100 { border-color: rgba(250,204,21,.26); }
+html.dark .admin-root .text-indigo-600 { color: #a5b4fc; }
+/* Tailwind's own "!" colours can only be overridden from inside its layer. */
+@layer utilities {
+  html.dark .admin-root .\!text-blue-700 { color: #93c5fd !important; }
+  html.dark .admin-root .\!text-orange-600 { color: #fdba74 !important; }
+}
+/* On the payroll screen a white pill marks the selected tab: keep it white. */
+html.dark .admin-root .payroll-dark .bg-white { background-color: #fff; }
+/* Bars and header panels whose colour is set inline. */
+html.dark .admin-root [style*="background: rgb(20, 21, 26)"] { background: #cfd3de !important; }
+html.dark .admin-root a[style*="background: rgb(20, 21, 26)"],
+html.dark .admin-root button[style*="background: rgb(20, 21, 26)"] { background: #ff3d00 !important; color: #fff !important; }
+html.dark .admin-root [style*="rgb(220, 218, 247)"] { background: #232631 !important; }
+/* Small print on the solid orange and violet cards, in both themes. */
+.admin-root .bg-\[\#ff3d00\] [class*="text-white/"],
+html.dark .admin-root button.bg-\[\#14151a\] [class*="text-white/"],
+html.dark .admin-root a.bg-\[\#14151a\] [class*="text-white/"],
+.admin-root .bg-\[\#ff3d00\] .text-lime-200,
+.admin-root .bg-\[\#ff3d00\] .text-emerald-400,
+.admin-root [style*="rgb(84, 104, 189)"] [class*="text-white/"] { color: #fff; }
+
 /* ── Fitting phones and tablets (admin area) ─────────────────────────────── */
 @media screen and (max-width: 1279px) {
   /* A grid column may otherwise grow to its widest content and push the page off screen. */

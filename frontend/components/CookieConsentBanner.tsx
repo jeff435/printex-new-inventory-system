@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { getConsent, hasDecided, setConsent, consumeLoginCookieReminder } from "@/lib/cookieConsent";
+import { getConsent, hasDecided, onOpenCookieSettings, setConsent } from "@/lib/cookieConsent";
 
 export default function CookieConsentBanner() {
     const pathname = usePathname();
@@ -11,21 +11,20 @@ export default function CookieConsentBanner() {
     const [analytics, setAnalytics] = useState(false);
     const [marketing, setMarketing] = useState(false);
 
+    // Asked once. Decided client-side, after mount, to avoid a hydration mismatch.
     useEffect(() => {
-        // Only decide client-side, after mount, to avoid SSR/hydration mismatch
-        const loginReminder = consumeLoginCookieReminder();
-        if (loginReminder || !hasDecided()) {
-            // Pre-fill the toggles from any existing saved choice, so re-opening
-            // "Manage preferences" reflects what they already chose rather than
-            // resetting to off.
-            const existing = getConsent();
-            if (existing) {
-                setAnalytics(existing.analytics);
-                setMarketing(existing.marketing);
-            }
-            setVisible(true);
-        }
+        if (!hasDecided()) setVisible(true);
     }, [pathname]);
+
+    // "Cookie settings" re-opens it, showing what was chosen before.
+    useEffect(() => onOpenCookieSettings(() => {
+        const existing = getConsent();
+        setAnalytics(!!existing?.analytics);
+        setMarketing(!!existing?.marketing);
+        setShowDetails(true);
+        setVisible(true);
+    }), []);
+
     const acceptAll = () => {
         setConsent({ analytics: true, marketing: true });
         setVisible(false);
@@ -55,7 +54,7 @@ export default function CookieConsentBanner() {
                                 With your consent, we'd also like to use analytics and marketing cookies to improve
                                 the Service and show relevant offers. Read our{" "}
                                 <Link href="/privacy" target="_blank" className="text-[var(--v2-accent)] font-semibold hover:underline">
-                                    Privacy Policy
+                                    cookie page
                                 </Link>{" "}
                                 for details.
                             </p>
@@ -105,6 +104,10 @@ export default function CookieConsentBanner() {
                                     </p>
                                 </div>
                                 <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={analytics}
+                                    aria-label="Analytics cookies"
                                     onClick={() => setAnalytics((v) => !v)}
                                     className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${analytics ? "bg-[var(--v2-accent)]" : "bg-[#c9ced6]"}`}
                                 >
@@ -121,6 +124,10 @@ export default function CookieConsentBanner() {
                                     </p>
                                 </div>
                                 <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={marketing}
+                                    aria-label="Marketing cookies"
                                     onClick={() => setMarketing((v) => !v)}
                                     className={`relative w-10 h-5 rounded-full transition-colors shrink-0 ${marketing ? "bg-[var(--v2-accent)]" : "bg-[#c9ced6]"}`}
                                 >

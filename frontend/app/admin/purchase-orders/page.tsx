@@ -241,7 +241,7 @@ export default function PurchaseOrderPage() {
                                         </td>
                                         <td className="py-2.5 text-right font-semibold text-[#14151a]">{nf.format(p.quantity_on_hand)}</td>
                                         <td className="py-2.5 text-right text-[#6b7078]">{nf.format(p.reorder_point)}</td>
-                                        <td className="py-2.5 text-right font-semibold" style={{ color: BLUE }}>{nf.format(Math.max(p.reorder_point - p.quantity_on_hand, 0))}</td>
+                                        <td className="py-2.5 text-right font-semibold text-[#3b5bdb]">{nf.format(Math.max(p.reorder_point - p.quantity_on_hand, 0))}</td>
                                         <td className="py-2.5 text-right"><Tag out={p.status === "out_of_stock"} /></td>
                                     </tr>
                                 ))}
@@ -280,7 +280,7 @@ export default function PurchaseOrderPage() {
                             ))}
                         </ul>
                         {c.attention > urgent.length && (
-                            <button onClick={() => setTab("attention")} className="mt-3 flex items-center gap-1 text-xs font-semibold" style={{ color: BLUE }}>
+                            <button onClick={() => setTab("attention")} className="mt-3 flex items-center gap-1 text-xs font-semibold text-[#3b5bdb]">
                                 View all <ArrowRight size={12} />
                             </button>
                         )}

@@ -26,6 +26,13 @@ export default function AnalyticsScripts() {
         return unsubscribe;
     }, []);
 
+    // Switching a category off stops a script that has already loaded.
+    useEffect(() => {
+        const w = window as unknown as Record<string, unknown> & { fbq?: (...args: string[]) => void };
+        if (GA_ID) w[`ga-disable-${GA_ID}`] = !analyticsAllowed;
+        w.fbq?.("consent", marketingAllowed ? "grant" : "revoke");
+    }, [analyticsAllowed, marketingAllowed]);
+
     return (
         <>
             {analyticsAllowed && GA_ID && (

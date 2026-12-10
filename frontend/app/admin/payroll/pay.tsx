@@ -14,9 +14,12 @@ export type Money = "et" | "ot" | "wages" | "fare" | "housing_levy" | "nssf" | "
 export type Quantity = "days_worked" | "sundays" | "et_hours" | "fare_days";
 export type Rate = "daily_rate" | "hour_rate" | "fare_rate" | "statutory_basic";
 export type Totals = Record<Money | "total" | "deductions" | "amount_due" | "leave_days", number>;
+/** One day on the timesheet: m is P, L or A; h is extra hours. */
+export type DayCell = { m?: string; h?: number };
 export type Row = Totals & Record<Rate, number> & Record<Quantity, number | null> & {
     entry_id: string; employee_id: string; period: string; name: string; phone: string | null;
     paid_on: string | null; note: string | null;
+    timesheet: Record<string, DayCell>;
 };
 export type Saved = {
     period: string; status: "draft" | "final"; finalised_by: string | null; finalised_at: string | null;

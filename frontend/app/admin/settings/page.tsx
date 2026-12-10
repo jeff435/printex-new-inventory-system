@@ -11,6 +11,7 @@ import { api, uploadsApi } from "@/lib/api";
 import toast from "react-hot-toast";
 import { Eye, EyeOff, Loader2, Plus, Settings as Cog, Tags, Users, GitBranch, Sun, Moon, Monitor, Check } from "lucide-react";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
+import { openCookieSettings } from "@/lib/cookieConsent";
 
 const field = "w-full rounded-lg border border-[#e3e5e8] bg-white px-3.5 py-2.5 text-sm text-[#14151a] outline-none placeholder:text-[#a0a4ab] focus:border-[#14151a] focus:ring-2 focus:ring-[#14151a]/10 disabled:bg-[#f7f7f8] disabled:text-[#b4b8be]";
 const label = "mb-1.5 block text-[13px] font-medium text-[#14151a]";
@@ -304,6 +305,17 @@ export default function AdminSettingsPage() {
                             {theme.choice === "system" && (
                                 <p className="mt-2 text-xs text-[#6b7078]">Your device is currently set to <b>{theme.resolved}</b>.</p>
                             )}
+                        </section>
+
+                        <section>
+                            <h2 className="border-b border-[#eceef0] pb-3 text-[17px] font-semibold text-[#14151a]">Cookies</h2>
+                            <p className="mt-3 text-[13px] text-[#6b7078]">
+                                You are asked about cookies once. You can change your answer here at any time.{" "}
+                                <Link href="/privacy" className="font-semibold underline underline-offset-2">What is stored</Link>
+                            </p>
+                            <button type="button" onClick={openCookieSettings} className="mt-3 rounded-xl border border-[#e3e5e8] px-4 py-2.5 text-sm font-semibold text-[#14151a]">
+                                Cookie settings
+                            </button>
                         </section>
                     </div>
                 </div>

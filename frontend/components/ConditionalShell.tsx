@@ -16,8 +16,11 @@ export default function ConditionalShell({ children }: { children: React.ReactNo
   const isBareShell = pathname.startsWith("/admin");
   const isAuthShell = pathname.startsWith("/login");
 
+  // The cookie page is for everyone, signed in or not.
+  const isOpenPage = pathname === "/privacy";
+
   useEffect(() => {
-    if (!_hasHydrated) return;
+    if (!_hasHydrated || isOpenPage) return;
 
     // Signed-in staff always land in /admin — this is a staff tool, not a storefront.
     if (isAuthenticated && user) {
@@ -34,9 +37,9 @@ export default function ConditionalShell({ children }: { children: React.ReactNo
     if ((!isAuthenticated || !user) && !isAuthShell) {
       router.replace("/login");
     }
-  }, [pathname, user, isAuthenticated, _hasHydrated, isAuthShell, router]);
+  }, [pathname, user, isAuthenticated, _hasHydrated, isAuthShell, isOpenPage, router]);
 
-  if (isBareShell) return <>{children}</>;
+  if (isBareShell || isOpenPage) return <>{children}</>;
 
   if (isAuthShell) {
     return <div className="min-h-screen bg-[#f4f5f9] text-[#14151a]">{children}</div>;

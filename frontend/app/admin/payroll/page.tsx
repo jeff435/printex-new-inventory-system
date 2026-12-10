@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-    ArrowLeft, BarChart3, CalendarDays, CheckCheck, CheckCircle2, ChevronRight, Eye, FileSpreadsheet, FileText, Loader2, Lock,
+    ArrowLeft, BarChart3, CalendarCheck2, CalendarDays, CheckCheck, CheckCircle2, ChevronRight, Eye, FileSpreadsheet, FileText, Loader2, Lock,
     LockOpen, Plus, Printer, RotateCcw, Search, Trash2, UserPlus, Users,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -19,26 +19,32 @@ import { useAuthStore } from "@/stores";
 import SharePdfButton from "@/components/admin/SharePdfButton";
 import PersonPanel from "./PersonPanel";
 import Preview from "./Preview";
-import { MonthStatistics, YearStatistics } from "./Statistics";
+import Statistics, { MonthStatistics } from "./Statistics";
+import Timesheet from "./Timesheet";
 import {
     Field, Sheet, StatusChip, card, errorText, exact, field, ksh, mint, monthKey, monthName, pill,
     plural, type Payroll, type Row, type Saved,
 } from "./pay";
 
-const inAddress = () => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("month"));
+const inAddress = (key: string) => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(key));
+type View = "people" | "timesheet" | "statistics" | "preview";
+const asView = (v: string | null): View => (v === "timesheet" || v === "statistics" || v === "preview" ? v : "people");
 
 export default function PayrollPage() {
     const { user } = useAuthStore();
     const canEdit = user?.role === "super_admin" || user?.role === "director";
     const queryClient = useQueryClient();
     const [open, setOpen] = useState<string | null>(null);
+    const [startView, setStartView] = useState<View>("people");
     const [creating, setCreating] = useState<string | null>(null);
 
     // The month stays in the address, so a refresh (or a link from the assistant) opens it.
-    useEffect(() => { setOpen(inAddress()); }, []);
-    const show = useCallback((period: string | null) => {
+    useEffect(() => { setStartView(asView(inAddress("view"))); setOpen(inAddress("month")); }, []);
+    const show = useCallback((period: string | null, view: View = "people") => {
+        setStartView(view);
         setOpen(period);
-        window.history.replaceState(window.history.state, "", period ? `?month=${period}` : window.location.pathname);
+        const query = period ? `?month=${period}${view === "people" ? "" : `&view=${view}`}` : window.location.pathname;
+        window.history.replaceState(window.history.state, "", query);
     }, []);
 
     const { data, isLoading, isError } = useQuery<Payroll>({
@@ -47,7 +53,7 @@ export default function PayrollPage() {
         placeholderData: keepPreviousData,
         refetchOnWindowFocus: true,
     });
-    const refresh = useCallback(() => { queryClient.invalidateQueries({ queryKey: ["payroll"] }); }, [queryClient]);
+    const refresh = useCallback(() => queryClient.invalidateQueries({ queryKey: ["payroll"] }), [queryClient]);
 
     const remove = useMutation({
         mutationFn: (period: string) => payrollApi.deletePeriod(period),
@@ -67,7 +73,7 @@ export default function PayrollPage() {
     return (
         <div className="payroll-dark mx-auto max-w-[1200px] space-y-3 rounded-[28px] bg-[#0b0b0c] p-3 text-white sm:p-6" data-testid="payroll">
             {current ? (
-                <OpenPayroll key={current.period} saved={current} data={data} canEdit={canEdit} onBack={() => show(null)} onMoved={show}
+                <OpenPayroll key={current.period} saved={current} data={data} canEdit={canEdit} startView={startView} onBack={() => show(null)} onMoved={show}
                     onDelete={() => askDelete(current)} refresh={refresh} />
             ) : (
                 <SavedList payrolls={data.payrolls} canEdit={canEdit} onOpen={show} onDelete={askDelete} onNew={setCreating} />
@@ -79,7 +85,7 @@ export default function PayrollPage() {
 }
 
 function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
-    payrolls: Saved[]; canEdit: boolean; onOpen: (p: string) => void; onDelete: (s: Saved) => void; onNew: (month: string) => void;
+    payrolls: Saved[]; canEdit: boolean; onOpen: (p: string, view?: View) => void; onDelete: (s: Saved) => void; onNew: (month: string) => void;
 }) {
     const steps = ["Create the month's payroll", "Fill in days, leave and advance", "Preview, then finalise", "Share, print or download"];
     return (
@@ -121,6 +127,7 @@ function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
                                 <p className="text-right"><span className="block text-[11px] text-white/45">Take-home</span><b className="tabular-nums">{ksh(s.net)}</b></p>
                                 <div className="flex gap-2">
                                     <button type="button" onClick={() => onOpen(s.period)} className={mint}>Open <ChevronRight size={15} /></button>
+                                    <button type="button" onClick={() => onOpen(s.period, "timesheet")} aria-label={`${monthName(s.period)} timesheet`} className={pill}><CalendarCheck2 size={14} /> Timesheet</button>
                                     {canEdit && <button type="button" onClick={() => onDelete(s)} aria-label={`Delete ${monthName(s.period)} payroll`} className={pill}><Trash2 size={14} /></button>}
                                 </div>
                             </li>
@@ -129,7 +136,7 @@ function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
                 )}
             </section>
 
-            <YearStatistics payrolls={payrolls} canEdit={canEdit} onOpen={onOpen} onCreate={onNew} />
+            <Statistics payrolls={payrolls} canEdit={canEdit} onOpen={onOpen} onCreate={onNew} />
         </>
     );
 }
@@ -145,15 +152,15 @@ const summary = (r: Row) => {
     return parts.join(" · ");
 };
 
-function OpenPayroll({ saved, data, canEdit, onBack, onMoved, onDelete, refresh }: {
-    saved: Saved; data: Payroll; canEdit: boolean; onBack: () => void; onMoved: (p: string) => void;
-    onDelete: () => void; refresh: () => void;
+function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelete, refresh }: {
+    saved: Saved; data: Payroll; canEdit: boolean; startView: View; onBack: () => void; onMoved: (p: string) => void;
+    onDelete: () => void; refresh: () => Promise<unknown>;
 }) {
     const month = saved.period;
     const { rows, totals } = data;
     const locked = saved.status === "final";
     const editable = canEdit && !locked;
-    const [view, setView] = useState<"people" | "statistics" | "preview">("people");
+    const [view, setView] = useState<View>(startView);
     const [personId, setPersonId] = useState<string | null>(null);
     const [dialog, setDialog] = useState<null | "person" | "move">(null);
     const [busy, setBusy] = useState<"" | "pdf" | "excel" | "print">("");
@@ -236,9 +243,9 @@ function OpenPayroll({ saved, data, canEdit, onBack, onMoved, onDelete, refresh 
 
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex gap-1 rounded-full bg-white/[.06] p-1 text-sm font-semibold">
-                    {([["people", "People", Users], ["statistics", "Statistics", BarChart3], ["preview", "Preview", Eye]] as const).map(([v, label, Icon]) => (
+                    {([["people", "People", Users], ["timesheet", "Timesheet", CalendarCheck2], ["statistics", "Statistics", BarChart3], ["preview", "Preview", Eye]] as const).map(([v, label, Icon]) => (
                         <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
-                            className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 sm:px-4 ${view === v ? "bg-white text-black" : "text-white/70"}`}><Icon size={14} /> {label}</button>
+                            className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs sm:px-4 sm:text-sm ${view === v ? "bg-white text-black" : "text-white/70"}`}><Icon size={14} className="hidden sm:block" /> {label}</button>
                     ))}
                 </div>
                 {canEdit && (
@@ -246,7 +253,7 @@ function OpenPayroll({ saved, data, canEdit, onBack, onMoved, onDelete, refresh 
                         {editable && (
                             <>
                                 <button type="button" onClick={() => setDialog("person")} className={pill}><UserPlus size={13} /> Add person</button>
-                                <button type="button" className={pill} onClick={() => { if (window.confirm(`Start ${monthName(month)} again? What you filled in for this month is cleared.`)) act.mutate({ run: () => payrollApi.resetPeriod(month), done: "Started again" }); }}><RotateCcw size={13} /> Start again</button>
+                                <button type="button" className={pill} onClick={() => { if (window.confirm(`Start ${monthName(month)} again? What you filled in for this month, including the timesheet, is cleared.`)) act.mutate({ run: () => payrollApi.resetPeriod(month), done: "Started again" }); }}><RotateCcw size={13} /> Start again</button>
                                 <button type="button" onClick={() => setDialog("move")} className={pill}><CalendarDays size={13} /> Change month</button>
                             </>
                         )}
@@ -255,7 +262,8 @@ function OpenPayroll({ saved, data, canEdit, onBack, onMoved, onDelete, refresh 
                 )}
             </div>
 
-            {view === "statistics" ? <MonthStatistics saved={saved} rows={rows} onOpen={setPersonId} />
+            {view === "timesheet" ? <Timesheet saved={saved} rows={rows} canEdit={canEdit} refresh={refresh} />
+                : view === "statistics" ? <MonthStatistics saved={saved} rows={rows} onOpen={setPersonId} />
                 : view === "preview" ? <section className={card}><Preview saved={saved} rows={rows} totals={totals} /></section> : (
                 <>
                     <section className={card} data-testid="payroll-people">

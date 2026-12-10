@@ -286,9 +286,27 @@ export const analyticsApi = {
     api.get("/analytics/export/excel", { params, responseType: "blob" }),
   summaryPdfBlob: (params?: Record<string, unknown>) =>
     api.get("/analytics/summary/pdf", { params, responseType: "blob" }),
+  missingDetailsPdfBlob: (params: Record<string, unknown>) =>
+    api.get("/analytics/missing-details/pdf", { params, responseType: "blob" }),
 };
 
 // ── Purchases, Suppliers & Expenses (admin / director) ──────────────────────
+
+export const inventoryPdfBlob = (params?: Record<string, unknown>) =>
+  api.get("/inventory/export/pdf", { params, responseType: "blob" });
+
+export const payrollApi = {
+  get: (period?: string) => api.get("/payroll", { params: { period } }),
+  createPeriod: (period: string) => api.post("/payroll/periods", { period }),
+  movePeriod: (from: string, period: string) => api.patch(`/payroll/periods/${from}`, { period }),
+  markPaid: (period: string) => api.post(`/payroll/periods/${period}/paid`),
+  addPerson: (data: unknown) => api.post("/payroll/employees", data),
+  updateEntry: (id: string, data: unknown) => api.patch(`/payroll/entries/${id}`, data),
+  removeEntry: (id: string) => api.delete(`/payroll/entries/${id}`),
+  pdfBlob: (period: string) => api.get("/payroll/export/pdf", { params: { period }, responseType: "blob" }),
+  excelBlob: (period: string) => api.get("/payroll/export/excel", { params: { period }, responseType: "blob" }),
+  payslipBlob: (id: string) => api.get(`/payroll/entries/${id}/payslip`, { responseType: "blob" }),
+};
 
 export const purchasesApi = {
   list: (params?: Record<string, unknown>) => api.get("/purchases", { params }),

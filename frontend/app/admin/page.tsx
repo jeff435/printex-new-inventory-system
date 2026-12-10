@@ -11,6 +11,7 @@ import {
 import toast from "react-hot-toast";
 import { analyticsApi } from "@/lib/api";
 import { downloadBlob } from "@/lib/file-export";
+import SharePdfButton from "@/components/admin/SharePdfButton";
 import { useAuthStore } from "@/stores";
 import PartThumb from "@/components/admin/PartThumb";
 import OverviewSections from "@/components/admin/OverviewSections";
@@ -512,6 +513,10 @@ export default function AdminOverviewPage() {
                         {exporting ? <Loader2 size={15} className="animate-spin" /> : privileged ? <FileSpreadsheet size={15} /> : <Download size={15} />}
                         Export statistics
                     </button>
+                    <SharePdfButton
+                        getPdf={() => privileged ? analyticsApi.summaryPdfBlob() : analyticsApi.stockStatusPdfBlob()}
+                        filename={`printex-statistics-${new Date().toISOString().slice(0, 10)}.pdf`} title="Printex statistics" label="Share statistics (PDF)" iconSize={15}
+                        className="flex w-full items-center justify-center gap-2 rounded-[22px] bg-[#e7f8ee] py-3.5 text-sm font-semibold text-[#0b6b3a] hover:bg-[#d5f2e1] disabled:opacity-60" />
                     {!privileged && (
                         <p className="flex items-center gap-1.5 px-2 text-[11px] text-[#9ca0a8]">
                             <PackageX size={12} /> Prices, costs and business totals are visible to directors and administrators only.

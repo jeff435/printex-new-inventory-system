@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { api, analyticsApi } from "@/lib/api";
 import { downloadBlob, openPdfBlob, printPdfBlob } from "@/lib/file-export";
+import SharePdfButton from "@/components/admin/SharePdfButton";
 import { useAdminBranchStore, useAuthStore } from "@/stores";
 
 const INK = "#14151a";
@@ -42,13 +43,14 @@ function Card({ children, className = "" }: { children: React.ReactNode; classNa
     return <section className={`rounded-[28px] bg-white p-5 shadow-[0_1px_2px_rgba(20,21,26,.04)] ${className}`}>{children}</section>;
 }
 
-function ExportRow({ onDownload, onPrint, onExcel, busy }: { onDownload: () => void; onPrint: () => void; onExcel: () => void; busy: boolean }) {
+function ExportRow({ onDownload, onPrint, onExcel, busy, share }: { onDownload: () => void; onPrint: () => void; onExcel: () => void; busy: boolean; share: { getPdf: () => Promise<any>; filename: string; title: string } }) {
     const btn = "rounded-xl p-2 text-[#8b8f97] hover:bg-[#f1f2f4] hover:text-[#14151a] disabled:opacity-40";
     return (
         <div className="flex items-center gap-1">
             <button onClick={onDownload} disabled={busy} title="Open / download PDF" className={btn}><Download size={15} /></button>
             <button onClick={onPrint} disabled={busy} title="Print" className={btn}><Printer size={15} /></button>
             <button onClick={onExcel} disabled={busy} title="Export to Excel" className={btn}><FileSpreadsheet size={15} /></button>
+            <SharePdfButton {...share} label={null} iconSize={15} className={btn} />
         </div>
     );
 }
@@ -62,6 +64,11 @@ function useExports(pdf: () => Promise<any>, excel: () => Promise<any>, filename
     };
     return {
         busy,
+        share: {
+            getPdf: pdf,
+            filename: filename.replace(/\.xlsx$/, ".pdf"),
+            title: filename.replace(/\.xlsx$/, "").replace(/-/g, " ").replace(/^printex/, "Printex"),
+        },
         onDownload: run(async () => openPdfBlob(await pdf()), "Couldn't load the report"),
         onPrint: run(async () => printPdfBlob(await pdf()), "Couldn't load the report"),
         onExcel: run(async () => downloadBlob(await excel(), filename), "Couldn't export the report"),

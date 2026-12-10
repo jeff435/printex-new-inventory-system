@@ -19,6 +19,7 @@ import { ArrowUpRight, ChevronDown, Download, FileSpreadsheet, FileText, Loader2
 import toast from "react-hot-toast";
 import { analyticsApi } from "@/lib/api";
 import { downloadBlob, printPdfBlob } from "@/lib/file-export";
+import SharePdfButton from "@/components/admin/SharePdfButton";
 import { useAdminBranchStore } from "@/stores";
 import PartThumb from "@/components/admin/PartThumb";
 import DemandAnalytics from "@/components/admin/DemandAnalytics";
@@ -92,6 +93,8 @@ function ExportButtons({ filter, branch }: { filter: Filter; branch?: string }) 
             <button onClick={() => run("xlsx")} disabled={!!busy} className={`${btn} bg-[#14151a] text-white`}>{icon("xlsx", FileSpreadsheet)} Excel</button>
             <button onClick={() => run("pdf")} disabled={!!busy} className={`${btn} bg-[#ff3d00] text-white`}>{icon("pdf", FileText)} Save as PDF</button>
             <button onClick={() => run("print")} disabled={!!busy} className={`${btn} bg-[#f1f2f4] text-[#14151a]`}>{icon("print", Printer)} Print</button>
+            <SharePdfButton getPdf={() => analyticsApi.stockReportPdfBlob(params)} filename={`printex-stock-${filter}-${stamp}.pdf`}
+                title={`Printex - ${FILTER_LABEL[filter]}`} />
         </div>
     );
 }
@@ -99,7 +102,7 @@ function ExportButtons({ filter, branch }: { filter: Filter; branch?: string }) 
 /** Tabs for the five filters, with live counts. */
 function FilterTabs({ value, onChange, counts }: { value: Filter; onChange: (f: Filter) => void; counts: Record<Filter, number> }) {
     return (
-        <div className="no-scrollbar flex max-w-full gap-1.5 overflow-x-auto rounded-full bg-[#f1f2f4] p-1 text-xs font-medium">
+        <div className="no-scrollbar flex max-w-full flex-wrap gap-1.5 rounded-3xl bg-[#f1f2f4] p-1 text-xs font-medium sm:flex-nowrap sm:overflow-x-auto sm:rounded-full">
             {(["attention", "out", "low", "in", "all"] as Filter[]).map((f) => (
                 <button key={f} onClick={() => onChange(f)}
                     className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 ${value === f ? "bg-[#14151a] text-white" : "text-[#4b5058] hover:bg-white"}`}>
@@ -299,6 +302,9 @@ export default function StockAnalyticsPage() {
                         className="flex items-center gap-2 rounded-2xl bg-[#14151a] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
                         {exporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Export statistics
                     </button>
+                    <SharePdfButton getPdf={() => analyticsApi.stockReportPdfBlob({ status: "all", branch_id: branch })}
+                        filename={`printex-stock-statistics-${new Date().toISOString().slice(0, 10)}.pdf`} title="Printex stock statistics" iconSize={15}
+                        className="flex items-center gap-2 rounded-2xl bg-[#e7f8ee] px-4 py-2.5 text-sm font-semibold text-[#0b6b3a] hover:bg-[#d5f2e1] disabled:opacity-60" />
                 </div>
             </div>
 
@@ -373,7 +379,7 @@ export default function StockAnalyticsPage() {
                 </Card>
 
                 {/* ── Right column ───────────────────────────────────── */}
-                <div className="grid gap-4 sm:grid-cols-3 xl:col-span-4 xl:grid-cols-1">
+                <div className="grid gap-4 lg:grid-cols-3 xl:col-span-4 xl:grid-cols-1">
                     <Card className="bg-[#14151a] text-white">
                         <SwipeFigure testId="sa-black-swipe" loading={loading} slides={blackSlides} onActivate={() => setPanel("all")} />
                         <div className="mt-3 space-y-1">

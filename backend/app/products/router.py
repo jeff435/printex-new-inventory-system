@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime, timezone
 from slugify import slugify
 
-from app.products.inventory_excel import render_inventory_excel
+from app.products.inventory_excel import render_inventory_excel, render_inventory_pdf
 from app.database import get_db
 from app.core.deps import (
     get_current_user, get_current_user_optional,
@@ -866,6 +866,36 @@ async def export_inventory_excel(
     """Excel workbook for stock analysis: an 'All Inventory' sheet plus
     dedicated 'Low Stock' and 'Out of Stock' sheets, honouring the same
     branch/search/status filters as the on-screen table."""
+    all_items = await _inventory_export_rows(db, branch_id, search, stock_status, register_column)
+    low_stock_items = [d for d in all_items if d["stock_status"] == "LOW_STOCK"]
+    out_of_stock_items = [d for d in all_items if d["stock_status"] == "OUT_OF_STOCK"]
+
+    xlsx_bytes = render_inventory_excel(all_items, low_stock_items, out_of_stock_items)
+    filename = f"printex-inventory-{datetime.now(timezone.utc).date()}.xlsx"
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@inventory_router.get("/export/pdf")
+async def export_inventory_pdf(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_staff),
+    branch_id: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    stock_status: Optional[str] = Query(None),
+    register_column: Optional[str] = Query(None),
+):
+    """The same list as a PDF (quantities only, no prices) - for sharing."""
+    rows = await _inventory_export_rows(db, branch_id, search, stock_status, register_column)
+    filename = f"printex-inventory-{datetime.now(timezone.utc).date()}.pdf"
+    return Response(content=render_inventory_pdf(rows), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+async def _inventory_export_rows(db, branch_id, search, stock_status, register_column) -> list[dict]:
     query = select(InventoryItem).options(
         joinedload(InventoryItem.product), joinedload(InventoryItem.branch))
     query = _apply_inventory_filters(query, branch_id, search, stock_status, register_column)
@@ -885,17 +915,7 @@ async def export_inventory_excel(
             "stock_status": item.stock_status.value if hasattr(item.stock_status, "value") else item.stock_status,
         }
 
-    all_items = [as_dict(i) for i in rows]
-    low_stock_items = [d for d in all_items if d["stock_status"] == "LOW_STOCK"]
-    out_of_stock_items = [d for d in all_items if d["stock_status"] == "OUT_OF_STOCK"]
-
-    xlsx_bytes = render_inventory_excel(all_items, low_stock_items, out_of_stock_items)
-    filename = f"printex-inventory-{datetime.now(timezone.utc).date()}.xlsx"
-    return Response(
-        content=xlsx_bytes,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    return [as_dict(i) for i in rows]
 
 
 @inventory_router.get("/{branch_id}", response_model=List[InventoryOut])

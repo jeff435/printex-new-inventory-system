@@ -11,6 +11,7 @@ from app.core.exceptions import AppException, app_exception_handler, request_val
 from app.auth.router import router as auth_router
 from app.products.router import router as products_router
 from app.products.router import inventory_router, categories_router, brands_router
+from app.payroll.router import router as payroll_router
 from app.orders.router import router as orders_router
 from app.payments.router import router as payments_router
 from app.loyalty.router import router as loyalty_router
@@ -277,6 +278,7 @@ app.include_router(analytics_router, prefix=API_PREFIX)
 app.include_router(purchases_router, prefix=API_PREFIX)
 app.include_router(suppliers_router, prefix=API_PREFIX)
 app.include_router(expenses_router, prefix=API_PREFIX)
+app.include_router(payroll_router, prefix=API_PREFIX)
 
 # ── Locally stored uploads (used when cloud storage isn't configured) ────────
 from fastapi.staticfiles import StaticFiles

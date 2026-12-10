@@ -90,15 +90,15 @@ function Card({ title, sub, right, children, className = "" }: { title: string; 
 
 function Tile({ icon: Icon, label, value, note, extra, accent }: { icon: React.ElementType; label: string; value: string; note?: string; extra?: string; accent?: string }) {
     return (
-        <div className="admin-card flex items-center gap-3 p-4">
+        <div className="admin-card flex min-w-0 flex-col items-start gap-2 p-3 sm:flex-row sm:items-center sm:gap-3 sm:p-4">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `${accent ?? "#14151a"}14`, color: accent ?? "#14151a" }}>
                 <Icon size={18} />
             </span>
             <div className="min-w-0">
-                <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-[#666]">{label}</p>
-                <p className="truncate text-xl font-extrabold leading-tight text-[#14151a]">{value}</p>
-                {note && <p className="truncate text-[11px] text-[#666]">{note}</p>}
-                {extra && <p className="truncate text-[11px] font-semibold text-emerald-700">{extra}</p>}
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#666] sm:truncate">{label}</p>
+                <p className="break-words text-lg font-extrabold leading-tight text-[#14151a] sm:truncate sm:text-xl">{value}</p>
+                {note && <p className="text-[11px] text-[#666] sm:truncate">{note}</p>}
+                {extra && <p className="text-[11px] font-semibold text-emerald-700 sm:truncate">{extra}</p>}
             </div>
         </div>
     );
@@ -191,7 +191,7 @@ export default function InventoryAnalytics({
                         such fields, so wait for the fresh one.) */}
                     {data.completeness && data.gaps && (
                         <MissingDetails completeness={data.completeness} categories={data.by_category}
-                            gaps={data.gaps} usdRate={usdRate} onPickPart={onPickPart} />
+                            gaps={data.gaps} usdRate={usdRate} onPickPart={onPickPart} branchId={branchId || undefined} />
                     )}
 
                     <div className="grid gap-3 lg:grid-cols-3 [&>*]:min-w-0">

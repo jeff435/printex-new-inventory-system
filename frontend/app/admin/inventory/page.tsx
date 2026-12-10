@@ -1,7 +1,8 @@
 "use client";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, inventoryPdfBlob } from "@/lib/api";
+import SharePdfButton from "@/components/admin/SharePdfButton";
 import { useAdminBranchStore, useAuthStore } from "@/stores";
 import toast from "react-hot-toast";
 import PartThumb from "@/components/admin/PartThumb";
@@ -472,6 +473,9 @@ export default function AdminInventoryPage() {
                     {exporting ? <Loader2 size={15} className="animate-spin" /> : <FileSpreadsheet size={15} />}
                     {exporting ? "Exporting..." : "Export to Excel"}
                 </button>
+                <SharePdfButton getPdf={() => inventoryPdfBlob(filters)}
+                    filename={`printex-inventory-${new Date().toISOString().slice(0, 10)}.pdf`} title="Printex inventory" iconSize={15}
+                    className="flex items-center gap-1.5 flex-shrink-0 rounded-xl bg-[#e7f8ee] px-4 py-2 text-sm font-semibold text-[#0b6b3a] hover:bg-[#d5f2e1] disabled:opacity-60" />
             </div>
 
             {current && (

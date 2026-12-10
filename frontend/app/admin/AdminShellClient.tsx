@@ -7,12 +7,13 @@ import { analyticsApi, proformaApi, purchasesApi, expensesApi } from "@/lib/api"
 import { useTheme } from "@/lib/theme";
 import BranchSelector from "@/components/admin/BranchSelector";
 import AdminAIWidget from "@/components/admin/AdminAIWidget";
+import FitTables from "@/components/admin/FitTables";
 import InstallAppButton from "@/components/InstallAppButton";
 import Link from "next/link";
 import { PieChart,
     LayoutDashboard, ClipboardList, Package, Tags,
     Warehouse, Users, GitBranch, LogOut, Menu, X,
-    UserCog, Contact, FileText, Settings, Receipt, BarChart3, Search, ShoppingCart,
+    UserCog, Contact, FileText, Settings, Receipt, BarChart3, Search, ShoppingCart, Wallet,
 } from "lucide-react";
 
 // Printex is a staff-only inventory system for exactly three roles.
@@ -28,6 +29,7 @@ const NAV: NavItem[] = [
     { href: "/admin/stock-analytics", label: "Analytics", icon: PieChart, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/purchase-orders", label: "Purchase order", icon: ShoppingCart, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/purchases", label: "Purchases & Expenses", icon: Receipt, roles: ["super_admin", "director", "secretary"] },
+    { href: "/admin/payroll", label: "Payroll", icon: Wallet, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/orders", label: "Orders", icon: ClipboardList, roles: ["super_admin", "director"] },
     { href: "/admin/categories", label: "Categories", icon: Tags, roles: ["super_admin", "director", "secretary"] },
     // Directors manage staff too now (secretaries specifically — the backend
@@ -236,9 +238,11 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
                         </div>
                     </div>
                 </header>
-                <main className="flex-1 overflow-y-auto px-4 pb-8 pt-1 md:px-7 xl:px-10 print:overflow-visible print:p-0">{children}</main>
+                {/* Extra room at the bottom on phones so the Assistant button never covers the last item. */}
+                <main className="flex-1 overflow-y-auto px-4 pb-24 pt-1 md:px-7 md:pb-8 xl:px-10 print:overflow-visible print:p-0">{children}</main>
             </div>
             <AdminAIWidget />
+            <FitTables />
         </div>
     );
 }

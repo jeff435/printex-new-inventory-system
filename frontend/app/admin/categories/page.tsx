@@ -147,7 +147,7 @@ export default function AdminCategoriesPage() {
                                 ) : (
                                     <>
                                         <div className="min-w-0 flex-1">
-                                            <p className="truncate text-[15px] font-semibold text-[#14151a]">{cat.name}</p>
+                                            <p className="break-words text-sm font-semibold text-[#14151a] sm:truncate sm:text-[15px]">{cat.name}</p>
                                             <p className="truncate text-xs text-[#a0a4ab]">/{cat.slug}</p>
                                             {cat.children?.length > 0 && (
                                                 <ul className="mt-1 space-y-0.5 border-l-2 border-[#f1f2f4] pl-3">

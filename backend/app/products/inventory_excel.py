@@ -101,3 +101,50 @@ def render_inventory_excel(all_items: list, low_stock_items: list, out_of_stock_
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def render_inventory_pdf(rows: list) -> bytes:
+    """The inventory list as a landscape A4 table, rows tinted by stock status."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    def esc(v):
+        return str(v if v is not None else "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    ink = colors.HexColor("#14151a")
+    base = getSampleStyleSheet()["Normal"]
+    cell = ParagraphStyle("c", parent=base, fontSize=8, leading=10, textColor=ink, wordWrap="CJK")
+    num = ParagraphStyle("n", parent=cell, alignment=2)
+    hdr = ParagraphStyle("h", parent=cell, fontName="Helvetica-Bold", textColor=colors.white)
+    num_h = ParagraphStyle("nh", parent=hdr, alignment=2)
+    tint = {"OUT_OF_STOCK": "#ffd6d6", "LOW_STOCK": "#fff1b8", "IN_STOCK": "#d4f1db"}
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=12 * mm, rightMargin=12 * mm,
+                            topMargin=12 * mm, bottomMargin=12 * mm, title="Printex inventory")
+    data = [[Paragraph(h, hdr) for h in ("SKU", "Part No.", "Product", "Branch")]
+            + [Paragraph(h, num_h) for h in ("On hand", "Reserved", "Reorder at")] + [Paragraph("Status", hdr)]]
+    style = [("BACKGROUND", (0, 0), (-1, 0), ink), ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#d0d3d8")),
+             ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]
+    for i, r in enumerate(rows, start=1):
+        status = r.get("stock_status", "")
+        data.append([Paragraph(esc(r["sku"]), cell), Paragraph(esc(r["part_number"] or "—"), cell),
+                     Paragraph(esc(r["product_name"]), cell), Paragraph(esc(r["branch_name"]), cell),
+                     Paragraph(str(r["quantity_on_hand"]), num), Paragraph(str(r["quantity_reserved"]), num),
+                     Paragraph(str(r["reorder_point"]), num), Paragraph(STATUS_LABEL.get(status, status), cell)])
+        if status in tint:
+            style.append(("BACKGROUND", (0, i), (-1, i), colors.HexColor(tint[status])))
+    widths = (26, 36, 86, 32, 18, 18, 20, 25)
+    scale = (doc.width / mm) / sum(widths)
+    table = Table(data, colWidths=[w * scale * mm for w in widths], repeatRows=1)
+    table.setStyle(TableStyle(style))
+    units = sum(r["quantity_on_hand"] for r in rows)
+    doc.build([
+        Paragraph("<b>Printex Engineers — Inventory</b>", ParagraphStyle("t", parent=cell, fontSize=16, leading=20)),
+        Paragraph(f"{len(rows)} stock lines · {units:,} units · generated {datetime.now(timezone.utc).strftime('%d %b %Y %H:%M UTC')}", cell),
+        Spacer(1, 8), table if rows else Paragraph("No parts match these filters.", cell),
+    ])
+    return buf.getvalue()

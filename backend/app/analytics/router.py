@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, cast, BigInteger, case, and_, Date as SADate
@@ -747,6 +747,29 @@ async def get_inventory_insights(
         fetch_parallel(inventory_insights.movement_statement(branch_id=branch_id)),
     )
     return inventory_insights.assemble(rows, moves, show_price)
+
+
+@router.get("/missing-details/pdf")
+async def missing_details_pdf(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_secretary),
+    field: str = Query(..., pattern="^(price|cost|part_number)$"),
+    in_stock: bool = Query(False),
+    category: Optional[str] = Query(None),
+    search: str = Query(""),
+    branch_id: Optional[str] = Query(None),
+):
+    """The parts missing a selling price, buying price or part number - the same
+    filters as the list on the Inventory page, as a PDF to print or share."""
+    from app.analytics import missing_pdf
+
+    show_price = current_user.role in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR)
+    if field == "cost" and not show_price:
+        raise HTTPException(status_code=403, detail="Buying prices are for directors and the administrator.")
+    rows = await stock_report.build_rows(db, show_price, branch_id)
+    rows = missing_pdf.select_missing(rows, field, in_stock, category, search)
+    return Response(content=missing_pdf.render(rows, field, show_price, category), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="printex-missing-{field}.pdf"'})
 
 
 @router.get("/stock-status", response_model=StockStatusReport)

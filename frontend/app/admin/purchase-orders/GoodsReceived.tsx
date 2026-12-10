@@ -13,6 +13,7 @@ import { FileSpreadsheet, FileText, Loader2, PackagePlus, Printer, X } from "luc
 import toast from "react-hot-toast";
 import { purchasesApi } from "@/lib/api";
 import { downloadBlob, openPdfBlob, printPdfBlob } from "@/lib/file-export";
+import SharePdfButton from "@/components/admin/SharePdfButton";
 import PartThumb from "@/components/admin/PartThumb";
 import { Card, SectionTitle, PartSearch, inputCls, nf, useSuppliers } from "./shared";
 
@@ -117,6 +118,8 @@ export default function GoodsReceived({ branchId, supplierId }: { branchId: stri
                     <button onClick={() => file("print")} className="flex items-center gap-1 rounded-full bg-gray-100 px-3.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-200">
                         {busy === "print" ? <Loader2 size={12} className="animate-spin" /> : <Printer size={12} />} Print
                     </button>
+                    <SharePdfButton getPdf={() => purchasesApi.goodsReceivedPdfBlob({ days, branch_id: branchId || undefined })}
+                        filename={`printex-goods-received-${new Date().toISOString().slice(0, 10)}.pdf`} title="Printex goods received" iconSize={12} />
                 </div>
             </div>
             <div className="mt-3 overflow-x-auto">

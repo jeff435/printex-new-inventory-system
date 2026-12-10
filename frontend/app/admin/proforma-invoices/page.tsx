@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { proformaApi, productsApi } from "@/lib/api";
 import { downloadBlob, openPdfBlob, printPdfBlob } from "@/lib/file-export";
+import SharePdfButton from "@/components/admin/SharePdfButton";
 import { useAuthStore, usePendingPiStore, useAdminBranchStore } from "@/stores";
 import toast from "react-hot-toast";
 import PartThumb from "@/components/admin/PartThumb";
@@ -1104,6 +1105,8 @@ export default function ProformaInvoicesPage() {
                         className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50">
                         <FileSpreadsheet size={13} /> Register Excel
                     </button>
+                    <SharePdfButton getPdf={() => proformaApi.registerPdfBlob(statusFilter === "all" ? undefined : { status: statusFilter })}
+                        filename={`printex-proforma-register-${new Date().toISOString().slice(0, 10)}.pdf`} title="Printex proforma register" label="Share register" />
                     <button
                         onClick={() => { if (showForm) resetForm(); setShowForm(!showForm); }}
                         className="glass-btn text-sm whitespace-nowrap"
@@ -1472,6 +1475,9 @@ export default function ProformaInvoicesPage() {
                                                     title="Export to Excel" className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg disabled:opacity-40">
                                                     <FileSpreadsheet size={14} />
                                                 </button>
+                                                <SharePdfButton getPdf={() => proformaApi.pdfBlob(inv.id)}
+                                                    filename={`${inv.pi_number}.pdf`.replace(/[\\/:*?"<>|]+/g, "-")} title={`Proforma invoice ${inv.pi_number} - Printex Engineers`}
+                                                    iconSize={14} />
                                                 <select
                                                     value={inv.status}
                                                     onChange={(e) => {

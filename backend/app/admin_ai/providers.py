@@ -44,12 +44,16 @@ def _clean_key(raw: str) -> str:
 
 
 GEMINI_API_KEY = _clean_key(os.getenv("GEMINI_API_KEY", ""))
-# Fastest-and-smartest first. Measured against the live API: gemini-3.5-flash ~3s,
-# gemini-3.1-flash-lite ~1.6s, gemini-flash-lite-latest ~0.8s — while the
-# "gemini-flash-latest" alias often hangs for the full timeout, which made every
-# step of every answer wait 20s. It is kept only as the very last resort.
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
-GEMINI_FALLBACKS = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
+# Quickest first. Measured against the live API with the assistant's own tools
+# (10 Dec 2026): 3.5-flash-lite ~1s, 3-flash-preview ~2s, 3.5-flash ~14s and
+# often over its free quota. 2.5 models are closed to new keys. Several models
+# are listed because each has its own free quota and its own "high demand" (503)
+# spells — when one is unavailable the next answers.
+GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+GEMINI_FALLBACKS = [
+    "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-3.5-flash",
+    "gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-flash-latest",
+]
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 # A model that retired (404), rate-limited (429), overloaded (5xx) or hung is
 # skipped for this long, so one bad model costs the chat a single wait — not one
@@ -123,12 +127,29 @@ async def _openai_compatible_call(base_url: str, api_key: str, model: str, messa
 GEMINI_HEDGE_SECONDS = 5  # a model silent this long gets a second model racing it
 
 
+def _with_thought_signatures(messages: list[dict]) -> list[dict]:
+    """Gemini 3 rejects (400) an earlier tool call that carries no thought
+    signature, which happens when the conversation so far was answered by another
+    provider. Google's documented placeholder tells it to skip that check."""
+    out = []
+    for m in messages:
+        if m.get("tool_calls"):
+            m = {**m, "tool_calls": [
+                tc if tc.get("extra_content") else
+                {**tc, "extra_content": {"google": {"thought_signature": "skip_thought_signature_validator"}}}
+                for tc in m["tool_calls"]
+            ]}
+        out.append(m)
+    return out
+
+
 async def _gemini_race(messages: list[dict], tools: list[dict] | None) -> dict:
     """Ask Gemini with a safety net. The preferred model goes first; if it hasn't
     answered within GEMINI_HEDGE_SECONDS (or it fails) the next model is started
     alongside it, and whoever answers first wins — the rest are cancelled. One
     slow or rate-limited model therefore costs seconds, never the whole chat.
     Models that fail or hang are benched for GEMINI_COOLDOWN_SECONDS."""
+    messages = _with_thought_signatures(messages)
     deadline = time.monotonic() + 45
     order = list(dict.fromkeys([GEMINI_MODEL, *GEMINI_FALLBACKS]))
     now = time.monotonic()

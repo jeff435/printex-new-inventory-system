@@ -834,3 +834,77 @@ html.dark .admin-root .bg-\[\#eceef0\],
 html.dark .admin-root .bg-\[\#fafafb\] { background-color: #232631; }
 
 html.dark .admin-root .attn-card { background: linear-gradient(160deg, #3a2a26 0%, #2c2120 100%) !important; }
+
+/* Payroll is a dark screen in both themes, so its fields are dark too. */
+.admin-root .payroll-dark input:not([type="radio"]):not([type="checkbox"]),
+.admin-root .payroll-dark select {
+  background-color: #1b1c1e;
+  color: #fff;
+  color-scheme: dark;
+}
+.admin-root .payroll-dark input::placeholder { color: #6f7176; }
+.admin-root .payroll-dark option { background: #1b1c1e; color: #fff; }
+
+/* ── Fitting phones and tablets (admin area) ─────────────────────────────── */
+@media screen and (max-width: 1279px) {
+  /* A grid column may otherwise grow to its widest content and push the page off screen. */
+  .admin-root .grid > * { min-width: 0; }
+}
+
+/* Phones and tablets: each table row becomes a card (cells are labelled by FitTables). */
+@media screen and (max-width: 1100px) {
+  .admin-root table[data-stack] { display: block; width: 100% !important; min-width: 0 !important; }
+  .admin-root table[data-stack] > thead { display: none; }
+  .admin-root table[data-stack] > tbody,
+  .admin-root table[data-stack] > tfoot { display: block; }
+  .admin-root table[data-stack] > * > tr {
+    display: block;
+    margin-bottom: 8px;
+    padding: 8px 12px;
+    border: 1px solid rgba(128, 128, 128, 0.25);
+    border-radius: 14px;
+  }
+  .admin-root table[data-stack] > * > tr > td:not(.hidden) {
+    display: flow-root;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0;
+    padding: 3px 0 !important;
+    border: 0 !important;
+    text-align: right !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  .admin-root table[data-stack] td[data-label]::before {
+    content: attr(data-label);
+    float: left;
+    margin-right: 12px;
+    font-family: var(--font-inter), Arial, sans-serif;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 20px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    opacity: 0.6;
+  }
+  .admin-root table[data-stack] > * > tr > td[data-title] { text-align: left !important; }
+  /* Cards have the width to show names in full. */
+  .admin-root table[data-stack] td .truncate,
+  .admin-root table[data-stack] td .line-clamp-1 {
+    display: block;
+    overflow: visible;
+    white-space: normal;
+    -webkit-line-clamp: unset;
+  }
+  /* No small scrolling box inside the page: cards flow with it. */
+  .admin-root div:has(> table[data-stack]) { max-height: none; }
+}
+
+/* Tablets have room for the cards side by side. */
+@media screen and (min-width: 640px) and (max-width: 1100px) {
+  .admin-root table[data-stack] > tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
+  .admin-root table[data-stack] > tbody > tr { margin-bottom: 0; }
+  /* Group headings and "nothing here" messages take the whole row. */
+  .admin-root table[data-stack] > tbody > tr:has(> td[colspan]) { grid-column: 1 / -1; }
+}

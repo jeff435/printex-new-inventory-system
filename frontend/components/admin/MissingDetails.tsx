@@ -12,7 +12,8 @@ import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Check, Download, Loader2, Search, X } from "lucide-react";
 import toast from "react-hot-toast";
-import { api } from "@/lib/api";
+import { analyticsApi, api } from "@/lib/api";
+import SharePdfButton from "@/components/admin/SharePdfButton";
 import PartThumb from "@/components/admin/PartThumb";
 import { kshFromUsd } from "@/lib/usdRate";
 
@@ -48,9 +49,9 @@ const catLabel = (c: { name: string; letter?: string | null }) => (c.letter ? `$
 
 const PAGE = 20;
 
-export default function MissingDetails({ completeness, categories, gaps, usdRate, onPickPart }: {
+export default function MissingDetails({ completeness, categories, gaps, usdRate, onPickPart, branchId }: {
     completeness: Completeness; categories: CategoryRow[]; gaps: Gap[];
-    usdRate?: number; onPickPart?: (sku: string) => void;
+    usdRate?: number; onPickPart?: (sku: string) => void; branchId?: string;
 }) {
     const privileged = !!completeness.cost;
     const fields: Field[] = privileged ? ["price", "cost", "part_number"] : ["price", "part_number"];
@@ -196,6 +197,11 @@ export default function MissingDetails({ completeness, categories, gaps, usdRate
                             className="flex items-center gap-1.5 rounded-full border border-gray-200 px-3 py-1.5 text-xs font-semibold text-[#14151a] hover:bg-gray-50 disabled:opacity-50">
                             <Download size={13} /> Download this list (Excel)
                         </button>
+                        <SharePdfButton disabled={!list.length} title={`Printex - ${FIELDS[field].title.toLowerCase()}`}
+                            filename={`printex-missing-${field.replace("_", "-")}-${new Date().toISOString().slice(0, 10)}.pdf`}
+                            getPdf={() => analyticsApi.missingDetailsPdfBlob({
+                                field, in_stock: inStockOnly, category: category || undefined, search: search.trim() || undefined, branch_id: branchId,
+                            })} />
                     </div>
                 </header>
                 {list.length === 0 ? (

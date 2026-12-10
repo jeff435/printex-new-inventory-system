@@ -18,6 +18,7 @@ import { AlertTriangle, ArrowRight, FileSpreadsheet, FileText, Loader2, Plus, Pr
 import toast from "react-hot-toast";
 import { analyticsApi, expensesApi } from "@/lib/api";
 import { downloadBlob, printPdfBlob } from "@/lib/file-export";
+import SharePdfButton from "@/components/admin/SharePdfButton";
 import { useAdminBranchStore } from "@/stores";
 import PartThumb from "@/components/admin/PartThumb";
 
@@ -136,6 +137,9 @@ export default function PurchaseOrderPage() {
                     <a href="#build-order" className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-[#14151a] ring-1 ring-[#e6e8eb] hover:ring-[#14151a]/30">
                         Raise a purchase order <ArrowRight size={14} />
                     </a>
+                    <SharePdfButton getPdf={() => analyticsApi.stockReportPdfBlob({ status: tab, branch_id: branch })}
+                        filename={`printex-purchase-order-${new Date().toISOString().slice(0, 10)}.pdf`} title="Printex parts to purchase" disabled={loading} iconSize={15}
+                        className="flex items-center gap-2 rounded-full bg-[#e7f8ee] px-4 py-2.5 text-sm font-semibold text-[#0b6b3a] hover:bg-[#d5f2e1] disabled:opacity-60" />
                     <div className="relative">
                         <button onClick={() => setMenu((v) => !v)} disabled={!!busy || loading}
                             className="flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-[#14151a] shadow-[0_1px_2px_rgba(20,21,26,.08)] disabled:opacity-60">
@@ -172,7 +176,7 @@ export default function PurchaseOrderPage() {
             {report.isError && <Card className="text-sm text-red-600">Couldn&apos;t load the stock list. Check your connection and try again.</Card>}
 
             {/* Tabs */}
-            <div className="no-scrollbar flex gap-2 overflow-x-auto px-1">
+            <div className="flex flex-wrap gap-2 px-1">
                 {(["attention", "out", "low"] as Tab[]).map((t) => (
                     <button key={t} onClick={() => { setTab(t); setLimit(15); }}
                         className={`shrink-0 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold transition ${tab === t ? "text-white shadow-md" : "bg-white text-[#4b5058] hover:text-[#14151a]"}`}

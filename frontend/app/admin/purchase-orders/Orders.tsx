@@ -12,6 +12,7 @@ import { Check, ChevronDown, ChevronUp, FileSpreadsheet, FileText, Loader2, Pack
 import toast from "react-hot-toast";
 import { purchasesApi } from "@/lib/api";
 import { downloadBlob, openPdfBlob, printPdfBlob } from "@/lib/file-export";
+import SharePdfButton from "@/components/admin/SharePdfButton";
 import { Card, SectionTitle, nf } from "./shared";
 
 function when(iso?: string) {
@@ -117,6 +118,8 @@ export default function Orders() {
                                                 <button onClick={() => file(po, "print")} className="flex items-center gap-1 rounded-full bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-200">
                                                     {busy === `${po.id}:print` ? <Loader2 size={12} className="animate-spin" /> : <Printer size={12} />} Print
                                                 </button>
+                                                <SharePdfButton getPdf={() => purchasesApi.pdfBlob(po.id)} filename={`${po.purchase_number}.pdf`}
+                                                    title={`Purchase order ${po.purchase_number} - Printex Engineers`} iconSize={12} />
                                                 <button onClick={() => setOpen(isOpen ? null : po.id)} className="flex items-center gap-1.5 rounded-full bg-[#ff3d00] px-4 py-1.5 text-xs font-semibold text-white">
                                                     <PackageCheck size={13} /> Goods arrived {isOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                                                 </button>

@@ -8,6 +8,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { analyticsApi } from "@/lib/api";
+import SharePdfButton from "@/components/admin/SharePdfButton";
 import {
     ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Cell,
     AreaChart, Area, Legend,
@@ -200,6 +201,8 @@ export default function DemandAnalytics() {
                                 {busy === k ? <Loader2 size={13} className="animate-spin" /> : <Icon size={13} />} {label}
                             </button>
                         ))}
+                        <SharePdfButton getPdf={() => analyticsApi.demandPdfBlob(params)} disabled={isEmpty}
+                            filename={`printex-customer-demand-${new Date().toISOString().slice(0, 10)}.pdf`} title="Printex customer demand" />
                     </div>
                 </div>
             </div>

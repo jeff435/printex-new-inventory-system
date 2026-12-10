@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores";
 import { useQuery } from "@tanstack/react-query";
 import { analyticsApi } from "@/lib/api";
+import SharePdfButton from "@/components/admin/SharePdfButton";
 import {
     TrendingUp, TrendingDown, DollarSign, Warehouse, AlertTriangle,
     PackageX, ShoppingCart, Receipt, Sparkles, FileSpreadsheet,
@@ -150,6 +151,16 @@ function DirectorAnalytics() {
         refetchOnWindowFocus: true,
         staleTime: 5_000,
     });
+
+    // Phones get the top-parts chart as sideways bars.
+    const [narrow, setNarrow] = useState(false);
+    useEffect(() => {
+        const mq = window.matchMedia("(max-width: 639px)");
+        const sync = () => setNarrow(mq.matches);
+        sync();
+        mq.addEventListener("change", sync);
+        return () => mq.removeEventListener("change", sync);
+    }, []);
 
     const handleExport = async () => {
         setExporting(true);
@@ -360,6 +371,9 @@ function DirectorAnalytics() {
                         {exporting ? <Loader2 size={16} className="animate-spin" /> : <FileSpreadsheet size={16} />}
                         {exporting ? "Preparing…" : "Export to Excel"}
                     </button>
+                    <SharePdfButton getPdf={() => analyticsApi.summaryPdfBlob({ start, end })}
+                        filename={`printex-analytics-${new Date().toISOString().slice(0, 10)}.pdf`} title="Printex analytics summary" iconSize={16}
+                        className="flex items-center gap-2 bg-[#e7f8ee] hover:bg-[#d5f2e1] text-[#0b6b3a] px-4 py-2 rounded-xl text-sm font-semibold shadow-sm disabled:opacity-60" />
                 </div>
             </div>
 
@@ -370,7 +384,7 @@ function DirectorAnalytics() {
             )}
 
             {/* Tabs */}
-            <div className="flex border-b border-gray-200 gap-6 text-sm font-medium print:hidden overflow-x-auto">
+            <div className="flex flex-wrap border-b border-gray-200 gap-x-6 gap-y-1 text-sm font-medium print:hidden">
                 {[
                     { id: "overview", label: "Overview", icon: BarChart3 },
                     { id: "customers", label: "Customer Demand", icon: Users },
@@ -491,27 +505,25 @@ function DirectorAnalytics() {
                     ) : !topParts || topParts.length === 0 ? (
                         <p className="text-sm text-gray-400 py-10 text-center">No stock movement recorded in this period.</p>
                     ) : (
-                        <div className="h-80 w-full">
+                        <div className="w-full" style={{ height: narrow ? topParts.length * 38 + 40 : 320 }}>
                             <ResponsiveContainer width="100%" height="100%">
-                                <BarChart data={topParts} margin={{ top: 10, right: 10, left: 0, bottom: 40 }}>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                                    <XAxis
-                                        dataKey="product_name"
-                                        stroke="#94a3b8"
-                                        fontSize={11}
-                                        angle={-30}
-                                        textAnchor="end"
-                                        interval={0}
-                                        height={60}
-                                    />
-                                    <YAxis stroke="#94a3b8" fontSize={12} />
+                                <BarChart key={narrow ? "phone" : "wide"} data={topParts} layout={narrow ? "vertical" : "horizontal"} margin={{ top: 10, right: 10, left: 0, bottom: narrow ? 0 : 40 }}>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={narrow} horizontal={!narrow} stroke="#f1f5f9" />
+                                    {/* Each axis on its own: this chart library skips ones grouped in a fragment. */}
+                                    {narrow && <XAxis type="number" stroke="#94a3b8" fontSize={11} />}
+                                    {narrow && (
+                                        <YAxis type="category" dataKey="product_name" width={150} interval={0} stroke="#94a3b8" fontSize={10}
+                                            tickFormatter={(name: string) => (name.length > 40 ? `${name.slice(0, 39)}…` : name)} />
+                                    )}
+                                    {!narrow && <XAxis dataKey="product_name" stroke="#94a3b8" fontSize={11} angle={-30} textAnchor="end" interval={0} height={60} />}
+                                    {!narrow && <YAxis stroke="#94a3b8" fontSize={12} />}
                                     <Tooltip
                                         formatter={(value: any, name: string) =>
                                             name === "quantity_moved" ? [value, "Qty moved"] : [kes(value), "Value moved"]
                                         }
                                         contentStyle={{ background: "#1e1b4b", color: "#fff", borderRadius: "12px", border: "none", fontSize: "12px" }}
                                     />
-                                    <Bar dataKey="quantity_moved" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                                    <Bar dataKey="quantity_moved" fill="#4f46e5" radius={narrow ? [0, 6, 6, 0] : [6, 6, 0, 0]} />
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>
@@ -551,6 +563,8 @@ function DirectorAnalytics() {
                                 {svDownloading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
                                 {svDownloading ? "Preparing…" : "Download PDF"}
                             </button>
+                            <SharePdfButton getPdf={() => analyticsApi.stockValuePdfBlob()}
+                                filename={`printex-stock-value-${new Date().toISOString().slice(0, 10)}.pdf`} title="Printex stock value" />
                         </div>
                     </div>
                     {stockValueLoading ? (
@@ -695,6 +709,8 @@ function DirectorAnalytics() {
                                 {goodsDownloading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
                                 {goodsDownloading ? "Preparing…" : "Download PDF"}
                             </button>
+                            <SharePdfButton getPdf={() => analyticsApi.goodsReceivedPdfBlob({ start, end })}
+                                filename={`printex-goods-received-${new Date().toISOString().slice(0, 10)}.pdf`} title="Printex goods received" />
                         </div>
                     </div>
                     {goodsLoading ? (

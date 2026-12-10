@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { purchasesApi, suppliersApi, expensesApi, productsApi, analyticsApi, api } from "@/lib/api";
+import SharePdfButton from "@/components/admin/SharePdfButton";
 import { useAuthStore } from "@/stores";
 import toast from "react-hot-toast";
 import { Plus, X, Truck, Receipt, Building2, CheckCircle, XCircle, Search, ChevronUp, ChevronDown, Printer, FileSpreadsheet, Download, Loader2, Pencil, Trash2, TrendingUp } from "lucide-react";
@@ -543,6 +544,9 @@ function PurchasesTab() {
                                     className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-2 py-1 rounded-lg text-xs font-medium">
                                     {busyExport?.id === p.id && busyExport.type === "pdf" ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />} PDF
                                 </button>
+                                <SharePdfButton getPdf={() => purchasesApi.pdfBlob(p.id)} filename={`${p.purchase_number}.pdf`}
+                                    title={`Purchase order ${p.purchase_number} - Printex Engineers`} iconSize={12}
+                                    className="flex items-center gap-1.5 bg-[#e7f8ee] hover:bg-[#d5f2e1] text-[#0b6b3a] px-2.5 py-1 rounded-lg text-xs font-semibold disabled:opacity-60" />
                                 {p.status === "draft" && (
                                     <>
                                         <button onClick={() => receiveMutation.mutate(p.id)} title="Mark received — adds stock"
@@ -823,6 +827,9 @@ function SupplierTaggedParts({ supplierId, supplierName, branchList }: { supplie
                     <button onClick={handleListDownloadPdf} disabled={busy === "list-pdf"} className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-2.5 py-1 rounded-lg text-xs font-semibold shadow-sm">
                         {busy === "list-pdf" ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />} PDF
                     </button>
+                    <SharePdfButton getPdf={() => suppliersApi.taggedPartsPdfBlob(supplierId)} filename={`${supplierName.replace(/[^\w-]+/g, "_")}_tagged_parts.pdf`}
+                        title={`Parts list - ${supplierName}`} iconSize={12}
+                        className="flex items-center gap-1.5 bg-[#e7f8ee] hover:bg-[#d5f2e1] text-[#0b6b3a] px-2.5 py-1 rounded-lg text-xs font-semibold disabled:opacity-60" />
                 </div>
             </div>
             <div className="max-h-52 overflow-y-auto space-y-1">
@@ -868,6 +875,8 @@ function SupplierTaggedParts({ supplierId, supplierName, branchList }: { supplie
                         <button onClick={handleDownloadPdf} disabled={busy === "pdf"} className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-3 py-1.5 rounded-xl text-xs font-semibold shadow-sm">
                             {busy === "pdf" ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Download PDF
                         </button>
+                        <SharePdfButton getPdf={() => purchasesApi.pdfBlob(createdPurchase.id)} filename={`${createdPurchase.purchase_number}.pdf`}
+                            title={`Purchase order ${createdPurchase.purchase_number} - Printex Engineers`} />
                     </div>
                 </div>
             )}
@@ -938,6 +947,9 @@ function SupplierPurchaseHistory({ supplierId, supplierName }: { supplierId: str
                         <button onClick={handleDownloadPdf} disabled={busy === "pdf"} className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-2.5 py-1 rounded-lg text-xs font-semibold shadow-sm">
                             {busy === "pdf" ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />} PDF
                         </button>
+                        <SharePdfButton getPdf={() => suppliersApi.purchaseHistoryPdfBlob(supplierId)} filename={`${supplierName.replace(/[^\w-]+/g, "_")}_purchase_history.pdf`}
+                            title={`Purchase history - ${supplierName}`} iconSize={12}
+                            className="flex items-center gap-1.5 bg-[#e7f8ee] hover:bg-[#d5f2e1] text-[#0b6b3a] px-2.5 py-1 rounded-lg text-xs font-semibold disabled:opacity-60" />
                     </div>
                 )}
             </div>

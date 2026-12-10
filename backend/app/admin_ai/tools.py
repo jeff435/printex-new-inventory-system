@@ -509,6 +509,8 @@ async def get_inventory_insights(db: AsyncSession, user_id: str | None = None) -
     from app.analytics import inventory_insights
     data = await inventory_insights.build(db, show_price=await _is_privileged(db, user_id))
     # Keep what the model reads short: top rows only, no weekly arrays per part.
+    data.pop("gaps", None)          # hundreds of rows; `completeness` has the counts
+    data.pop("by_category", None)
     for key in ("movers", "radar"):
         data[key] = [{k: v for k, v in r.items() if k not in ("series", "thumbnail_url", "product_id")} for r in data[key][:8]]
     return data

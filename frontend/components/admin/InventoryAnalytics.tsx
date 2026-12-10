@@ -2,6 +2,8 @@
 /**
  * Analytics dashboard at the top of the Inventory page.
  *
+ *  - Missing selling price / buying price / part number: charts, the parts
+ *    themselves, and selling value against cost by category (MissingDetails.tsx)
  *  - Stock health donut (in / low / out) — status colours always travel with an icon + label
  *  - Stock movement, last 8 weeks (received vs moved out)
  *  - Stock by category
@@ -24,6 +26,7 @@ import {
 import { AlertTriangle, CheckCircle2, ChevronDown, PackageX, Table2, BarChart3, TrendingUp, Boxes, Gauge } from "lucide-react";
 import { api } from "@/lib/api";
 import PartThumb from "@/components/admin/PartThumb";
+import MissingDetails from "@/components/admin/MissingDetails";
 import { kshFromUsd, useUsdRate } from "@/lib/usdRate";
 
 const C = {
@@ -183,6 +186,13 @@ export default function InventoryAnalytics({
                             <Tile icon={Gauge} label="Stock health" value={`${k.health_pct}%`} note="of parts are in stock" accent={C.good} />
                         )}
                     </div>
+
+                    {/* Missing prices and part numbers. (An older cached reply has no
+                        such fields, so wait for the fresh one.) */}
+                    {data.completeness && data.gaps && (
+                        <MissingDetails completeness={data.completeness} categories={data.by_category}
+                            gaps={data.gaps} usdRate={usdRate} onPickPart={onPickPart} />
+                    )}
 
                     <div className="grid gap-3 lg:grid-cols-3 [&>*]:min-w-0">
                         {/* Stock health (dark hero) */}

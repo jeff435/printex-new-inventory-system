@@ -65,6 +65,58 @@ def movement_statement(weeks: int = WEEKS, branch_id: Optional[str] = None):
     return stmt
 
 
+def _missing_details(rows: list[dict], show_price: bool) -> tuple[dict, list, list]:
+    """What has not been filled in: no part number, no selling price (KES), no
+    buying price (USD). Returns (totals, per category, the parts themselves).
+    Everything about buying cost is left out unless `show_price`."""
+    keys = ["part_number", "price"] + (["cost"] if show_price else [])
+    totals = {k: {"missing": 0, "missing_in_stock": 0} for k in keys}
+    cats: dict[str, dict] = {}
+    gaps = []
+    for r in rows:
+        missing = {
+            "part_number": not (r["part_number"] or "").strip(),
+            "price": not r["has_price"],
+        }
+        if show_price:
+            missing["cost"] = not r["has_cost"]
+
+        c = cats.setdefault(r["category"], {
+            "name": r["category"], "letter": r["letter"], "parts": 0,
+            **{f"missing_{k}": 0 for k in keys},
+            **({"value_kes": 0.0, "cost_usd": 0.0} if show_price else {}),
+        })
+        c["letter"] = c["letter"] or r["letter"]
+        c["parts"] += 1
+        if show_price:
+            c["value_kes"] += r.get("stock_value_kes") or 0
+            c["cost_usd"] += r.get("stock_cost_usd") or 0
+
+        for k in keys:
+            if missing[k]:
+                totals[k]["missing"] += 1
+                totals[k]["missing_in_stock"] += 1 if r["quantity_on_hand"] > 0 else 0
+                c[f"missing_{k}"] += 1
+
+        if any(missing.values()):
+            gaps.append({
+                "product_id": r["product_id"], "name": r["name"], "sku": r["sku"],
+                "part_number": r["part_number"], "category": r["category"], "unit": r["unit"],
+                "thumbnail_url": r["thumbnail_url"], "on_hand": r["quantity_on_hand"],
+                **{f"missing_{k}": missing[k] for k in keys},
+                **({"price_kes": r["price_kes"], "buying_price_usd": r["buying_price_usd"]} if show_price else {}),
+            })
+
+    if show_price:
+        for c in cats.values():
+            c["value_kes"] = round(c["value_kes"], 2)
+            c["cost_usd"] = round(c["cost_usd"], 2)
+    by_category = sorted(cats.values(), key=lambda c: (c["letter"] is None, len(c["letter"] or ""), c["letter"] or "", c["name"].lower()))
+    # Parts with the most stock on the shelf first: those distort the totals most.
+    gaps.sort(key=lambda g: (-g["on_hand"], g["name"].lower()))
+    return {"total": len(rows), **totals}, by_category, gaps
+
+
 def assemble(rows: list[dict], moves: list, show_price: bool, weeks: int = WEEKS) -> dict:
     now = datetime.now(timezone.utc)
     cnt = stock_report.counts(rows)
@@ -126,6 +178,8 @@ def assemble(rows: list[dict], moves: list, show_price: bool, weeks: int = WEEKS
         else:
             c.pop("value_kes", None)
 
+    completeness, by_category, gaps = _missing_details(rows, show_price)
+
     # ── per-part intelligence ───────────────────────────────────────────────
     def enrich(r: dict) -> dict:
         pid = r["product_id"]
@@ -181,6 +235,9 @@ def assemble(rows: list[dict], moves: list, show_price: bool, weeks: int = WEEKS
         "kpis": kpis,
         "weekly": weekly,
         "categories": categories,
+        "completeness": completeness,
+        "by_category": by_category,
+        "gaps": gaps,
         "movers": movers,
         "radar": radar,
     }

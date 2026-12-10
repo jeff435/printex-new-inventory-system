@@ -658,6 +658,10 @@ async def update_product(
     update_data = body.model_dump(exclude_none=True)
     status_value = update_data.pop("status", None)
     suppliers_value = update_data.pop("suppliers", None)
+    # Giving a part a selling price makes it a priced part; without this a proforma
+    # kept calling it "Not yet priced".
+    if (update_data.get("price_kes") or 0) > 0:
+        update_data["needs_pricing"] = False
 
     for field, value in update_data.items():
         setattr(product, field, value)

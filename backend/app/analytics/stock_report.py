@@ -84,6 +84,11 @@ async def build_rows(db: AsyncSession, show_price: bool, branch_id: Optional[str
             "category": p.category.name if p.category else "Uncategorised",
             "thumbnail_url": p.thumbnail_url, "short_description": getattr(p, "short_description", None),
             "quantity_on_hand": qty, "reorder_point": rp, "status": status,
+            # Whether a figure is recorded at all (0 means "not set"). Anyone may
+            # know a selling price is missing; buying cost stays privileged.
+            "letter": p.register_column, "unit": p.unit,
+            "has_price": bool(p.price_kes),
+            "has_cost": bool(p.buying_price_usd) if show_price else None,
             "price_kes": float(price) if price is not None else None,
             "stock_value_kes": float(price * qty) if price is not None else None,
             "buying_price_usd": float(cost) if cost is not None else None,

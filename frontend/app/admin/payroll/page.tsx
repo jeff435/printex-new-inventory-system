@@ -5,8 +5,10 @@
  * the deductions. Every staff role can view, print and share it; only a
  * director or the administrator can change it (the API enforces that too).
  *
- * Figures are the ones entered on the pay sheet. Only "Total" and "Amount due"
- * are worked out — no tax or statutory rates are applied here.
+ * Pay follows the business's own pay slip: days x day rate, Sundays x day rate
+ * x 2, extra-time hours x 150, fare days x 200, less advance, loan, savings and
+ * the statutory deductions on a basic figure. The same sums are in
+ * backend/app/payroll/models.py, which has the final word on what is saved.
  */
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,24 +22,29 @@ import { downloadBlob, printPdfBlob } from "@/lib/file-export";
 import { useAuthStore } from "@/stores";
 import SharePdfButton from "@/components/admin/SharePdfButton";
 
-type Money = "et" | "ot" | "wages" | "housing_levy" | "nssf" | "shif" | "advance" | "savings" | "paye";
+type Money = "et" | "ot" | "wages" | "fare" | "housing_levy" | "nssf" | "shif" | "advance" | "loan" | "savings" | "paye";
+type Quantity = "days_worked" | "sundays" | "et_hours" | "fare_days";
+type Rate = "daily_rate" | "hour_rate" | "fare_rate" | "statutory_basic";
 type Totals = Record<Money | "total" | "deductions" | "amount_due", number>;
-type Row = Totals & {
+type Row = Totals & Record<Rate, number> & Record<Quantity, number | null> & {
     entry_id: string; employee_id: string; period: string; name: string; phone: string | null;
     status: "active" | "on_leave" | "left"; paid_on: string | null; note: string | null;
 };
 type Month = { period: string; people: number; gross: number; net: number; advance: number; savings: number; statutory: number };
 type Payroll = { period: string | null; periods: string[]; rows: Row[]; totals: Totals; history: Month[] };
 
-const EARNINGS: [Money, string][] = [["et", "E.T"], ["ot", "O.T"], ["wages", "Wages"]];
+const EARNINGS: [Money, string][] = [["et", "E.T"], ["ot", "O.T"], ["wages", "Wages"], ["fare", "Fare"]];
 const DEDUCTIONS: [Money, string][] = [
     ["housing_levy", "Housing levy"], ["nssf", "NSSF"], ["shif", "SHIF"],
-    ["advance", "Advance"], ["savings", "Savings"], ["paye", "PAYE"],
+    ["advance", "Advance"], ["loan", "Loan"], ["savings", "Savings"], ["paye", "PAYE"],
 ];
+const MONEY = [...EARNINGS, ...DEDUCTIONS];
+const QUANTITIES: Quantity[] = ["days_worked", "sundays", "et_hours", "fare_days"];
+const RATES: Rate[] = ["daily_rate", "hour_rate", "fare_rate", "statutory_basic"];
 // The four parts of gross pay. Colours checked for colour-blind separation on this dark surface.
 const PARTS = [
     { key: "net", label: "Net pay", color: "#1baf7a" },
-    { key: "advance", label: "Advance", color: "#c98500" },
+    { key: "advance", label: "Advance & loan", color: "#c98500" },
     { key: "savings", label: "Savings", color: "#9085e9" },
     { key: "statutory", label: "Statutory", color: "#e0608f" },
 ] as const;
@@ -98,6 +105,10 @@ export default function PayrollPage() {
     const at = data.history.findIndex((m) => m.period === month);
     const now = data.history[at];
     const before = at > 0 ? data.history[at - 1] : undefined;
+    // A month with only a few lines entered would make the percentages meaningless.
+    const partial = !!before && !!now && before.people < now.people / 2;
+    const compare = partial ? undefined : before;
+    const gap = partial ? `${monthName(before!.period)} has only ${before!.people} ${before!.people === 1 ? "entry" : "entries"}` : undefined;
     const unpaid = rows.filter((r) => r.total > 0 && !r.paid_on).length;
     const flagged = rows.filter((r) => r.note);
     const open = rows.find((r) => r.entry_id === openId) ?? null;
@@ -166,15 +177,15 @@ export default function PayrollPage() {
 
             {/* Headline figures */}
             <section className="grid grid-cols-2 gap-y-4 border-y border-white/10 py-4 lg:grid-cols-4">
-                <Stat icon={Users} label="Total employees" value={String(rows.length)} now={now?.people} before={before?.people} />
+                <Stat icon={Users} label="Total employees" value={String(rows.length)} now={now?.people} before={compare?.people} note={gap} />
                 <Stat icon={UserX} label="Employees on leave" value={String(rows.filter((r) => r.status === "on_leave").length)} note={`${rows.filter((r) => r.status === "active").length} active`} />
-                <Stat icon={TrendingUp} label="Gross pay" value={ksh(totals.total ?? 0)} now={now?.gross} before={before?.gross} />
-                <Stat icon={Wallet} label="Net pay (amount due)" value={ksh(totals.amount_due ?? 0)} now={now?.net} before={before?.net} note={unpaid ? `${unpaid} not yet paid` : "all paid"} />
+                <Stat icon={TrendingUp} label="Gross pay" value={ksh(totals.total ?? 0)} now={now?.gross} before={compare?.gross} note={gap} />
+                <Stat icon={Wallet} label="Net pay (amount due)" value={ksh(totals.amount_due ?? 0)} now={now?.net} before={compare?.net} note={unpaid ? `${unpaid} not yet paid` : "all paid"} />
             </section>
 
             <div className="grid gap-3 xl:grid-cols-3 [&>*]:min-w-0">
                 <MonthlyChart history={data.history} period={month} onPick={setPeriod} />
-                <Split now={now} totals={totals} />
+                <Split now={now} rows={rows} />
             </div>
 
             <div className="grid gap-3 xl:grid-cols-3 [&>*]:min-w-0">
@@ -257,13 +268,12 @@ function MonthlyChart({ history, period, onPick }: { history: Month[]; period: s
     );
 }
 
-function Split({ now, totals }: { now?: Month; totals: Totals }) {
+function Split({ now, rows }: { now?: Month; rows: Row[] }) {
     const gross = now?.gross ?? 0;
     const R = 70, C = 2 * Math.PI * R;
     let start = 0;
-    // Savings / statutory entered for people with no pay this month aren't part of gross.
-    const outside = (totals.savings - (now?.savings ?? 0))
-        + (totals.nssf + totals.shif + totals.paye + totals.housing_levy - (now?.statutory ?? 0));
+    // Deductions entered for people with no pay this month aren't part of gross.
+    const outside = rows.filter((r) => r.total <= 0).reduce((s, r) => s + r.deductions, 0);
     return (
         <section className={card} data-testid="payroll-split">
             <h2 className="text-base font-semibold">Where the pay goes</h2>
@@ -293,7 +303,7 @@ function Split({ now, totals }: { now?: Month; totals: Totals }) {
                     </li>
                 ))}
             </ul>
-            {outside >= 100 && <p className="mt-3 text-[11px] text-white/45">Not included: {ksh(outside)} of savings and statutory amounts entered for people with no pay this month.</p>}
+            {outside >= 100 && <p className="mt-3 text-[11px] text-white/45">Not included: {ksh(outside)} of deductions entered for people with no pay this month.</p>}
         </section>
     );
 }
@@ -392,7 +402,7 @@ function Directory({ rows, totals, onOpen }: { rows: Row[]; totals: Totals; onOp
             ) : (
                 <>
                     <div className="mt-2 overflow-x-auto" data-testid="pay-sheet">
-                        <table className="w-full min-w-[1000px] text-xs">
+                        <table className="w-full min-w-[1150px] text-xs">
                             <thead>
                                 <tr className="text-right text-white/50">
                                     <th className="sticky left-0 z-10 bg-[#141415] py-2 pr-3 text-left font-medium">Name</th>
@@ -406,7 +416,12 @@ function Directory({ rows, totals, onOpen }: { rows: Row[]; totals: Totals; onOp
                                 {list.map((r) => (
                                     <tr key={r.entry_id} onClick={() => onOpen(r.entry_id)} className="cursor-pointer hover:bg-white/[.04]">
                                         <td className="sticky left-0 z-10 whitespace-nowrap bg-[#141415] py-2.5 pr-3 text-left font-semibold">{r.name}</td>
-                                        {EARNINGS.map(([k]) => <td key={k} className="px-2">{cell(r[k])}</td>)}
+                                        {EARNINGS.map(([k]) => (
+                                            <td key={k} className="px-2">
+                                                {cell(r[k])}
+                                                {r[k] > 0 && workings(r)[k] && <span className="block whitespace-nowrap text-[10px] text-white/40">{workings(r)[k]}</span>}
+                                            </td>
+                                        ))}
                                         <td className="px-2 font-semibold">{cell(r.total)}</td>
                                         {DEDUCTIONS.map(([k]) => <td key={k} className="px-2">{cell(r[k])}</td>)}
                                         <td className="px-2 font-semibold" style={{ color: MINT }}>{cell(r.amount_due)}</td>
@@ -433,7 +448,7 @@ function Directory({ rows, totals, onOpen }: { rows: Row[]; totals: Totals; onOp
 }
 
 function Deductions({ rows, totals }: { rows: Row[]; totals: Totals }) {
-    const icons: Partial<Record<Money, React.ElementType>> = { advance: Banknote, savings: PiggyBank };
+    const icons: Partial<Record<Money, React.ElementType>> = { advance: Banknote, loan: Banknote, savings: PiggyBank };
     return (
         <section className={card}>
             <div className="flex items-baseline justify-between gap-2">
@@ -488,38 +503,139 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
     return <label className="block"><span className="mb-1 block text-[11px] text-white/55">{label}</span>{children}</label>;
 }
 
-function MoneyInputs({ values, set }: { values: Record<string, string>; set: (k: string, v: string) => void }) {
-    const group = (title: string, fields: [Money, string][]) => (
-        <fieldset>
-            <legend className="mb-2 text-xs font-bold text-white/80">{title}</legend>
-            <div className="grid grid-cols-3 gap-2">
-                {fields.map(([k, l]) => (
-                    <Field key={k} label={l}>
-                        <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="0" value={values[k] ?? ""} onChange={(e) => set(k, e.target.value)} className={field} />
-                    </Field>
-                ))}
-            </div>
-        </fieldset>
+// Statutory deductions on a monthly basic figure, in cents (rates in parts per thousand).
+const PAYE_BANDS: [number, number][] = [[2_400_000, 100], [3_233_300, 250], [50_000_000, 300], [80_000_000, 325], [Infinity, 350]];
+function statutory(basic: number) {
+    const housing_levy = Math.round((basic * 15) / 1000);
+    const nssf = Math.round((Math.min(basic, 10_800_000) * 60) / 1000);
+    const shif = Math.max(Math.round((basic * 275) / 10000), 30_000);
+    const taxable = basic - housing_levy - nssf - shif;
+    let tax = 0, floor = 0;
+    for (const [top, rate] of PAYE_BANDS) {
+        tax += Math.max(0, Math.min(taxable, top) - floor) * rate;
+        floor = top;
+    }
+    return { housing_levy, nssf, shif, paye: Math.max(0, Math.round((tax - 240_000 * 1000) / 1000)) };
+}
+
+type Values = Record<string, string>;
+const exact = (cents: number) => (cents / 100).toLocaleString("en-KE", { maximumFractionDigits: 2 });
+const quantity = (text?: string) => (text === undefined || text === "" ? null : Number(text));
+
+// What the form adds up to. "auto" marks the amounts worked out from other fields.
+function work(v: Values) {
+    const amount = Object.fromEntries(MONEY.map(([k]) => [k, toCents(v[k])])) as Record<Money, number>;
+    const auto = new Set<Money>();
+    const put = (k: Money, cents: number) => { amount[k] = Math.round(cents); auto.add(k); };
+    const rate = toCents(v.daily_rate);
+    const days = quantity(v.days_worked), sundays = quantity(v.sundays), hours = quantity(v.et_hours), fares = quantity(v.fare_days);
+    if (rate && days !== null) put("wages", days * rate);
+    if (rate && sundays !== null) put("ot", sundays * rate * 2);
+    if (hours !== null) put("et", hours * toCents(v.hour_rate));
+    if (fares !== null) put("fare", fares * toCents(v.fare_rate));
+    const basic = toCents(v.statutory_basic);
+    if (basic) Object.entries(statutory(basic)).forEach(([k, c]) => put(k as Money, c));
+    const total = EARNINGS.reduce((s, [k]) => s + amount[k], 0);
+    const less = DEDUCTIONS.reduce((s, [k]) => s + amount[k], 0);
+    return { amount, auto, total, less, due: total ? Math.round((total - less) / 100) * 100 : 0 };
+}
+
+// The same sums written out, as on the pay slip.
+function workings(r: Row): Partial<Record<Money, string>> {
+    const out: Partial<Record<Money, string>> = {};
+    if (r.daily_rate && r.days_worked !== null) out.wages = `${r.days_worked} days × ${exact(r.daily_rate)}`;
+    if (r.daily_rate && r.sundays !== null) out.ot = `${r.sundays} Sun × ${exact(r.daily_rate)} × 2`;
+    if (r.et_hours !== null) out.et = `${r.et_hours} hrs × ${exact(r.hour_rate)}`;
+    if (r.fare_days !== null) out.fare = `${r.fare_days} days × ${exact(r.fare_rate)}`;
+    if (r.statutory_basic) {
+        const basic = exact(r.statutory_basic);
+        Object.assign(out, { housing_levy: `1.5% of ${basic}`, nssf: `6% of ${basic}`, shif: `2.75% of ${basic}`, paye: `on ${basic}, less 2,400 relief` });
+    }
+    return out;
+}
+
+const formValues = (row?: Row): Values => ({
+    ...Object.fromEntries(MONEY.map(([k]) => [k, fromCents(row?.[k] ?? 0)])),
+    ...Object.fromEntries(QUANTITIES.map((k) => [k, row?.[k] == null ? "" : String(row[k])])),
+    ...Object.fromEntries(RATES.map((k) => [k, fromCents(row?.[k] ?? 0)])),
+    ...(row ? {} : { hour_rate: "150", fare_rate: "200" }),
+});
+
+const formPayload = (v: Values) => ({
+    ...work(v).amount,
+    ...Object.fromEntries(QUANTITIES.map((k) => [k, quantity(v[k])])),
+    ...Object.fromEntries(RATES.map((k) => [k, toCents(v[k])])),
+});
+
+const STATUTORY: [Money, string][] = [["housing_levy", "Housing levy 1.5%"], ["nssf", "NSSF 6%"], ["shif", "SHIF 2.75%"], ["paye", "PAYE"]];
+
+/** The pay slip as a form: quantity × rate = amount, then what comes off. */
+function PayForm({ values, set }: { values: Values; set: (k: string, v: string) => void }) {
+    const w = work(values);
+    const input = (key: string, label: string, placeholder = "0") => (
+        <input type="number" inputMode="decimal" min="0" step="any" aria-label={label} placeholder={placeholder}
+            value={values[key] ?? ""} onChange={(e) => set(key, e.target.value)} className={`${field} min-w-0 !px-2`} />
     );
-    return <div className="space-y-3">{group("Earnings (KSh)", EARNINGS)}{group("Deductions (KSh)", DEDUCTIONS)}</div>;
+    // Worked-out amounts are shown; the rest can be typed straight in.
+    const result = (k: Money, label: string) => (w.auto.has(k)
+        ? <output aria-label={label} className="block min-w-0 rounded-xl bg-white/[.06] px-2 py-2 text-right text-sm font-semibold tabular-nums">{exact(w.amount[k])}</output>
+        : input(k, label));
+    const line = (title: string, money: Money, qty: Quantity, qtyLabel: string, rate: React.ReactNode) => (
+        <div>
+            <p className="mb-1 text-[11px] text-white/55">{title}</p>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1.25fr)] items-center gap-1.5">
+                {input(qty, qtyLabel, qtyLabel)}
+                <span className="text-xs text-white/40">×</span>
+                {rate}
+                <span className="text-xs text-white/40">=</span>
+                {result(money, `${title}: amount`)}
+            </div>
+        </div>
+    );
+    const legend = "mb-2 text-xs font-bold text-white/80";
+    return (
+        <div className="space-y-3">
+            <fieldset className="space-y-2">
+                <legend className={legend}>Earnings (KSh)</legend>
+                {line("Days worked × day rate", "wages", "days_worked", "Days", input("daily_rate", "Day rate", "Day rate"))}
+                {line("Sundays × day rate × 2 (O.T)", "ot", "sundays", "Sundays",
+                    <span className="block truncate px-1 text-center text-sm tabular-nums text-white/60">{exact(toCents(values.daily_rate) * 2)}</span>)}
+                {line("Extra-time hours × rate (E.T)", "et", "et_hours", "Hours", input("hour_rate", "Hour rate", "Rate"))}
+                {line("Fare days × rate", "fare", "fare_days", "Fare days", input("fare_rate", "Fare rate", "Rate"))}
+                <p className="flex justify-between border-t border-white/10 pt-2 text-sm font-semibold"><span>Gross</span><span className="tabular-nums">{exact(w.total)}</span></p>
+            </fieldset>
+            <fieldset>
+                <legend className={legend}>Less</legend>
+                <div className="grid grid-cols-3 gap-2">
+                    <Field label="Advance">{input("advance", "Advance")}</Field>
+                    <Field label="Loan">{input("loan", "Loan")}</Field>
+                    <Field label="Savings">{input("savings", "Savings")}</Field>
+                </div>
+            </fieldset>
+            <fieldset className="space-y-2">
+                <legend className={legend}>Statutory deductions</legend>
+                <Field label="Basic pay they are worked on (empty = type the amounts yourself)">{input("statutory_basic", "Statutory basic")}</Field>
+                <div className="grid grid-cols-2 gap-2">
+                    {STATUTORY.map(([k, l]) => <Field key={k} label={l}>{result(k, l)}</Field>)}
+                </div>
+            </fieldset>
+        </div>
+    );
 }
 
 function Person({ row, canEdit, onClose, onChanged }: { row: Row; canEdit: boolean; onClose: () => void; onChanged: () => void }) {
-    const money = [...EARNINGS, ...DEDUCTIONS];
-    const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(money.map(([k]) => [k, fromCents(row[k])])));
+    const [values, setValues] = useState<Values>(() => formValues(row));
     const [name, setName] = useState(row.name);
     const [phone, setPhone] = useState(row.phone ?? "");
     const [status, setStatus] = useState(row.status);
     const [paid, setPaid] = useState(!!row.paid_on);
     const [note, setNote] = useState(row.note ?? "");
 
-    const total = EARNINGS.reduce((s, [k]) => s + toCents(values[k]), 0);
-    const less = DEDUCTIONS.reduce((s, [k]) => s + toCents(values[k]), 0);
-    const due = total ? Math.round((total - less) / 100) * 100 : 0;
+    const { total, less, due } = work(values);
 
     const save = useMutation({
         mutationFn: () => payrollApi.updateEntry(row.entry_id, {
-            ...Object.fromEntries(money.map(([k]) => [k, toCents(values[k])])),
+            ...formPayload(values),
             name: name.trim(), phone: phone.trim(), status, paid, note: note.trim(),
         }),
         onSuccess: () => { toast.success("Saved"); onChanged(); onClose(); },
@@ -554,7 +670,7 @@ function Person({ row, canEdit, onClose, onChanged }: { row: Row; canEdit: boole
                 {slipButtons}
                 {canEdit ? (
                     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!name.trim()) { toast.error("Type the person's name"); return; } save.mutate(); }}>
-                        <MoneyInputs values={values} set={(k, v) => setValues((s) => ({ ...s, [k]: v }))} />
+                        <PayForm values={values} set={(k, v) => setValues((s) => ({ ...s, [k]: v }))} />
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                             <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={field} /></Field>
                             <Field label="Phone"><input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} inputMode="tel" className={field} /></Field>
@@ -577,8 +693,13 @@ function Person({ row, canEdit, onClose, onChanged }: { row: Row; canEdit: boole
                         </div>
                     </form>
                 ) : (
-                    <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-                        {money.map(([k, l]) => <div key={k} className="flex justify-between gap-2 border-b border-white/[.07] py-1"><dt className="text-white/55">{l}</dt><dd className="tabular-nums">{cell(row[k])}</dd></div>)}
+                    <dl className="text-sm">
+                        {MONEY.map(([k, l]) => (
+                            <div key={k} className="flex items-baseline justify-between gap-3 border-b border-white/[.07] py-1.5">
+                                <dt className="min-w-0 text-white/55">{l}{workings(row)[k] && <span className="block text-[11px] text-white/35">{workings(row)[k]}</span>}</dt>
+                                <dd className="shrink-0 tabular-nums">{cell(row[k])}</dd>
+                            </div>
+                        ))}
                     </dl>
                 )}
             </div>
@@ -589,11 +710,11 @@ function Person({ row, canEdit, onClose, onChanged }: { row: Row; canEdit: boole
 function AddPerson({ period, onClose, onChanged }: { period: string; onClose: () => void; onChanged: () => void }) {
     const [name, setName] = useState("");
     const [phone, setPhone] = useState("");
-    const [values, setValues] = useState<Record<string, string>>({});
+    const [values, setValues] = useState<Values>(() => formValues());
     const add = useMutation({
         mutationFn: () => payrollApi.addPerson({
             period, name: name.trim(), phone: phone.trim() || null,
-            ...Object.fromEntries([...EARNINGS, ...DEDUCTIONS].map(([k]) => [k, toCents(values[k])])),
+            ...formPayload(values),
         }),
         onSuccess: () => { toast.success(`${name.trim()} added`); onChanged(); onClose(); },
         onError: (e) => toast.error(errorText(e)),
@@ -605,7 +726,7 @@ function AddPerson({ period, onClose, onChanged }: { period: string; onClose: ()
                     <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className={field} autoFocus /></Field>
                     <Field label="Phone"><input value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} inputMode="tel" className={field} /></Field>
                 </div>
-                <MoneyInputs values={values} set={(k, v) => setValues((s) => ({ ...s, [k]: v }))} />
+                <PayForm values={values} set={(k, v) => setValues((s) => ({ ...s, [k]: v }))} />
                 <div className="flex justify-end"><button type="submit" disabled={add.isPending} className={mint}><UserPlus size={15} /> Add to payroll</button></div>
             </form>
         </Sheet>
@@ -626,7 +747,7 @@ function MonthDialog({ mode, current, latest, onClose, onDone }: {
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (value) run.mutate(); }}>
                 <p className="text-sm text-white/60">
                     {mode === "create"
-                        ? "Wages, housing levy, NSSF, SHIF, PAYE and savings are copied from the latest month. E.T, O.T and advance start at zero."
+                        ? "Day rates, loan, savings and statutory figures are copied from the latest month. Days, Sundays, extra time, fare and advance start at zero: open each person to fill them in."
                         : `File the ${monthName(current)} payroll under a different month.`}
                 </p>
                 <Field label="Month"><input type="month" value={value} onChange={(e) => setValue(e.target.value)} required className={field} /></Field>

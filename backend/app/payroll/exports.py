@@ -12,7 +12,8 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from app.payroll.models import DEDUCTIONS, EARNINGS, LABELS
+from app.payroll.models import (DEDUCTIONS, EARNINGS, LABELS, NSSF_CEILING, PAYE_BANDS, PAYE_RELIEF,
+                                SHIF_MINIMUM)
 
 INK = colors.HexColor("#14151a")
 GRID = colors.HexColor("#d0d3d8")
@@ -35,6 +36,25 @@ def _n(cents: int, dash: bool = True) -> str:
     return f"{cents / 100:,.0f}" if cents % 100 == 0 else f"{cents / 100:,.2f}"
 
 
+def _working(row: dict) -> dict:
+    """The sum behind each worked-out amount, written as on the pay slip."""
+    out = {}
+    if row["daily_rate"]:
+        if row["days_worked"] is not None:
+            out["wages"] = f"{row['days_worked']:g} days × {_n(row['daily_rate'], dash=False)}"
+        if row["sundays"] is not None:
+            out["ot"] = f"{row['sundays']:g} Sun × {_n(row['daily_rate'], dash=False)} × 2"
+    if row["et_hours"] is not None:
+        out["et"] = f"{row['et_hours']:g} hrs × {_n(row['hour_rate'], dash=False)}"
+    if row["fare_days"] is not None:
+        out["fare"] = f"{row['fare_days']:g} days × {_n(row['fare_rate'], dash=False)}"
+    if row["statutory_basic"]:
+        basic = _n(row["statutory_basic"])
+        out.update(housing_levy=f"1.5% of {basic}", nssf=f"6% of {basic}", shif=f"2.75% of {basic}",
+                   paye=f"on {basic}, less 2,400 relief")
+    return out
+
+
 def _styles(size=8):
     base = getSampleStyleSheet()["Normal"]
     cell = ParagraphStyle("c", parent=base, fontSize=size, leading=size + 2.5, textColor=INK)
@@ -52,11 +72,16 @@ def render_payroll_pdf(rows: list[dict], totals: dict, period: str) -> bytes:
     bold_n = ParagraphStyle("bn", parent=num, fontName="Helvetica-Bold")
     head = [Paragraph("Name", hdr), Paragraph("Phone", hdr)] + [Paragraph(LABELS[c], num_h) for c in COLUMNS]
     data = [head]
+    def amount(r, c, working):
+        small = f'<br/><font size="5.5" color="#6b7078">{working[c]}</font>' if c in working and c in EARNINGS and r[c] else ""
+        return Paragraph(_n(r[c]) + small, bold_n if c == "amount_due" else num)
+
     for r in rows:
+        working = _working(r)
         data.append([Paragraph(_esc(r["name"]), cell), Paragraph(_esc(r["phone"]), cell)]
-                    + [Paragraph(_n(r[c]), bold_n if c == "amount_due" else num) for c in COLUMNS])
+                    + [amount(r, c, working) for c in COLUMNS])
     data.append([Paragraph("TOTAL", bold), Paragraph("", cell)] + [Paragraph(_n(totals[c]), bold_n) for c in COLUMNS])
-    widths = [32, 21] + [17.5] * 3 + [19] + [16] * 6 + [20]
+    widths = [30, 20] + [19] * len(EARNINGS) + [19] + [16] * len(DEDUCTIONS) + [20]
     scale = (doc.width / mm) / sum(widths)
     table = Table(data, colWidths=[w * scale * mm for w in widths], repeatRows=1)
     table.setStyle(TableStyle([
@@ -84,11 +109,15 @@ def render_payslip_pdf(row: dict, period: str) -> bytes:
     bold_n = ParagraphStyle("bn", parent=num, fontName="Helvetica-Bold")
     title = ParagraphStyle("t", parent=cell, fontName="Helvetica-Bold", fontSize=15, leading=19)
 
+    working = _working(row)
+    small = ParagraphStyle("w", parent=cell, fontSize=8, textColor=colors.HexColor("#6b7078"))
+
     def block(heading, fields, total_label, total):
-        data = [[Paragraph(heading, hdr), Paragraph("KSh", num_h)]]
-        data += [[Paragraph(LABELS[f], cell), Paragraph(_n(row[f]), num)] for f in fields]
-        data.append([Paragraph(total_label, bold), Paragraph(_n(total, dash=False), bold_n)])
-        t = Table(data, colWidths=[doc.width * 0.62, doc.width * 0.38])
+        data = [[Paragraph(heading, hdr), Paragraph("Worked out", hdr), Paragraph("KSh", num_h)]]
+        data += [[Paragraph(LABELS[f], cell), Paragraph(working.get(f, ""), small), Paragraph(_n(row[f]), num)]
+                 for f in fields]
+        data.append([Paragraph(total_label, bold), "", Paragraph(_n(total, dash=False), bold_n)])
+        t = Table(data, colWidths=[doc.width * 0.30, doc.width * 0.47, doc.width * 0.23])
         t.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), INK), ("GRID", (0, 0), (-1, -1), 0.4, GRID),
             ("BACKGROUND", (0, -1), (-1, -1), SOFT), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
@@ -110,51 +139,78 @@ def render_payslip_pdf(row: dict, period: str) -> bytes:
     return buf.getvalue()
 
 
+def _paye_formula(taxable: str) -> str:
+    parts, floor = [], 0
+    for top, rate in PAYE_BANDS:
+        upper = taxable if top is None else f"MIN({taxable},{top / 100:g})"
+        parts.append(f"MAX(0,{upper}-{floor / 100:g})*{rate}")
+        floor = top
+    return f"=ROUND(MAX(0,{'+'.join(parts)}-{PAYE_RELIEF / 100:g}),2)"
+
+
 def render_payroll_excel(rows: list[dict], period: str) -> bytes:
-    """Same columns as the business's own sheet, with live formulas for Total,
-    Amount due and the TOTAL row so it can be edited in Excel."""
+    """The business's sheet with the inputs behind it and live formulas, so
+    changing the days or a rate in Excel works the pay out again."""
+    layout = (("name", "NAME"), ("phone", "Phone No"), ("days_worked", "Days"), ("daily_rate", "Day rate"),
+              ("sundays", "Sundays"), ("et_hours", "E.T hours"), ("hour_rate", "Hour rate"),
+              ("fare_days", "Fare days"), ("fare_rate", "Fare rate"), *((c, LABELS[c]) for c in EARNINGS),
+              ("total", LABELS["total"]), ("statutory_basic", "Statutory basic"),
+              *((c, LABELS[c]) for c in DEDUCTIONS), ("amount_due", LABELS["amount_due"]))
+    keys = [k for k, _ in layout]
+    col = {k: get_column_letter(i) for i, k in enumerate(keys, start=1)}
+    money = set(EARNINGS + DEDUCTIONS) | {"daily_rate", "hour_rate", "fare_rate", "statutory_basic",
+                                          "total", "amount_due"}
     wb = Workbook()
     ws = wb.active
     ws.title = month_label(period)[:31]
-    headers = ["NAME", "Phone No"] + [LABELS[c] for c in COLUMNS]
     ws.append([f"Printex Engineers - Payroll, {month_label(period)} (KSh)"])
     ws["A1"].font = Font(bold=True, size=14)
-    ws.append(headers)
-    side = Side(style="thin", color="BFBFBF")
-    border = Border(left=side, right=side, top=side, bottom=side)
-    col = {c: get_column_letter(i) for i, c in enumerate(("name", "phone") + COLUMNS, start=1)}
+    ws.append([label for _, label in layout])
     first = 3
     for i, r in enumerate(rows):
         n = first + i
-        line = [r["name"], r["phone"] or ""]
-        for c in COLUMNS:
-            if c == "total":
-                line.append(f"=SUM({col['et']}{n}:{col['wages']}{n})")
-            elif c == "amount_due":
-                line.append(f"=IF({col['total']}{n}=0,0,ROUND({col['total']}{n}-SUM({col['housing_levy']}{n}:{col['paye']}{n}),0))")
-            else:
-                line.append(r[c] / 100)
-        ws.append(line)
+        at = {k: f"{col[k]}{n}" for k in keys}
+        line = {k: (r[k] / 100 if k in money else r[k]) for k in keys if k not in ("total", "amount_due")}
+        line["phone"] = r["phone"] or ""
+        line["total"] = f"=SUM({at[EARNINGS[0]]}:{at[EARNINGS[-1]]})"
+        line["amount_due"] = (f"=IF({at['total']}=0,0,ROUND({at['total']}"
+                              f"-SUM({at[DEDUCTIONS[0]]}:{at[DEDUCTIONS[-1]]}),0))")
+        if r["daily_rate"] and r["days_worked"] is not None:
+            line["wages"] = f"={at['days_worked']}*{at['daily_rate']}"
+        if r["daily_rate"] and r["sundays"] is not None:
+            line["ot"] = f"={at['sundays']}*{at['daily_rate']}*2"
+        if r["et_hours"] is not None:
+            line["et"] = f"={at['et_hours']}*{at['hour_rate']}"
+        if r["fare_days"] is not None:
+            line["fare"] = f"={at['fare_days']}*{at['fare_rate']}"
+        if r["statutory_basic"]:
+            basic = at["statutory_basic"]
+            line["housing_levy"] = f"=ROUND({basic}*0.015,2)"
+            line["nssf"] = f"=ROUND(MIN({basic},{NSSF_CEILING / 100:g})*0.06,2)"
+            line["shif"] = f"=ROUND(MAX({basic}*0.0275,{SHIF_MINIMUM / 100:g}),2)"
+            line["paye"] = _paye_formula(f"({basic}-{at['housing_levy']}-{at['nssf']}-{at['shif']})")
+        ws.append([line[k] for k in keys])
         # Names and numbers are text even if they begin with "=" or "+".
         ws.cell(row=n, column=1).data_type = ws.cell(row=n, column=2).data_type = "s"
     last = first + len(rows) - 1
-    total_row = ["TOTAL", ""] + [f"=SUM({col[c]}{first}:{col[c]}{last})" if rows else 0 for c in COLUMNS]
-    ws.append(total_row)
-    for row in ws.iter_rows(min_row=2, max_row=ws.max_row, max_col=len(headers)):
-        for c in row:
+    summed = set(EARNINGS + DEDUCTIONS) | {"total", "amount_due"}
+    ws.append(["TOTAL" if k == "name" else (f"=SUM({col[k]}{first}:{col[k]}{last})" if k in summed else None)
+               for k in keys])
+    side = Side(style="thin", color="BFBFBF")
+    border = Border(left=side, right=side, top=side, bottom=side)
+    for row in ws.iter_rows(min_row=2, max_row=ws.max_row, max_col=len(keys)):
+        for c, key in zip(row, keys):
             c.border = border
-            if c.column > 2 and c.row > 2:
+            if key in money and c.row > 2:
                 c.number_format = '#,##0.00;-#,##0.00;"-"'
-    for c in ws[2]:
+    for c, key in zip(ws[2], keys):
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", start_color="14151A", end_color="14151A")
-        c.alignment = Alignment(horizontal="left" if c.column <= 2 else "right")
+        c.alignment = Alignment(horizontal="left" if key in ("name", "phone") else "right")
     for c in ws[ws.max_row]:
         c.font = Font(bold=True)
-    ws.column_dimensions["A"].width = 24
-    ws.column_dimensions["B"].width = 14
-    for i in range(3, len(headers) + 1):
-        ws.column_dimensions[get_column_letter(i)].width = 14
+    for i, key in enumerate(keys, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = 24 if key == "name" else 14 if key == "phone" else 12
     ws.freeze_panes = "C3"
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0

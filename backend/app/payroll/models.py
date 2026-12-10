@@ -1,22 +1,85 @@
-"""Payroll tables (created by migrations/024_payroll.sql). Money in KSh cents."""
-import uuid
+"""
+Payroll tables (migrations 024 and 025) and the pay calculation. Money in KSh cents.
 
-from sqlalchemy import BigInteger, Column, Date, ForeignKey, Integer, String, UniqueConstraint, text
+A pay line follows the business's own pay slip:
+  wages = days worked x day rate          O.T  = Sundays x day rate x 2
+  E.T   = extra-time hours x hour rate    fare = fare days x fare rate
+then less advance, loan, savings and the statutory deductions.
+"""
+import uuid
+from decimal import ROUND_HALF_UP, Decimal
+
+from sqlalchemy import BigInteger, Column, Date, ForeignKey, Integer, Numeric, String, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
 from app.database import Base
 
-EARNINGS = ("et", "ot", "wages")
-DEDUCTIONS = ("housing_levy", "nssf", "shif", "advance", "savings", "paye")
+EARNINGS = ("et", "ot", "wages", "fare")
+DEDUCTIONS = ("housing_levy", "nssf", "shif", "advance", "loan", "savings", "paye")
 MONEY_FIELDS = EARNINGS + DEDUCTIONS
+QUANTITIES = ("days_worked", "sundays", "et_hours", "fare_days")
+RATES = ("daily_rate", "hour_rate", "fare_rate", "statutory_basic")
+HOUR_RATE = 15_000   # KSh 150
+FARE_RATE = 20_000   # KSh 200
 
 # The business's own column headings, in the order of its pay sheet.
 LABELS = {
-    "et": "E.T", "ot": "O.T", "wages": "Wages", "total": "Total", "housing_levy": "Housing levy",
-    "nssf": "NSSF", "shif": "SHIF", "advance": "Advance", "savings": "Savings", "paye": "PAYE",
-    "amount_due": "Amount due",
+    "et": "E.T", "ot": "O.T", "wages": "Wages", "fare": "Fare", "total": "Total",
+    "housing_levy": "Housing levy", "nssf": "NSSF", "shif": "SHIF", "advance": "Advance",
+    "loan": "Loan", "savings": "Savings", "paye": "PAYE", "amount_due": "Amount due",
 }
+
+# Statutory rates (monthly). PAYE bands are (upper limit in cents, rate).
+HOUSING_RATE = Decimal("0.015")
+NSSF_RATE = Decimal("0.06")
+NSSF_CEILING = 10_800_000        # KSh 108,000, the upper earnings limit from Feb 2026
+SHIF_RATE = Decimal("0.0275")
+SHIF_MINIMUM = 30_000            # KSh 300
+PAYE_RELIEF = 240_000            # KSh 2,400
+PAYE_BANDS = ((2_400_000, Decimal("0.10")), (3_233_300, Decimal("0.25")), (50_000_000, Decimal("0.30")),
+              (80_000_000, Decimal("0.325")), (None, Decimal("0.35")))
+
+
+def _cents(value: Decimal) -> int:
+    return int(value.quantize(Decimal("1"), ROUND_HALF_UP))
+
+
+def statutory(basic: int) -> dict:
+    """Housing levy, NSSF, SHIF and PAYE on a monthly basic figure. PAYE is on
+    the basic after the other three, less personal relief."""
+    b = Decimal(basic)
+    housing = _cents(b * HOUSING_RATE)
+    nssf = _cents(min(b, Decimal(NSSF_CEILING)) * NSSF_RATE)
+    shif = max(_cents(b * SHIF_RATE), SHIF_MINIMUM)
+    taxable = b - housing - nssf - shif
+    tax, floor = Decimal(0), Decimal(0)
+    for top, rate in PAYE_BANDS:
+        ceiling = taxable if top is None else min(taxable, Decimal(top))
+        if ceiling > floor:
+            tax += (ceiling - floor) * rate
+        floor = ceiling if top is None else Decimal(top)
+    return {"housing_levy": housing, "nssf": nssf, "shif": shif, "paye": max(0, _cents(tax - PAYE_RELIEF))}
+
+
+def calculate(entry) -> None:
+    """Writes the worked-out amounts onto a line. A quantity of None leaves that
+    amount as typed; so does a day rate or statutory basic of zero."""
+    def times(quantity, rate):
+        return _cents(Decimal(str(quantity)) * Decimal(rate))
+
+    if entry.daily_rate:
+        if entry.days_worked is not None:
+            entry.wages = times(entry.days_worked, entry.daily_rate)
+        if entry.sundays is not None:
+            entry.ot = times(entry.sundays, entry.daily_rate * 2)
+    if entry.et_hours is not None:
+        entry.et = times(entry.et_hours, entry.hour_rate)
+    if entry.fare_days is not None:
+        entry.fare = times(entry.fare_days, entry.fare_rate)
+    if entry.statutory_basic:
+        for field, value in statutory(entry.statutory_basic).items():
+            setattr(entry, field, value)
 
 
 def _id():
@@ -48,12 +111,22 @@ class PayrollEntry(Base):
     et = _money()
     ot = _money()
     wages = _money()
+    fare = _money()
     housing_levy = _money()
     nssf = _money()
     shif = _money()
     advance = _money()
+    loan = _money()
     savings = _money()
     paye = _money()
+    days_worked = Column(Numeric(5, 2), nullable=True)
+    daily_rate = _money()
+    sundays = Column(Numeric(4, 2), nullable=True)
+    et_hours = Column(Numeric(6, 2), nullable=True)
+    hour_rate = Column(BigInteger, nullable=False, default=HOUR_RATE, server_default=str(HOUR_RATE))
+    fare_days = Column(Numeric(5, 2), nullable=True)
+    fare_rate = Column(BigInteger, nullable=False, default=FARE_RATE, server_default=str(FARE_RATE))
+    statutory_basic = _money()
     paid_on = Column(Date, nullable=True)
     note = Column(String(300), nullable=True)
 
@@ -61,11 +134,14 @@ class PayrollEntry(Base):
 
 
 def figures(entry: PayrollEntry) -> dict:
-    """Cents for every column, plus the two the sheet derives:
-    total = E.T + O.T + wages; amount due = total less all deductions, to the
+    """Every amount in cents and the inputs behind it, plus what the sheet
+    derives: total = earnings; amount due = total less all deductions, to the
     whole shilling. Someone with no pay this month is due nothing (not a
     negative amount), which is how the business's sheet shows it."""
-    out = {f: int(getattr(entry, f) or 0) for f in MONEY_FIELDS}
+    out = {f: int(getattr(entry, f) or 0) for f in MONEY_FIELDS + RATES}
+    for f in QUANTITIES:
+        value = getattr(entry, f)
+        out[f] = None if value is None else float(value)
     out["total"] = sum(out[f] for f in EARNINGS)
     out["deductions"] = sum(out[f] for f in DEDUCTIONS)
     net = out["total"] - out["deductions"]

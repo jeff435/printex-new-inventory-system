@@ -15,8 +15,8 @@ from app.auth.models import User
 from app.core.deps import require_director, require_secretary
 from app.database import get_db
 from app.payroll import exports
-from app.payroll.models import (DEDUCTIONS, EARNINGS, MONEY_FIELDS, PayrollEmployee, PayrollEntry,
-                                figures)
+from app.payroll.models import (FARE_RATE, HOUR_RATE, MONEY_FIELDS, QUANTITIES, RATES, PayrollEmployee,
+                                PayrollEntry, calculate, figures)
 
 router = APIRouter(prefix="/payroll", tags=["Payroll"])
 
@@ -78,7 +78,7 @@ async def get_payroll(
         t = _totals(month)
         paid_rows = [r for r in month if r["total"] > 0]
         # Net + advance + savings + statutory = gross, so only people with pay count.
-        advance = sum(r["advance"] for r in paid_rows)
+        advance = sum(r["advance"] + r["loan"] for r in paid_rows)
         savings = sum(r["savings"] for r in paid_rows)
         history.append({
             "period": p, "people": len(month), "gross": t["total"], "net": t["amount_due"],
@@ -96,8 +96,9 @@ class PeriodIn(BaseModel):
 
 @router.post("/periods", status_code=201)
 async def create_period(body: PeriodIn, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
-    """Start a month from the latest one: regular figures are carried over,
-    this month's extras (E.T, O.T, advance) start at zero."""
+    """Start a month from the latest one. Rates, loan repayment, savings and the
+    statutory basic are carried over; days, Sundays, extra time, fare and
+    advance start at zero. A fixed wage (no day rate) is carried over as it is."""
     periods = await _periods(db)
     if body.period in periods:
         raise HTTPException(status_code=409, detail="That month already has a payroll.")
@@ -109,8 +110,16 @@ async def create_period(body: PeriodIn, db: AsyncSession = Depends(get_db), _: U
     for e in await _entries(db, source):
         if e.employee.status == "left":
             continue
-        db.add(PayrollEntry(employee_id=e.employee_id, period=body.period, wages=e.wages, housing_levy=e.housing_levy,
-                            nssf=e.nssf, shif=e.shif, savings=e.savings, paye=e.paye))
+        by_day = bool(e.daily_rate)
+        line = PayrollEntry(
+            employee_id=e.employee_id, period=body.period,
+            daily_rate=e.daily_rate, hour_rate=e.hour_rate, fare_rate=e.fare_rate,
+            days_worked=0 if by_day else None, sundays=0 if by_day else None,
+            wages=0 if by_day else e.wages, statutory_basic=e.statutory_basic,
+            housing_levy=e.housing_levy, nssf=e.nssf, shif=e.shif, paye=e.paye,
+            loan=e.loan, savings=e.savings)
+        calculate(line)
+        db.add(line)
         made += 1
     await db.commit()
     return {"period": body.period, "people": made, "copied_from": source}
@@ -142,12 +151,22 @@ class Figures(BaseModel):
     et: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     ot: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     wages: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
+    fare: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     housing_levy: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     nssf: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     shif: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     advance: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
+    loan: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     savings: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     paye: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
+    days_worked: Optional[float] = Field(None, ge=0, le=31)
+    sundays: Optional[float] = Field(None, ge=0, le=5)
+    et_hours: Optional[float] = Field(None, ge=0, le=744)
+    fare_days: Optional[float] = Field(None, ge=0, le=31)
+    daily_rate: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
+    hour_rate: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
+    fare_rate: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
+    statutory_basic: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
 
 
 class EntryUpdate(Figures):
@@ -169,9 +188,13 @@ async def _entry_or_404(db: AsyncSession, entry_id: str) -> PayrollEntry:
 async def update_entry(entry_id: str, body: EntryUpdate, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
     e = await _entry_or_404(db, entry_id)
     sent = body.model_dump(exclude_unset=True)
-    for f in MONEY_FIELDS:
+    for f in MONEY_FIELDS + RATES:
         if sent.get(f) is not None:
             setattr(e, f, sent[f])
+    for f in QUANTITIES:        # null is meaningful: the amount is typed by hand
+        if f in sent:
+            setattr(e, f, sent[f])
+    calculate(e)
     if sent.get("paid") is not None:
         e.paid_on = (e.paid_on or date.today()) if sent["paid"] else None
     if "note" in sent:
@@ -202,8 +225,13 @@ async def add_person(body: NewPerson, db: AsyncSession = Depends(get_db), _: Use
     person = PayrollEmployee(name=name, phone=(body.phone or "").strip() or None, sort_order=last + 1)
     db.add(person)
     await db.flush()
-    db.add(PayrollEntry(employee_id=person.id, period=body.period,
-                        **{f: getattr(body, f) or 0 for f in MONEY_FIELDS}))
+    values = {f: getattr(body, f) or 0 for f in MONEY_FIELDS + RATES}
+    values["hour_rate"] = HOUR_RATE if body.hour_rate is None else body.hour_rate
+    values["fare_rate"] = FARE_RATE if body.fare_rate is None else body.fare_rate
+    line = PayrollEntry(employee_id=person.id, period=body.period, **values,
+                        **{f: getattr(body, f) for f in QUANTITIES})
+    calculate(line)
+    db.add(line)
     await db.commit()
     return {"employee_id": person.id}
 

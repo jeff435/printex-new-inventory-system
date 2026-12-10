@@ -11,6 +11,8 @@ from reportlab.platypus import (
 )
 from reportlab.lib.enums import TA_RIGHT
 
+from app.analytics.exchange_rate import to_kes
+
 NAVY = colors.HexColor("#14151a")
 GREEN = colors.HexColor("#2f8f4e")
 RED = colors.HexColor("#c0392b")
@@ -141,7 +143,7 @@ def render_stock_status_pdf(report) -> bytes:
     return buf.getvalue()
 
 
-def render_summary_pdf(summary) -> bytes:
+def render_summary_pdf(summary, usd_to_kes=None) -> bytes:
     """summary: app.analytics.schemas.AnalyticsSummary — the overview page's
     headline figures (stock position, goods received, sales, expenses,
     purchases, net movement, pending payments), as one printable sheet."""
@@ -167,6 +169,8 @@ def render_summary_pdf(summary) -> bytes:
         ["Low stock parts", str(summary.low_stock_parts)],
         ["Out of stock parts", str(summary.out_of_stock_parts)],
         ["Stock value at cost (USD)", f"${float(summary.total_stock_cost_usd):,.2f}"],
+        *([[f"Stock value at cost in KES (at {float(usd_to_kes):,.2f} per USD)",
+            kes(to_kes(summary.total_stock_cost_usd, usd_to_kes))]] if usd_to_kes else []),
         ["Potential sales at selling price", kes(summary.total_stock_value)],
         ["Stocked parts with no buying / selling price", f"{summary.unpriced_cost_items} / {summary.unpriced_sales_items}"],
         ["Goods received (qty)", str(summary.goods_received_qty)],
@@ -304,7 +308,7 @@ def render_customer_purchases_pdf(rows) -> bytes:
     return buf.getvalue()
 
 
-def render_category_value_pdf(rows) -> bytes:
+def render_category_value_pdf(rows, usd_to_kes=None) -> bytes:
     """rows: list of app.analytics.schemas.CategoryValueRow — current stock
     value by category, mirroring the register's summary-by-column table."""
     buf = io.BytesIO()
@@ -323,13 +327,17 @@ def render_category_value_pdf(rows) -> bytes:
     ]]
     total_items = total_qty = no_cost = no_sell = 0
     total_usd = total_kes = Decimal("0")
+
+    def in_kes(usd):  # the shilling figure, printed under the dollar one
+        return f"<br/><font size='7' color='#6b7078'>KES {to_kes(usd, usd_to_kes):,.0f}</font>" if usd_to_kes else ""
+
     for r in rows:
         data.append([
             Paragraph(_esc(r.register_column or ""), cell),
             Paragraph(_esc(r.category_name), cell),
             Paragraph(str(r.line_items), num),
             Paragraph(str(r.total_qty), num),
-            Paragraph(f"{float(r.stock_value_usd):,.2f}", num),
+            Paragraph(f"{float(r.stock_value_usd):,.2f}{in_kes(r.stock_value_usd)}", num),
             Paragraph(f"{float(r.potential_sales_kes):,.2f}", num),
             Paragraph(str(r.unpriced_cost_items), num),
             Paragraph(str(r.unpriced_sales_items), num),
@@ -347,7 +355,7 @@ def render_category_value_pdf(rows) -> bytes:
         data.append([
             Paragraph("", hdr), Paragraph("<b>TOTAL</b>", hdr), Paragraph(f"<b>{total_items}</b>", num_hdr),
             Paragraph(f"<b>{total_qty}</b>", num_hdr),
-            Paragraph(f"<b>{float(total_usd):,.2f}</b>", num_hdr),
+            Paragraph(f"<b>{float(total_usd):,.2f}</b>{in_kes(total_usd)}", num_hdr),
             Paragraph(f"<b>{float(total_kes):,.2f}</b>", num_hdr),
             Paragraph(f"<b>{no_cost}</b>", num_hdr), Paragraph(f"<b>{no_sell}</b>", num_hdr),
         ])
@@ -368,6 +376,7 @@ def render_category_value_pdf(rows) -> bytes:
         story.append(Spacer(1, 6))
         story.append(Paragraph(
             "Stock value at cost = quantity x buying price (USD). Potential sales = quantity x selling price (KES). "
+            + (f"The KES figure under each cost is converted at {float(usd_to_kes):,.2f} KES per USD. " if usd_to_kes else "") +
             "Parts counted under \"No Buying / Selling Price\" are on the shelf but have no price recorded, so they add nothing to that column.", small))
 
     doc.build(story)

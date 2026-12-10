@@ -236,6 +236,9 @@ export const analyticsApi = {
     api.get("/analytics/summary", { params }),
   stockStatus: (params?: Record<string, unknown>) =>
     api.get("/analytics/stock-status", { params }),
+  // Shillings per US dollar - display conversion of buying prices only.
+  exchangeRate: () => api.get("/analytics/exchange-rate"),
+  setExchangeRate: (rate: number) => api.put("/analytics/exchange-rate", { rate }),
   demand: (params?: Record<string, unknown>) =>
     api.get("/analytics/demand", { params }),
   demandExcelBlob: (params?: Record<string, unknown>) =>

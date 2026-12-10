@@ -14,6 +14,8 @@ import {
 } from "recharts";
 import toast from "react-hot-toast";
 import DemandAnalytics from "@/components/admin/DemandAnalytics";
+import UsdRateControl from "@/components/admin/UsdRateControl";
+import { kshFromUsd, useUsdRate } from "@/lib/usdRate";
 
 // ── Date range helpers ───────────────────────────────────────────────────────
 // Server expects ISO datetimes; "start" is midnight N days ago, "end" is now.
@@ -107,6 +109,7 @@ function DirectorAnalytics() {
 
     const { start, end } = useMemo(() => rangeToDates(RANGES[rangeLabel]), [rangeLabel]);
 
+    const usdRate = useUsdRate();
     const { data: summary, isLoading: summaryLoading, isError: summaryError } = useQuery({
         queryKey: ["analytics-summary", start, end],
         queryFn: () => analyticsApi.summary({ start, end }).then((r) => r.data),
@@ -389,6 +392,9 @@ function DirectorAnalytics() {
                 })}
             </div>
 
+            {/* The rate used to show dollar costs in shillings */}
+            <div className="flex justify-end print:hidden"><UsdRateControl /></div>
+
             {/* KPI Cards — always visible, real data from /analytics/summary */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print:grid-cols-2 print:gap-3">
                 {/* What the stock cost (qty x buying price, USD) is the value of the
@@ -398,6 +404,7 @@ function DirectorAnalytics() {
                     label="Total Stock Value at Cost"
                     unit="USD"
                     value={summaryLoading ? null : `$${Number(summary?.total_stock_cost_usd ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    converted={usdRate === undefined ? undefined : `≈ ${kshFromUsd(summary?.total_stock_cost_usd ?? 0, usdRate)}`}
                     icon={<Warehouse size={16} />}
                     color="blue"
                     sub={summaryLoading ? "" : `Quantity x buying price · ${summary?.total_parts ?? 0} parts${(summary?.unpriced_cost_items ?? 0) > 0 ? ` · ${summary.unpriced_cost_items} stocked parts have no buying price` : ""}`}
@@ -572,7 +579,9 @@ function DirectorAnalytics() {
                                             <td className="px-5 py-2.5 font-semibold">{c.category_name}</td>
                                             <td className="px-5 py-2.5 text-right">{c.line_items}</td>
                                             <td className="px-5 py-2.5 text-right">{c.total_qty}</td>
-                                            <td className="px-5 py-2.5 text-right">${Number(c.stock_value_usd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                            <td className="px-5 py-2.5 text-right">${Number(c.stock_value_usd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                <span className="block text-[11px] text-gray-400">{kshFromUsd(c.stock_value_usd, usdRate)}</span>
+                                            </td>
                                             <td className="px-5 py-2.5 text-right font-semibold">{kes(c.potential_sales_kes)}</td>
                                             <td className={`px-5 py-2.5 text-right ${c.unpriced_cost_items ? "text-amber-700 font-medium" : "text-gray-300"}`}>{c.unpriced_cost_items || "-"}</td>
                                             <td className={`px-5 py-2.5 text-right ${c.unpriced_sales_items ? "text-amber-700 font-medium" : "text-gray-300"}`}>{c.unpriced_sales_items || "-"}</td>
@@ -598,6 +607,9 @@ function DirectorAnalytics() {
                                             ${stockValue
                                                 .reduce((t: number, c: any) => t + Number(c.stock_value_usd ?? 0), 0)
                                                 .toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            <span className="block text-[11px] font-semibold text-gray-500">
+                                                {kshFromUsd(stockValue.reduce((t: number, c: any) => t + Number(c.stock_value_usd ?? 0), 0), usdRate)}
+                                            </span>
                                         </td>
                                         <td className="px-5 py-3 text-right">
                                             {kes(stockValue.reduce((t: number, c: any) => t + Number(c.potential_sales_kes ?? 0), 0))}
@@ -779,8 +791,9 @@ const KPI_COLORS: Record<string, string> = {
 };
 
 function KpiCard({
-    label, value, icon, color, sub, unit,
+    label, value, icon, color, sub, unit, converted,
 }: {
+    converted?: string;
     unit?: "USD" | "KES";
     label: string;
     value: string | null;
@@ -808,6 +821,7 @@ function KpiCard({
             ) : (
                 <p className="text-xl font-bold text-gray-900">{value}</p>
             )}
+            {converted && value !== null && <p className="text-base font-semibold text-emerald-700">{converted}</p>}
             {sub && <p className="text-xs text-gray-500 mt-1">{sub}</p>}
         </div>
     );

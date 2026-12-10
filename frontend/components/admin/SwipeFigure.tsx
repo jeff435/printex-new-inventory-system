@@ -11,6 +11,8 @@ export type Slide = {
     badge?: string;
     // Which currency the headline figure is in - shown as a coloured chip.
     unit?: "USD" | "KES";
+    // The same money in the other currency, shown right under the figure.
+    converted?: string;
     sub: string;
     trend?: { delta: number; text: string };
 };
@@ -64,6 +66,9 @@ export default function SwipeFigure({ slides, loading, onActivate, testId = "swi
                                     {sl.value}
                                     {sl.badge && <span className="ml-2 align-middle text-[11px] font-medium text-emerald-400">{sl.badge}</span>}
                                 </p>
+                            )}
+                            {sl.converted && !loading && (
+                                <p className="mt-1.5 text-[19px] font-semibold leading-tight text-lime-200">{sl.converted}</p>
                             )}
                             <p className="mt-1.5 text-[11px] text-white/70">{sl.sub}</p>
                             {sl.trend && !loading && (

@@ -15,6 +15,7 @@ import { useAuthStore } from "@/stores";
 import PartThumb from "@/components/admin/PartThumb";
 import OverviewSections from "@/components/admin/OverviewSections";
 import SwipeFigure, { type Slide } from "@/components/admin/SwipeFigure";
+import { kshFromUsd, useUsdRate } from "@/lib/usdRate";
 
 // ── formatting ──────────────────────────────────────────────────────────────
 // Every money figure from /analytics/dashboard is already whole shillings /
@@ -109,6 +110,7 @@ export default function AdminOverviewPage() {
     });
 
     const privileged: boolean = !!data?.privileged;
+    const usdRate = useUsdRate(privileged);
     const parts = data?.parts;
     const proforma = data?.proforma;
     const money = data?.money;
@@ -148,6 +150,7 @@ export default function AdminOverviewPage() {
             label: "Stock value at cost",
             unit: "USD" as const,
             value: usdExact(money?.stock_cost_usd),
+            converted: usdRate === undefined ? undefined : `≈ ${kshFromUsd(money?.stock_cost_usd, usdRate)}`,
             sub: "What the stock on the shelf cost to buy",
         }] : []),
     ];
@@ -401,7 +404,12 @@ export default function AdminOverviewPage() {
                                                 </Link>
                                             </td>
                                             <td className="py-2.5 text-right font-semibold tabular-nums">{nf.format(p.quantity_on_hand)}</td>
-                                            {privileged && <td className="py-2.5 text-right tabular-nums text-[#6b7078]">${p.buying_price_usd?.toFixed(2)}</td>}
+                                            {privileged && (
+                                                <td className="py-2.5 text-right tabular-nums text-[#6b7078]">
+                                                    {p.buying_price_usd == null ? "—" : `$${p.buying_price_usd.toFixed(2)}`}
+                                                    {p.buying_price_usd != null && <span className="block text-[11px] text-[#9ca0a8]">{kshFromUsd(p.buying_price_usd, usdRate)}</span>}
+                                                </td>
+                                            )}
                                             {privileged && <td className="py-2.5 text-right tabular-nums">{kes(p.price_kes)}</td>}
                                             <td className="py-2.5 text-right">
                                                 <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${STOCK_STYLE[p.stock_status]?.cls}`}>{STOCK_STYLE[p.stock_status]?.label}</span>

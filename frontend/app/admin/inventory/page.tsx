@@ -6,6 +6,7 @@ import { useAdminBranchStore, useAuthStore } from "@/stores";
 import toast from "react-hot-toast";
 import PartThumb from "@/components/admin/PartThumb";
 import InventoryAnalytics from "@/components/admin/InventoryAnalytics";
+import { kshFromUsd, useUsdRate } from "@/lib/usdRate";
 import { Search, Plus, Minus, Printer, FileSpreadsheet, Loader2, Check, ChevronLeft, ChevronRight } from "lucide-react";
 
 type StockStatus = "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
@@ -158,6 +159,7 @@ export default function AdminInventoryPage() {
     const { selectedBranchId } = useAdminBranchStore();
     const role = useAuthStore((s) => s.user?.role);
     const showUsd = role === "super_admin" || role === "director";
+    const usdRate = useUsdRate(showUsd);
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState("all");
     // "" = every category, "A".."Z" = one register category, "other" = older price-list parts.
@@ -489,6 +491,7 @@ export default function AdminInventoryPage() {
                         <span className="flex items-center gap-1.5">
                             <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">USD</span>
                             <b className="text-[#14151a]">${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(current.cost_usd)}</b> at cost
+                            {usdRate !== undefined && <span className="font-semibold text-emerald-700">≈ {kshFromUsd(current.cost_usd, usdRate)}</span>}
                         </span>
                     )}
                 </div>
@@ -564,6 +567,12 @@ export default function AdminInventoryPage() {
                                                 {showUsd && item.product?.buying_price_usd != null && item.product.buying_price_usd > 0 && (
                                                     <span className="ml-2 text-xs font-extrabold text-orange-500" title="Buying price in US dollars">
                                                         ${(item.product.buying_price_usd / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                                                        {/^met(re|er)s?$/i.test(item.product?.unit ?? "") ? " / m" : ""}
+                                                    </span>
+                                                )}
+                                                {showUsd && usdRate !== undefined && item.product?.buying_price_usd != null && item.product.buying_price_usd > 0 && (
+                                                    <span className="block text-[11px] text-gray-500" title="Buying price converted to shillings">
+                                                        buy ≈ {kshFromUsd(item.product.buying_price_usd / 100, usdRate)}
                                                         {/^met(re|er)s?$/i.test(item.product?.unit ?? "") ? " / m" : ""}
                                                     </span>
                                                 )}

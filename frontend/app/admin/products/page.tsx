@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import PartThumb, { imageItems, imageLabel } from "@/components/admin/PartThumb";
+import { kshFromUsd, useUsdRate } from "@/lib/usdRate";
 
 const INK = "#14151a";
 const ACCENT = "#ff3d00";
@@ -88,6 +89,7 @@ function PartDrawer({
     onAddToPi: (p: any) => void; onToggle: (p: any) => void;
 }) {
     const [active, setActive] = useState(0);
+    const usdRate = useUsdRate(canSeeCost);
     const { data: p, isLoading } = useQuery({
         queryKey: ["admin-product", partId],
         queryFn: () => api.get(`/products/${partId}`).then((r) => r.data),
@@ -172,6 +174,7 @@ function PartDrawer({
                                     <div className="text-right">
                                         <p className="text-xs text-white/60">Buying cost</p>
                                         <p className="text-base font-semibold">${(p.buying_price_usd / 100).toLocaleString()}</p>
+                                        <p className="text-xs text-white/70">{usdRate !== undefined && `≈ ${kshFromUsd(p.buying_price_usd / 100, usdRate)}`}</p>
                                     </div>
                                 )}
                             </div>

@@ -23,6 +23,8 @@ import { useAdminBranchStore } from "@/stores";
 import PartThumb from "@/components/admin/PartThumb";
 import DemandAnalytics from "@/components/admin/DemandAnalytics";
 import SwipeFigure, { type Slide } from "@/components/admin/SwipeFigure";
+import UsdRateControl from "@/components/admin/UsdRateControl";
+import { kshFromUsd, useUsdRate } from "@/lib/usdRate";
 
 const INK = "#14151a";
 const LAV = "#d8d3f5";
@@ -216,16 +218,18 @@ export default function StockAnalyticsPage() {
     // The server adds the rows up (counts.value_kes / cost_usd); the local sum is only a fallback.
     const valueKes = Number(c.value_kes ?? items.reduce((s, p) => s + Number(p.stock_value_kes ?? 0), 0));
     const costUsd = Number(c.cost_usd ?? items.reduce((s, p) => s + Number(p.stock_cost_usd ?? 0), 0));
+    const usdRate = useUsdRate(showPrice);
+    const costKsh = usdRate === undefined ? undefined : `≈ ${kshFromUsd(costUsd, usdRate)}`;
     const blackSlides: Slide[] = [
         { label: "Total parts", value: nf.format(c.total), badge: `${nf.format(c.in_stock)} in stock`, sub: `${nf.format(c.units)} units on hand` },
         showPrice
             ? { label: "Stock value at selling price", unit: "KES", value: kes(valueKes), sub: `${nf.format(c.units)} units · what the stock sells for` }
             : { label: "Units on hand", value: nf.format(c.units), sub: `across ${nf.format(c.total)} parts` },
-        ...(showPrice ? [{ label: "Stock value at cost", unit: "USD" as const, value: usdExact(costUsd), sub: `${nf.format(c.units)} units · what the stock cost to buy` }] : []),
+        ...(showPrice ? [{ label: "Stock value at cost", unit: "USD" as const, value: usdExact(costUsd), converted: costKsh, sub: `${nf.format(c.units)} units · what the stock cost to buy` }] : []),
     ];
     const purpleSlides: Slide[] = showPrice
         ? [
-            { label: "Total stock value at cost", unit: "USD", value: usdExact(costUsd), sub: `${nf.format(c.units)} units · quantity x buying price` },
+            { label: "Total stock value at cost", unit: "USD", value: usdExact(costUsd), converted: costKsh, sub: `${nf.format(c.units)} units · quantity x buying price` },
             { label: "Total stock value at selling price", unit: "KES", value: kes(valueKes), sub: `${nf.format(c.units)} units · quantity x selling price` },
         ]
         : [{ label: "Units on hand", value: nf.format(c.units), sub: `across ${nf.format(c.total)} parts` }];
@@ -278,6 +282,7 @@ export default function StockAnalyticsPage() {
                     <p className="text-sm text-[#8b8f97]">Detailed information about your parts stock</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    {showPrice && <UsdRateControl />}
                     {showPrice && (
                         <a href="#customer-demand"
                             className="rounded-2xl bg-[#ff3d00] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90">

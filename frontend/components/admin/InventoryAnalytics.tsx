@@ -24,6 +24,7 @@ import {
 import { AlertTriangle, CheckCircle2, ChevronDown, PackageX, Table2, BarChart3, TrendingUp, Boxes, Gauge } from "lucide-react";
 import { api } from "@/lib/api";
 import PartThumb from "@/components/admin/PartThumb";
+import { kshFromUsd, useUsdRate } from "@/lib/usdRate";
 
 const C = {
     received: "#257de0",   // categorical slot 1
@@ -84,7 +85,7 @@ function Card({ title, sub, right, children, className = "" }: { title: string; 
     );
 }
 
-function Tile({ icon: Icon, label, value, note, accent }: { icon: React.ElementType; label: string; value: string; note?: string; accent?: string }) {
+function Tile({ icon: Icon, label, value, note, extra, accent }: { icon: React.ElementType; label: string; value: string; note?: string; extra?: string; accent?: string }) {
     return (
         <div className="admin-card flex items-center gap-3 p-4">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: `${accent ?? "#14151a"}14`, color: accent ?? "#14151a" }}>
@@ -94,6 +95,7 @@ function Tile({ icon: Icon, label, value, note, accent }: { icon: React.ElementT
                 <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-[#666]">{label}</p>
                 <p className="truncate text-xl font-extrabold leading-tight text-[#14151a]">{value}</p>
                 {note && <p className="truncate text-[11px] text-[#666]">{note}</p>}
+                {extra && <p className="truncate text-[11px] font-semibold text-emerald-700">{extra}</p>}
             </div>
         </div>
     );
@@ -138,6 +140,8 @@ export default function InventoryAnalytics({
     };
 
     const k = data?.kpis;
+    // Only those who are sent a cost figure get a rate (the server refuses others).
+    const usdRate = useUsdRate(k?.cost_usd !== undefined);
     const donut = useMemo(() => k ? ([
         { key: "in_stock" as Status, value: k.in_stock },
         { key: "low_stock" as Status, value: k.low_stock },
@@ -174,7 +178,7 @@ export default function InventoryAnalytics({
                         <Tile icon={AlertTriangle} label="Needs attention" value={nf(k.attention)} note={`${k.low_stock} low · ${k.out_of_stock} out`} accent={C.critical} />
                         <Tile icon={TrendingUp} label="Moved out · 4 weeks" value={`${nf(k.moved_out_4w)} units`} note={`${nf(k.received_4w)} received`} accent={C.out} />
                         {k.value_kes !== undefined ? (
-                            <Tile icon={Gauge} label="Stock value" value={kes(k.value_kes)} note={`${usd(k.cost_usd)} cost (USD)`} accent={C.received} />
+                            <Tile icon={Gauge} label="Stock value" value={kes(k.value_kes)} note={`${usd(k.cost_usd)} cost (USD)`} extra={usdRate === undefined ? undefined : `≈ ${kshFromUsd(k.cost_usd, usdRate)} cost`} accent={C.received} />
                         ) : (
                             <Tile icon={Gauge} label="Stock health" value={`${k.health_pct}%`} note="of parts are in stock" accent={C.good} />
                         )}

@@ -3780,9 +3780,9 @@
    "part_number": null,
    "qty": 31,
    "unit": "pcs",
-   "buy_usd_cents": 8100,
-   "sell_kes_cents": 5182000,
-   "register_note": "Looks high next to the price list (same blanket type at about KES 5,820 / USD 21) — verify"
+   "buy_usd_cents": 2100,
+   "sell_kes_cents": 582000,
+   "register_note": null
   },
   {
    "line": 292,

@@ -15,7 +15,8 @@ from app.products.models import (
 )
 from app.purchases.models import Purchase, PurchaseStatus, Expense
 from app.proforma.models import ProformaInvoice, ProformaInvoiceItem, ProformaStatus
-from app.analytics import stock_report
+from app.analytics import stock_report, exchange_rate
+from pydantic import BaseModel, Field
 from app.analytics.schemas import (
     StockMovementOut, TopPartRow, GoodsReceivedRow, CategoryValueRow, AnalyticsSummary,
     StockStatusPart, StockStatusCategory, StockStatusReport, CustomerPurchaseRow,
@@ -30,6 +31,30 @@ from app.analytics.pdf import (
 )
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
+
+
+class ExchangeRateIn(BaseModel):
+    rate: Decimal = Field(..., gt=0, le=10000)   # KES for 1 USD
+
+
+@router.get("/exchange-rate")
+async def get_exchange_rate(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_director),   # only those who see USD buying prices
+):
+    rate, updated_at = await exchange_rate.get_rate(db)
+    return {"usd_to_kes": float(rate), "updated_at": updated_at}
+
+
+@router.put("/exchange-rate")
+async def put_exchange_rate(
+    body: ExchangeRateIn,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_director),
+):
+    """Changes only how USD figures are converted for display - no stored price moves."""
+    rate = await exchange_rate.set_rate(db, body.rate)
+    return {"usd_to_kes": float(rate)}
 
 # ── MONEY CONVENTION FOR THIS ROUTER ─────────────────────────────────────────
 # Every monetary figure this router returns is in WHOLE currency units
@@ -461,7 +486,8 @@ async def export_summary_pdf(
     """Print-quality PDF of the headline analytics — the same figures shown
     on the Overview page's summary cards — for the director/admin."""
     summary = await get_summary(db=db, _=current_user, start=start, end=end)
-    pdf_bytes = render_summary_pdf(summary)
+    rate, _at = await exchange_rate.get_rate(db)
+    pdf_bytes = render_summary_pdf(summary, rate)
     filename = f"printex-analytics-summary-{datetime.now(timezone.utc).date()}.pdf"
     return Response(
         content=pdf_bytes, media_type="application/pdf",
@@ -677,7 +703,8 @@ async def export_stock_value_excel(
     current_user: User = Depends(require_director),
 ):
     rows = await get_stock_value_by_category(db=db, _=current_user)
-    xlsx_bytes = render_category_value_excel(rows)
+    rate, _at = await exchange_rate.get_rate(db)
+    xlsx_bytes = render_category_value_excel(rows, rate)
     filename = f"printex-stock-value-{datetime.now(timezone.utc).date()}.xlsx"
     return Response(
         content=xlsx_bytes,
@@ -692,7 +719,8 @@ async def export_stock_value_pdf(
     current_user: User = Depends(require_director),
 ):
     rows = await get_stock_value_by_category(db=db, _=current_user)
-    pdf_bytes = render_category_value_pdf(rows)
+    rate, _at = await exchange_rate.get_rate(db)
+    pdf_bytes = render_category_value_pdf(rows, rate)
     filename = f"printex-stock-value-{datetime.now(timezone.utc).date()}.pdf"
     return Response(
         content=pdf_bytes, media_type="application/pdf",
@@ -1019,6 +1047,7 @@ async def export_excel(
     top_parts = await get_top_parts(
         db=db, _=current_user, start=start, end=end, limit=15)
 
+    rate, _at = await exchange_rate.get_rate(db)
     xlsx_bytes = render_analytics_excel(
         summary.model_dump(),
         # get_stock_movements returns raw ORM rows (FastAPI normally converts
@@ -1026,6 +1055,7 @@ async def export_excel(
         # soon as the ledger has a single row.
         [StockMovementOut.model_validate(m).model_dump() for m in movements],
         [TopPartRow.model_validate(p).model_dump() for p in top_parts],
+        usd_to_kes=rate,
     )
     filename = f"printex-analytics-{datetime.now(timezone.utc).date()}.xlsx"
     return Response(

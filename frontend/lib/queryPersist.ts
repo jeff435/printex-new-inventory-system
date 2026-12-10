@@ -14,7 +14,7 @@ const MAX_AGE = 24 * 60 * 60 * 1000;
 const SKIP_KEYS = new Set([
   "pi-product-search", "add-part-modal-search",
   "sa-report", "sa-trend", "sa-activity", "analytics-summary", "admin-analytics-summary",
-  "analytics-stock-value", "admin-dashboard", "analytics-demand",
+  "analytics-stock-value", "admin-dashboard", "analytics-demand", "usd-rate",
 ]);
 
 function currentUserId(): string | null {

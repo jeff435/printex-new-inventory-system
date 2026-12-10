@@ -4,6 +4,8 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.chart import BarChart, LineChart, Reference
 from openpyxl.utils import get_column_letter
 
+from app.analytics.exchange_rate import to_kes
+
 
 HEADER_FILL = PatternFill(start_color="1F2937", end_color="1F2937", fill_type="solid")
 HEADER_FONT = Font(color="FFFFFF", bold=True)
@@ -21,6 +23,7 @@ def render_analytics_excel(
     summary: dict,
     stock_movements: list,
     top_parts: list,
+    usd_to_kes=None,
 ) -> bytes:
     """summary: dict of AnalyticsSummary fields.
     stock_movements: list of dicts (from StockMovementOut).
@@ -37,6 +40,8 @@ def render_analytics_excel(
         ("Low stock parts", summary.get("low_stock_parts", 0)),
         ("Out of stock parts", summary.get("out_of_stock_parts", 0)),
         ("Stock value at cost (USD)", float(summary.get("total_stock_cost_usd", 0))),
+        *([(f"Stock value at cost in KES (at {float(usd_to_kes):,.2f} per USD)",
+            to_kes(summary.get("total_stock_cost_usd", 0), usd_to_kes))] if usd_to_kes else []),
         ("Potential sales at selling price (KES)", float(summary.get("total_stock_value", 0))),
         ("Stocked parts with no buying price", summary.get("unpriced_cost_items", 0)),
         ("Stocked parts with no selling price", summary.get("unpriced_sales_items", 0)),
@@ -166,7 +171,7 @@ def render_goods_received_excel(rows: list) -> bytes:
     return buf.getvalue()
 
 
-def render_category_value_excel(rows: list) -> bytes:
+def render_category_value_excel(rows: list, usd_to_kes=None) -> bytes:
     """rows: list of app.analytics.schemas.CategoryValueRow — current stock
     value by category, mirroring the register's summary-by-column table."""
     wb = Workbook()
@@ -194,6 +199,15 @@ def render_category_value_excel(rows: list) -> bytes:
     for row in ws.iter_rows(min_row=2, max_row=ws.max_row, min_col=5, max_col=6):
         for cell in row:
             cell.number_format = "#,##0.00"
+    if usd_to_kes:
+        # Last column, so the chart's column numbers above stay as they were.
+        ws.cell(row=1, column=9, value=f"Cost in KES (at {float(usd_to_kes):,.2f} per USD)")
+        _style_header(ws, ncols=9)
+        for i in range(2, ws.max_row + 1):
+            cell = ws.cell(row=i, column=9, value=to_kes(ws.cell(row=i, column=5).value, usd_to_kes))
+            cell.number_format = "#,##0.00"
+            cell.font = Font(bold=(i == ws.max_row))
+        ws.column_dimensions["I"].width = 34
     ws.append([])
     ws.append(["", "Stock value at cost = quantity x buying price (USD). Potential sales = quantity x selling price (KES). "
                    "Parts counted under 'No Buying / Selling Price' are on the shelf but have no price recorded, so they add nothing to that column."])
@@ -211,7 +225,7 @@ def render_category_value_excel(rows: list) -> bytes:
         bar.add_data(data_ref, titles_from_data=True)
         bar.set_categories(cats_ref)
         bar.width, bar.height = 18, 10
-        ws.add_chart(bar, "J2")
+        ws.add_chart(bar, "K2")
 
     buf = io.BytesIO()
     wb.save(buf)

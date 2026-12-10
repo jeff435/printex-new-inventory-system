@@ -42,3 +42,6 @@ backups/
 
 # staff photos waiting to be imported
 backend/part_photos_inbox/
+
+# Customer documents
+Printex_Proforma_Invoices.zip

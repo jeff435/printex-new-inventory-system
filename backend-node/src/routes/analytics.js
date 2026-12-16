@@ -409,7 +409,7 @@ const DEMAND = { paid_only: v.def(v.bool(), false), ...PERIOD };
 // ── Routes ───────────────────────────────────────────────────────────────────
 // Access: 'director' = director and administrator; 'secretary' = every staff role.
 module.exports = (r) => {
-  r.get('/analytics/exchange-rate', 'director', async () => {
+  r.get('/analytics/exchange-rate', 'secretary', async () => {
     const rate = await exchange.getRate();
     return { usd_to_kes: Number(rate.text), updated_at: rate.updated_at };
   });

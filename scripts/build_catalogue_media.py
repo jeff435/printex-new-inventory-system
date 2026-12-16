@@ -166,11 +166,25 @@ def match_custom(name):
 
 def square(src: Path, dst: Path):
     im = Image.open(src).convert("RGB")
-    side = 480
+    # Background colour = median of the four corners, so tinted backgrounds
+    # (peach, green) are padded with themselves rather than white bands.
+    cs = [im.getpixel(p) for p in ((0, 0), (im.width - 1, 0), (0, im.height - 1), (im.width - 1, im.height - 1))]
+    bg = tuple(sorted(c[i] for c in cs)[1] for i in range(3))
+    # Crop the empty margin around the part so thin parts (blades etc.) fill
+    # the frame; keep 8% breathing room and skip if the crop looks wrong.
+    from PIL import ImageChops
+    diff = ImageChops.difference(im, Image.new("RGB", im.size, bg)).convert("L").point(lambda v: 255 if v > 28 else 0)
+    box = diff.getbbox()
+    if box:
+        bw, bh = box[2] - box[0], box[3] - box[1]
+        if bw * bh >= 0.15 * im.width * im.height or max(bw / im.width, bh / im.height) >= 0.15:
+            mx, my = round(bw * 0.08) + 4, round(bh * 0.08) + 4
+            im = im.crop((max(0, box[0] - mx), max(0, box[1] - my), min(im.width, box[2] + mx), min(im.height, box[3] + my)))
+    side = 560
     scale = min(side / im.width, side / im.height)
     w, h = max(1, round(im.width * scale)), max(1, round(im.height * scale))
     im = im.resize((w, h), Image.LANCZOS)
-    canvas = Image.new("RGB", (side, side), (255, 255, 255))
+    canvas = Image.new("RGB", (side, side), bg)
     canvas.paste(im, ((side - w) // 2, (side - h) // 2))
     canvas.save(dst, "JPEG", quality=88, optimize=True)
 

@@ -40,7 +40,7 @@ class ExchangeRateIn(BaseModel):
 @router.get("/exchange-rate")
 async def get_exchange_rate(
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_director),   # only those who see USD buying prices
+    _: User = Depends(require_secretary),   # every staff role sees USD buying prices; changing the rate stays director-only
 ):
     rate, updated_at = await exchange_rate.get_rate(db)
     return {"usd_to_kes": float(rate), "updated_at": updated_at}

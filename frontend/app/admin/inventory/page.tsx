@@ -159,8 +159,9 @@ export default function AdminInventoryPage() {
     const queryClient = useQueryClient();
     const { selectedBranchId } = useAdminBranchStore();
     const role = useAuthStore((s) => s.user?.role);
-    const showUsd = role === "super_admin" || role === "director";
-    const usdRate = useUsdRate(showUsd);
+    const showUsd = role === "super_admin" || role === "director";           // stock-value totals
+    const showPartUsd = showUsd || role === "secretary";                       // each part's buying price
+    const usdRate = useUsdRate(showPartUsd);
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState("all");
     // "" = every category, "A".."Z" = one register category, "other" = older price-list parts.
@@ -523,7 +524,7 @@ export default function AdminInventoryPage() {
                             <thead>
                                 <tr className="border-b border-gray-100 bg-gray-50/80">
                                     <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Product</th>
-                                    <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">{showUsd ? "Price (KES) + USD" : "Price (KES)"}</th>
+                                    <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">{showPartUsd ? "Price (KES) + USD" : "Price (KES)"}</th>
                                     <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">On Hand</th>
                                     <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Reserved</th>
                                     <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Available</th>
@@ -568,13 +569,13 @@ export default function AdminInventoryPage() {
                                             <td className="px-4 py-3 text-right whitespace-nowrap text-gray-700">
                                                 {item.product?.price_kes ? `KSh ${(item.product.price_kes / 100).toLocaleString("en-KE", { maximumFractionDigits: 2 })}` : <span className="text-gray-400">—</span>}
                                                 {/^met(re|er)s?$/i.test(item.product?.unit ?? "") && item.product?.price_kes ? <span className="text-xs text-gray-500"> / m</span> : null}
-                                                {showUsd && item.product?.buying_price_usd != null && item.product.buying_price_usd > 0 && (
+                                                {showPartUsd && item.product?.buying_price_usd != null && item.product.buying_price_usd > 0 && (
                                                     <span className="ml-2 text-xs font-extrabold text-orange-500" title="Buying price in US dollars">
                                                         ${(item.product.buying_price_usd / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
                                                         {/^met(re|er)s?$/i.test(item.product?.unit ?? "") ? " / m" : ""}
                                                     </span>
                                                 )}
-                                                {showUsd && usdRate !== undefined && item.product?.buying_price_usd != null && item.product.buying_price_usd > 0 && (
+                                                {showPartUsd && usdRate !== undefined && item.product?.buying_price_usd != null && item.product.buying_price_usd > 0 && (
                                                     <span className="block text-[11px] text-gray-500" title="Buying price converted to shillings">
                                                         buy ≈ {kshFromUsd(item.product.buying_price_usd / 100, usdRate)}
                                                         {/^met(re|er)s?$/i.test(item.product?.unit ?? "") ? " / m" : ""}

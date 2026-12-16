@@ -7,7 +7,7 @@ import { useAdminBranchStore, usePendingPiStore, useAuthStore } from "@/stores";
 import toast from "react-hot-toast";
 import {
     Plus, Search, Pencil, Package, FileText, LayoutGrid, List, X, ChevronLeft, ChevronRight,
-    Power, Tag, Ruler, Boxes, Cog,
+    Power, Tag, Ruler, Boxes, Cog, Check,
 } from "lucide-react";
 import Link from "next/link";
 import PartThumb, { imageItems, imageLabel } from "@/components/admin/PartThumb";
@@ -31,6 +31,10 @@ const STOCK_FILTERS = [
 
 const kes = (cents: number | null | undefined) =>
     cents ? `KSh ${(cents / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : "Not priced yet";
+
+/** "$3.5" from USD cents; "" when the part has no buying price. */
+const usd = (cents: number | null | undefined) =>
+    cents == null ? "" : `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
 function StockBadge({ status, qty }: { status: string; qty?: number }) {
     const b = STOCK_BADGE[status] ?? STOCK_BADGE.out_of_stock;
@@ -83,10 +87,10 @@ function TiltImage({ src, alt, strength = 8, className = "", variant }: { src?: 
 }
 
 function PartDrawer({
-    partId, onClose, canManage, canSeeCost, onAddToPi, onToggle,
+    partId, onClose, canManage, canSeeCost, onAddToPi, onToggle, isSelected,
 }: {
     partId: string; onClose: () => void; canManage: boolean; canSeeCost: boolean;
-    onAddToPi: (p: any) => void; onToggle: (p: any) => void;
+    onAddToPi: (p: any) => void; onToggle: (p: any) => void; isSelected: boolean;
 }) {
     const [active, setActive] = useState(0);
     const usdRate = useUsdRate(canSeeCost);
@@ -220,8 +224,8 @@ function PartDrawer({
                             )}
 
                             <div className="flex flex-wrap gap-2 pt-1">
-                                <button onClick={() => onAddToPi(p)} className="flex flex-1 items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold text-white" style={{ background: ACCENT }}>
-                                    <FileText size={16} /> Add to proforma invoice
+                                <button onClick={() => onAddToPi(p)} className="flex flex-1 items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold text-white" style={{ background: isSelected ? "#16a34a" : ACCENT }}>
+                                    {isSelected ? <><Check size={16} /> Selected for proforma — tap to remove</> : <><FileText size={16} /> Select for proforma invoice</>}
                                 </button>
                                 {canManage && (
                                     <>
@@ -246,13 +250,20 @@ function ProductsInner() {
     const queryClient = useQueryClient();
     const router = useRouter();
     const params = useSearchParams();
-    const { addPart } = usePendingPiStore();
+    const { addParts } = usePendingPiStore();
     const { user } = useAuthStore();
     useAdminBranchStore(); // keep the store subscribed so branch switches re-render
 
     const canManage = user?.role === "super_admin" || user?.role === "director" || user?.role === "secretary";
     // Same as the original parts table: every staff role saw the buying cost.
     const canSeeCost = canManage;
+    const usdRate = useUsdRate(canSeeCost);
+
+    // Parts ticked for a proforma invoice. Kept across searches and pages, so
+    // you can search, tick, search again, tick, and review everything at the end.
+    const [selected, setSelected] = useState<Record<string, any>>({});
+    const [reviewOpen, setReviewOpen] = useState(false);
+    const selectedList = Object.values(selected);
 
     const [search, setSearch] = useState(params.get("search") ?? "");
     const [debounced, setDebounced] = useState(search);
@@ -322,9 +333,40 @@ function ProductsInner() {
     const products: any[] = data?.items ?? [];
     const totalPages = data?.pages ?? 1;
 
-    const handleAddToPi = (p: any) => {
-        addPart({ product_id: p.id, name: p.name, sku: p.sku, part_number: p.part_number, price_kes: p.price_kes });
-        toast.success(`${p.name} added — opening Proforma Invoice`);
+    // Tick / untick a part. Nothing is sent to an invoice until the review is confirmed.
+    const handleSelect = (p: any) =>
+        setSelected((prev) => {
+            if (prev[p.id]) {
+                const { [p.id]: _gone, ...rest } = prev;
+                return rest;
+            }
+            return {
+                ...prev,
+                [p.id]: {
+                    id: p.id, name: p.name, sku: p.sku, part_number: p.part_number, price_kes: p.price_kes,
+                    thumbnail_url: p.thumbnail_url, buying_price_usd: p.buying_price_usd,
+                },
+            };
+        });
+    const removeSelected = (id: string) =>
+        setSelected((prev) => {
+            const { [id]: _gone, ...rest } = prev;
+            return rest;
+        });
+    // Closing the review automatically once the last part is removed.
+    useEffect(() => { if (selectedList.length === 0) setReviewOpen(false); }, [selectedList.length]);
+    useEffect(() => {
+        if (!reviewOpen) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setReviewOpen(false); };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [reviewOpen]);
+    const confirmSelected = () => {
+        if (selectedList.length === 0) return;
+        addParts(selectedList.map((p) => ({ product_id: p.id, name: p.name, sku: p.sku, part_number: p.part_number, price_kes: p.price_kes })));
+        toast.success(`${selectedList.length} part${selectedList.length === 1 ? "" : "s"} added — opening Proforma Invoice`);
+        setSelected({});
+        setReviewOpen(false);
         router.push("/admin/proforma-invoices?fromProducts=1");
     };
     const handleToggle = (p: any) =>
@@ -449,15 +491,22 @@ function ProductsInner() {
                                     {p.part_number && <p className="mt-1 truncate font-mono text-[11px] text-[#6b7078]">{p.part_number}</p>}
                                     {p.short_description && <p className="mt-1.5 line-clamp-2 text-[12px] leading-snug text-[#6b7078]" title={p.short_description}>{p.short_description}</p>}
                                     <p className="mt-2 text-sm font-bold" style={{ color: p.price_kes ? INK : "#a0a4ab" }}>{kes(p.price_kes)}</p>
+                                    {canSeeCost && p.buying_price_usd != null && p.buying_price_usd > 0 && (
+                                        <p className="mt-0.5 text-[11px] font-semibold text-orange-500" title="Buying price in US dollars">
+                                            Buying {usd(p.buying_price_usd)}
+                                            {usdRate !== undefined && <span className="font-normal text-[#8b8f97]"> ≈ {kshFromUsd(p.buying_price_usd / 100, usdRate)}</span>}
+                                        </p>
+                                    )}
                                 </div>
                             </button>
                             <button
-                                onClick={() => handleAddToPi(p)}
-                                title="Add to proforma invoice"
-                                aria-label={`Add ${p.name} to proforma invoice`}
-                                className="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full text-white opacity-100 shadow-md transition sm:opacity-0 sm:group-hover:opacity-100"
-                                style={{ background: ACCENT }}
-                            ><FileText size={15} /></button>
+                                onClick={() => handleSelect(p)}
+                                title={selected[p.id] ? "Selected — tap to remove" : "Select for proforma invoice"}
+                                aria-label={selected[p.id] ? `Remove ${p.name} from the proforma selection` : `Select ${p.name} for a proforma invoice`}
+                                aria-pressed={!!selected[p.id]}
+                                className="absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full text-white shadow-md transition"
+                                style={{ background: selected[p.id] ? "#16a34a" : ACCENT }}
+                            >{selected[p.id] ? <Check size={16} /> : <FileText size={15} />}</button>
                         </div>
                     ))}
                 </div>
@@ -475,8 +524,18 @@ function ProductsInner() {
                                     </span>
                                 </button>
                                 <div className="hidden sm:block"><StockBadge status={p.stock_status} qty={p.quantity_on_hand} /></div>
-                                <p className="w-28 text-right text-sm font-bold text-[#14151a]">{kes(p.price_kes)}</p>
-                                <button onClick={() => handleAddToPi(p)} title="Add to proforma invoice" className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f1f2f4] text-[#ff3d00] hover:bg-[#ff3d00] hover:text-white"><FileText size={14} /></button>
+                                <div className="w-28 text-right">
+                                    <p className="text-sm font-bold text-[#14151a]">{kes(p.price_kes)}</p>
+                                    {canSeeCost && p.buying_price_usd != null && p.buying_price_usd > 0 && (
+                                        <p className="text-[11px] font-semibold text-orange-500" title="Buying price in US dollars">Buying {usd(p.buying_price_usd)}</p>
+                                    )}
+                                </div>
+                                <button
+                                    onClick={() => handleSelect(p)}
+                                    title={selected[p.id] ? "Selected — tap to remove" : "Select for proforma invoice"}
+                                    aria-pressed={!!selected[p.id]}
+                                    className={`flex h-8 w-8 items-center justify-center rounded-full ${selected[p.id] ? "bg-green-600 text-white" : "bg-[#f1f2f4] text-[#ff3d00] hover:bg-[#ff3d00] hover:text-white"}`}
+                                >{selected[p.id] ? <Check size={15} /> : <FileText size={14} />}</button>
                             </li>
                         ))}
                     </ul>
@@ -497,9 +556,68 @@ function ProductsInner() {
                     onClose={() => setOpenId(null)}
                     canManage={canManage}
                     canSeeCost={canSeeCost}
-                    onAddToPi={handleAddToPi}
+                    onAddToPi={handleSelect}
+                    isSelected={!!selected[openId]}
                     onToggle={handleToggle}
                 />
+            )}
+
+            {/* Selection bar — appears once at least one part is ticked */}
+            {selectedList.length > 0 && !reviewOpen && (
+                <div className="fixed inset-x-0 bottom-4 z-[60] flex justify-center px-3 print:hidden">
+                    <div className="flex w-full max-w-xl items-center gap-3 rounded-3xl border border-white/30 bg-[#14151a]/80 p-2.5 pl-4 text-white shadow-2xl backdrop-blur-xl">
+                        <FileText size={16} className="shrink-0 text-[#ff7a4d]" />
+                        <p className="min-w-0 flex-1 truncate text-sm font-semibold">
+                            {selectedList.length} part{selectedList.length === 1 ? "" : "s"} selected
+                            <span className="ml-1 hidden font-normal text-white/60 sm:inline">— keep choosing, or review</span>
+                        </p>
+                        <button onClick={() => setSelected({})} className="rounded-full px-3 py-2 text-xs font-semibold text-white/70 hover:text-white">Clear</button>
+                        <button onClick={() => setReviewOpen(true)} className="rounded-full px-4 py-2 text-sm font-semibold text-white" style={{ background: ACCENT }}>
+                            Review &amp; create
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* "Are you satisfied?" review — glass window listing every chosen part */}
+            {reviewOpen && selectedList.length > 0 && (
+                <div className="fixed inset-0 z-[80] flex items-end justify-center p-3 sm:items-center print:hidden" role="dialog" aria-modal="true" aria-label="Review selected parts">
+                    <button aria-label="Keep choosing" onClick={() => setReviewOpen(false)} className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+                    <div className="relative flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-white/25 bg-white/80 text-[#14151a] shadow-2xl backdrop-blur-2xl">
+                        <div className="px-5 pb-2 pt-5">
+                            <h2 className="text-lg font-bold">Are you satisfied with these parts?</h2>
+                            <p className="mt-0.5 text-sm text-[#4b5058]">
+                                These {selectedList.length} part{selectedList.length === 1 ? "" : "s"} will be added to a new proforma invoice. Remove any you don&apos;t want, or go back to add more.
+                            </p>
+                        </div>
+                        <ul className="min-h-0 flex-1 divide-y divide-black/5 overflow-y-auto px-3">
+                            {selectedList.map((p) => (
+                                <li key={p.id} className="flex items-center gap-3 px-2 py-2.5">
+                                    <PartThumb src={p.thumbnail_url} alt={p.name} className="h-12 w-12 rounded-2xl" />
+                                    <div className="min-w-0 flex-1">
+                                        <p className="truncate text-sm font-semibold">{p.name}</p>
+                                        <p className="truncate font-mono text-[11px] text-[#6b7078]">{p.part_number || p.sku}</p>
+                                    </div>
+                                    <div className="text-right">
+                                        <p className="text-sm font-bold">{kes(p.price_kes)}</p>
+                                        {canSeeCost && p.buying_price_usd != null && p.buying_price_usd > 0 && (
+                                            <p className="text-[11px] font-semibold text-orange-500">Buying {usd(p.buying_price_usd)}</p>
+                                        )}
+                                    </div>
+                                    <button onClick={() => removeSelected(p.id)} aria-label={`Remove ${p.name}`} className="rounded-full p-1.5 text-[#8b8f97] hover:bg-black/5 hover:text-red-600"><X size={15} /></button>
+                                </li>
+                            ))}
+                        </ul>
+                        <div className="flex flex-col-reverse gap-2 border-t border-black/5 p-4 sm:flex-row sm:justify-end">
+                            <button onClick={() => setReviewOpen(false)} className="rounded-2xl border border-black/10 bg-white/60 px-4 py-2.5 text-sm font-semibold hover:bg-white">
+                                No, keep choosing
+                            </button>
+                            <button onClick={confirmSelected} className="rounded-2xl px-5 py-2.5 text-sm font-semibold text-white" style={{ background: ACCENT }}>
+                                Yes, create proforma invoice
+                            </button>
+                        </div>
+                    </div>
+                </div>
             )}
         </div>
     );

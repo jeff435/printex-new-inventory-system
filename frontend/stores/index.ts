@@ -172,6 +172,8 @@ export interface PendingPiPart {
 interface PendingPiState {
   parts: PendingPiPart[];
   addPart: (part: PendingPiPart) => void;
+  /** Several parts at once (the catalogue's multi-select). A part already queued is not added twice. */
+  addParts: (parts: PendingPiPart[]) => void;
   clearParts: () => void;
 }
 
@@ -180,6 +182,9 @@ export const usePendingPiStore = create<PendingPiState>()(
     (set) => ({
       parts: [],
       addPart: (part) => set((s) => ({ parts: [...s.parts, part] })),
+      addParts: (incoming) => set((s) => ({
+        parts: [...s.parts, ...incoming.filter((p) => !s.parts.some((x) => x.product_id === p.product_id))],
+      })),
       clearParts: () => set({ parts: [] }),
     }),
     { name: "printex-pending-pi-parts" }

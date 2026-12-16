@@ -7,6 +7,7 @@ import SharePdfButton from "@/components/admin/SharePdfButton";
 import { useAuthStore, usePendingPiStore, useAdminBranchStore } from "@/stores";
 import toast from "react-hot-toast";
 import PartThumb from "@/components/admin/PartThumb";
+import { kshFromUsd, useUsdRate } from "@/lib/usdRate";
 import { useTheme } from "@/lib/theme";
 import {
     Plus, X, FileText, Wrench, Package, BadgeCheck, Trash2, ChevronDown, ChevronUp,
@@ -209,6 +210,7 @@ function ProductSearchBox({
         enabled: open && query.trim().length >= 2,
     });
     const results = data?.items ?? [];
+    const usdRate = useUsdRate(open && results.length > 0);
 
     return (
         <div ref={boxRef} className="relative flex-1">
@@ -245,6 +247,12 @@ function ProductSearchBox({
                                 <p className="text-gray-400">
                                     {p.sku} · {p.needs_pricing ? "Not yet priced" : kes(p.price_kes)}
                                 </p>
+                                {p.buying_price_usd != null && p.buying_price_usd > 0 && (
+                                    <p className="text-orange-500 font-semibold">
+                                        Buying ${(p.buying_price_usd / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                                        {usdRate !== undefined && <span className="font-normal text-gray-400"> ≈ {kshFromUsd(p.buying_price_usd / 100, usdRate)}</span>}
+                                    </p>
+                                )}
                             </div>
                         </button>
                     ))}
@@ -276,6 +284,7 @@ function AddPartModal({
         enabled: open && query.trim().length >= 1,
     });
     const results = data?.items ?? [];
+    const usdRate = useUsdRate(open && results.length > 0);
 
     useEffect(() => {
         if (open) { setQuery(""); setAddedIds([]); }
@@ -338,6 +347,12 @@ function AddPartModal({
                                             <p className="text-xs text-gray-400">
                                                 {p.sku} · {p.needs_pricing ? "Not yet priced" : kes(p.price_kes)}
                                             </p>
+                                            {p.buying_price_usd != null && p.buying_price_usd > 0 && (
+                                                <p className="text-xs text-orange-500 font-semibold">
+                                                    Buying ${(p.buying_price_usd / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                                                    {usdRate !== undefined && <span className="font-normal text-gray-400"> ≈ {kshFromUsd(p.buying_price_usd / 100, usdRate)}</span>}
+                                                </p>
+                                            )}
                                         </div>
                                         <span className={`flex-shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full ${added ? "bg-green-100 text-green-700" : "bg-blue-50 text-blue-700"
                                             }`}>

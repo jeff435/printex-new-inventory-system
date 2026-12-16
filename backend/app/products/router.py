@@ -780,11 +780,8 @@ async def list_inventory(
     items = result.scalars().unique().all()
 
     out = [InventoryOut.model_validate(i) for i in items]
-    if current_user.role == UserRole.SECRETARY:
-        # Buying (USD) prices are for the admin and director only.
-        for o in out:
-            if o.product:
-                o.product.buying_price_usd = None
+    # Each part's buying (USD) price is visible to every staff role; only the
+    # stock-value totals stay with the admin and director.
     return {
         "items": out,
         "total": total,

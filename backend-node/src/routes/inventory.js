@@ -102,8 +102,8 @@ module.exports = (r) => {
       JOIN products p ON p.id = i.product_id ${where}`, where.params);
     const items = (await db.q(`${SELECT} ${where} ORDER BY ${ORDER}
       OFFSET ${(q.page - 1) * q.limit} LIMIT ${q.limit}`, where.params)).map(inventoryOut);
-    // Buying (USD) prices are for the admin and director only.
-    if (req.user.role === 'secretary') for (const o of items) o.product.buying_price_usd = null;
+    // Each part's buying (USD) price is visible to every staff role; only the
+    // stock-value totals (cost_usd, below) stay with the admin and director.
     return { items, total, page: q.page, limit: q.limit, pages: Math.max(1, Math.ceil(total / q.limit)) };
   });
 

@@ -24,8 +24,20 @@ async function load(conn, where, order = '') {
     const items = await conn.q(`SELECT * FROM proforma_invoice_items
       WHERE proforma_invoice_id = ANY($1) ORDER BY created_at`, [[...byId.keys()]]);
     for (const item of items) byId.get(item.proforma_invoice_id).items.push(item);
+    for (const row of rows) row.payments = [];
+    const payments = await conn.q(`SELECT * FROM proforma_payments
+      WHERE proforma_invoice_id = ANY($1) ORDER BY paid_on, created_at`, [[...byId.keys()]]);
+    for (const p of payments) byId.get(p.proforma_invoice_id).payments.push(p);
   }
   return rows;
+}
+
+// [paid so far, still owed] in cents. A paid invoice owes nothing, even an old
+// one with no payment rows; any other owes its total minus the payments on file.
+function paidAndBalance(inv) {
+  if (inv.status === 'paid' || inv.status === 'converted') return [inv.total_kes, 0];
+  const paid = (inv.payments || []).reduce((n, p) => n + p.amount_kes, 0);
+  return [paid, Math.max(inv.total_kes - paid, 0)];
 }
 async function loadOne(conn, id) {
   const [invoice] = await load(conn, db.where().add('i.id = ?', id));
@@ -35,6 +47,12 @@ async function loadOne(conn, id) {
 const sumKind = (items, kind) => items.reduce((n, it) => n + ((it.kind || 'PART') === kind ? it.line_total_kes : 0), 0);
 
 const serialize = (inv) => ({
+  paid_total_kes: paidAndBalance(inv)[0],
+  balance_kes: paidAndBalance(inv)[1],
+  payments: (inv.payments || []).map((p) => ({
+    id: p.id, amount_kes: p.amount_kes, paid_on: String(p.paid_on).slice(0, 10),
+    method: p.method, reference: p.reference, note: p.note,
+  })),
   id: inv.id, pi_number: inv.pi_number, customer_name: inv.customer_name, customer_phone: inv.customer_phone,
   customer_email: inv.customer_email, customer_address: inv.customer_address, branch_id: inv.branch_id,
   status: inv.status, notes: inv.notes, valid_until: inv.valid_until, invoice_date: inv.invoice_date || null,
@@ -153,6 +171,6 @@ async function deductStock(t, items, branchId, piNumber, userId) {
 }
 
 module.exports = {
-  VAT_RATE, FULL_VISIBILITY, load, loadOne, serialize, buildItems, insertItems, computeTotals,
+  VAT_RATE, FULL_VISIBILITY, load, loadOne, paidAndBalance, serialize, buildItems, insertItems, computeTotals,
   nextPiNumber, restoreStock, deductStock,
 };

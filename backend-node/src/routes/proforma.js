@@ -161,10 +161,20 @@ module.exports = (r) => {
       const row = await t.get('proforma_invoices', inv.id);
       if (next === 'paid') {
         if (old !== 'sent' && old !== 'accepted') throw invalid('Mark the proforma invoice as sent before marking it paid');
+        const paidOn = body.paid_on || localToday();
+        const reference = (body.payment_reference || '').trim() || null;
+        const stillOwed = service.paidAndBalance(inv)[1];
         await t.update('proforma_invoices', row, {
-          status: next, paid_on: body.paid_on || localToday(), payment_method: body.payment_method,
-          payment_reference: (body.payment_reference || '').trim() || null, paid_by_id: req.user.id,
+          status: next, paid_on: paidOn, payment_method: body.payment_method,
+          payment_reference: reference, paid_by_id: req.user.id,
         });
+        // What was still owed is received now, so the Debts page shows this payment too.
+        if (stillOwed > 0) {
+          await t.insert('proforma_payments', {
+            proforma_invoice_id: inv.id, amount_kes: stillOwed, paid_on: paidOn, method: body.payment_method,
+            reference, note: 'Balance paid — marked as paid', closes_invoice: true, recorded_by_id: req.user.id,
+          });
+        }
         // The customer has paid, so the parts are sold: take them off the shelf.
         await service.deductStock(t, inv.items, inv.branch_id, inv.pi_number, req.user.id);
       } else {
@@ -173,9 +183,70 @@ module.exports = (r) => {
           Object.assign(changes, { paid_on: null, payment_method: null, payment_reference: null, paid_by_id: null });
         }
         await t.update('proforma_invoices', row, changes);
+        // The payment that closed the invoice goes; earlier deposits stay.
+        if (wasPaid) await t.q('DELETE FROM proforma_payments WHERE proforma_invoice_id = $1 AND closes_invoice = true', [inv.id]);
         if (wasPaid) await service.restoreStock(t, inv.pi_number, req.user.id, `changed from paid to ${next}`);
         else if (next === 'void' || next === 'expired') await service.restoreStock(t, inv.pi_number, req.user.id, `marked ${next}`);
       }
+      return service.serialize(await service.loadOne(t, inv.id));
+    });
+  });
+
+  // A deposit or instalment. Any staff member can record money received, even on
+  // a colleague's invoice, because the Debts page is shared by everyone. When the
+  // payments reach the total the invoice becomes paid and its parts leave the shelf.
+  r.post(`${P}/:id/payments`, 'secretary', async (req) => {
+    const body = v.body(req, {
+      amount_kes: v.int({ check: (x) => { if (x <= 0) throw new v.ValueError('The payment amount must be greater than zero'); return x; } }),
+      paid_on: v.opt(v.date()),
+      method: v.opt(v.str({
+        check: (x) => {
+          if (!x.trim()) return null;
+          const method = x.trim().toUpperCase();
+          if (!METHODS.includes(method)) throw new v.ValueError('Payment method must be CASH, MPESA, BANK, CHEQUE or OTHER');
+          return method;
+        },
+      })),
+      reference: v.opt(v.str()), note: v.opt(v.str()),
+    });
+    return db.tx(async (t) => {
+      await t.q('SELECT 1 FROM proforma_invoices WHERE id = $1 FOR UPDATE', [req.params.id]);
+      const inv = await service.loadOne(t, req.params.id);
+      if (!inv) throw notFound('Proforma invoice');
+      if (inv.status === 'draft') throw invalid('Mark the proforma invoice as sent before recording a payment');
+      if (inv.status !== 'sent' && inv.status !== 'accepted') throw invalid('Payments can only be recorded on a sent or accepted proforma invoice');
+      const balance = service.paidAndBalance(inv)[1];
+      if (body.amount_kes > balance) throw invalid(`That is more than the balance still owed (KSh ${(balance / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })})`);
+      const paidOn = body.paid_on || localToday();
+      if (paidOn > localToday()) throw invalid('The payment date cannot be in the future');
+      const completes = body.amount_kes === balance;
+      const reference = (body.reference || '').trim() || null;
+      await t.insert('proforma_payments', {
+        proforma_invoice_id: inv.id, amount_kes: body.amount_kes, paid_on: paidOn, method: body.method || null,
+        reference, note: (body.note || '').trim() || null, closes_invoice: completes, recorded_by_id: req.user.id,
+      });
+      if (completes) {
+        const row = await t.get('proforma_invoices', inv.id);
+        await t.update('proforma_invoices', row, {
+          status: 'paid', paid_on: paidOn, payment_method: body.method || null, payment_reference: reference, paid_by_id: req.user.id,
+        });
+        await service.deductStock(t, inv.items, inv.branch_id, inv.pi_number, req.user.id);
+      }
+      return service.serialize(await service.loadOne(t, inv.id));
+    });
+  }, { status: 201 });
+
+  // Remove a payment entered by mistake - directors and the administrator only,
+  // and only while the invoice is not fully paid.
+  r.delete(`${P}/:id/payments/:paymentId`, 'secretary', async (req) => {
+    if (!service.FULL_VISIBILITY.includes(req.user.role)) throw forbidden('Only a director or the administrator can remove a recorded payment');
+    return db.tx(async (t) => {
+      await t.q('SELECT 1 FROM proforma_invoices WHERE id = $1 FOR UPDATE', [req.params.id]);
+      const inv = await service.loadOne(t, req.params.id);
+      if (!inv) throw notFound('Proforma invoice');
+      if (inv.status === 'paid' || inv.status === 'converted') throw invalid('This invoice is fully paid. Change its status back first to remove a payment');
+      if (!inv.payments.some((p) => p.id === req.params.paymentId)) throw notFound('Payment');
+      await t.q('DELETE FROM proforma_payments WHERE id = $1 AND proforma_invoice_id = $2', [req.params.paymentId, inv.id]);
       return service.serialize(await service.loadOne(t, inv.id));
     });
   });

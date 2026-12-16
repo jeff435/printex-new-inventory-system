@@ -13,7 +13,7 @@ import Link from "next/link";
 import { PieChart,
     LayoutDashboard, ClipboardList, Package, Tags,
     Warehouse, Users, GitBranch, LogOut, Menu, X,
-    UserCog, Contact, FileText, Settings, Receipt, BarChart3, Search, ShoppingCart, Wallet,
+    UserCog, Contact, FileText, Settings, Receipt, BarChart3, Search, ShoppingCart, Wallet, HandCoins,
 } from "lucide-react";
 
 // Printex is a staff-only inventory system for exactly three roles.
@@ -27,7 +27,8 @@ const NAV: NavItem[] = [
     { href: "/admin/inventory", label: "Inventory", icon: Warehouse, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/proforma-invoices", label: "Proforma Invoices", icon: FileText, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/stock-analytics", label: "Analytics", icon: PieChart, roles: ["super_admin", "director", "secretary"] },
-    { href: "/admin/purchase-orders", label: "Purchase order", icon: ShoppingCart, roles: ["super_admin", "director", "secretary"] },
+    { href: "/admin/purchase-orders", label: "Items to order", icon: ShoppingCart, roles: ["super_admin", "director", "secretary"] },
+    { href: "/admin/debts", label: "Debts", icon: HandCoins, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/purchases", label: "Purchases & Expenses", icon: Receipt, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/payroll", label: "Payroll", icon: Wallet, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/orders", label: "Orders", icon: ClipboardList, roles: ["super_admin", "director"] },

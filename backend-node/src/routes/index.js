@@ -9,6 +9,7 @@ require('./inventory')(r);
 require('./branches')(r);
 require('./payroll')(r);
 require('./proforma')(r);
+require('./debts')(r);
 require('./suppliers')(r);
 require('./purchases')(r);
 require('./expenses')(r);

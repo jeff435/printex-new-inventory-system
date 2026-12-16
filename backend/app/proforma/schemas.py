@@ -136,6 +136,41 @@ class ProformaItemOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ProformaPaymentCreate(BaseModel):
+    """A deposit / instalment received against a proforma invoice."""
+    amount_kes: int            # KES cents
+    paid_on: Optional[date] = None   # defaults to today
+    method: Optional[str] = None     # CASH | MPESA | BANK | CHEQUE | OTHER
+    reference: Optional[str] = None
+    note: Optional[str] = None
+
+    @field_validator("amount_kes")
+    @classmethod
+    def amount_positive(cls, v):
+        if v <= 0:
+            raise ValueError("The payment amount must be greater than zero")
+        return v
+
+    @field_validator("method")
+    @classmethod
+    def method_valid(cls, v):
+        if v is None or not v.strip():
+            return None
+        v = v.strip().upper()
+        if v not in ("CASH", "MPESA", "BANK", "CHEQUE", "OTHER"):
+            raise ValueError("Payment method must be CASH, MPESA, BANK, CHEQUE or OTHER")
+        return v
+
+
+class ProformaPaymentOut(BaseModel):
+    id: str
+    amount_kes: int
+    paid_on: str
+    method: Optional[str] = None
+    reference: Optional[str] = None
+    note: Optional[str] = None
+
+
 class ProformaInvoiceOut(BaseModel):
     id: str
     pi_number: str
@@ -164,6 +199,10 @@ class ProformaInvoiceOut(BaseModel):
     # Parts / services quotations (before discount and VAT)
     parts_subtotal_kes: int = 0
     services_subtotal_kes: int = 0
+    # Part payments (deposits) received, and what is still owed
+    paid_total_kes: int = 0
+    balance_kes: int = 0
+    payments: List[ProformaPaymentOut] = []
     items: List[ProformaItemOut] = []
 
     model_config = {"from_attributes": True}

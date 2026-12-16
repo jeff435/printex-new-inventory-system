@@ -11,7 +11,7 @@ import { kshFromUsd, useUsdRate } from "@/lib/usdRate";
 import { useTheme } from "@/lib/theme";
 import {
     Plus, X, FileText, Wrench, Package, BadgeCheck, Trash2, ChevronDown, ChevronUp,
-    Search, Download, Printer, FileSpreadsheet, Pencil, CalendarDays, Archive, ChevronLeft, ChevronRight,
+    Search, Download, Printer, FileSpreadsheet, Pencil, CalendarDays, Archive, ChevronLeft, ChevronRight, Wallet,
 } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, PieChart, Pie } from "recharts";
 
@@ -615,6 +615,117 @@ function MarkPaidModal({
     );
 }
 
+// ── Pending payment ─────────────────────────────────────────────────────────
+// A customer pays part of the invoice (a deposit). The system records it,
+// shows what is still owed, and lists it on the Debts page. When the payments
+// reach the invoice total it becomes PAID and its catalogue parts come off the shelf.
+function PendingPaymentModal({
+    inv, busy, onClose, onConfirm,
+}: {
+    inv: any | null;
+    busy: boolean;
+    onClose: () => void;
+    onConfirm: (p: { amount_kes: number; paid_on: string; method: string; reference: string | null; note: string | null }) => void;
+}) {
+    const [amount, setAmount] = useState("");
+    const [paidOn, setPaidOn] = useState(todayISO());
+    const [method, setMethod] = useState("MPESA");
+    const [reference, setReference] = useState("");
+    const [note, setNote] = useState("");
+
+    useEffect(() => {
+        if (inv) { setAmount(""); setPaidOn(todayISO()); setMethod("MPESA"); setReference(""); setNote(""); }
+    }, [inv?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    if (!inv) return null;
+    const balance: number = inv.balance_kes ?? inv.total_kes;
+    const paidSoFar: number = inv.paid_total_kes ?? 0;
+    const cents = Math.round((parseFloat(amount) || 0) * 100);
+    const over = cents > balance;
+    const left = Math.max(balance - cents, 0);
+    const stockParts = (inv.items ?? []).filter((it: any) => it.product_id && (it.kind ?? "PART") === "PART");
+    const field = "w-full px-3 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400";
+
+    return (
+        <div className="fixed inset-0 z-[999] flex items-start sm:items-center justify-center bg-black/40 p-3 sm:p-6">
+            <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col max-h-[90vh] mt-10 sm:mt-0">
+                <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 flex-shrink-0">
+                    <h3 className="font-semibold text-gray-900">Pending payment — {inv.pi_number}</h3>
+                    <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100"><X size={18} /></button>
+                </div>
+                <div className="p-5 space-y-4 overflow-y-auto">
+                    <div className="rounded-xl bg-amber-50 border border-amber-100 px-3 py-2.5 text-sm">
+                        <p className="font-semibold text-amber-900">{inv.customer_name}</p>
+                        <div className="mt-1.5 grid grid-cols-3 gap-2 text-xs text-amber-800">
+                            <div><p className="opacity-70">Invoice total</p><p className="font-semibold">{kes(inv.total_kes)}</p></div>
+                            <div><p className="opacity-70">Paid so far</p><p className="font-semibold">{kes(paidSoFar)}</p></div>
+                            <div><p className="opacity-70">Still to pay</p><p className="font-bold text-red-700">{kes(balance)}</p></div>
+                        </div>
+                    </div>
+                    {(inv.payments ?? []).length > 0 && (
+                        <ul className="text-xs text-gray-600 space-y-1">
+                            {inv.payments.map((p: any) => (
+                                <li key={p.id} className="flex justify-between gap-2">
+                                    <span>{niceDate(p.paid_on)}{p.method ? ` · ${PAY_METHODS.find(([v]) => v === p.method)?.[1] ?? p.method}` : ""}{p.reference ? ` · ${p.reference}` : ""}</span>
+                                    <b>{kes(p.amount_kes)}</b>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    <div>
+                        <label className="text-xs font-medium text-gray-500 mb-1 flex items-center justify-between">
+                            <span>Amount the customer is paying now (KSh)</span>
+                            <button type="button" onClick={() => setAmount(kshInput(balance))} className="text-blue-600 font-semibold hover:underline">Pay full balance</button>
+                        </label>
+                        {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
+                        <input autoFocus type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)}
+                            placeholder="e.g. 50000" className={field} />
+                        {cents > 0 && !over && (
+                            <p className="mt-1.5 text-xs text-gray-600">
+                                {left === 0 ? <b className="text-green-700">This clears the invoice — it will be marked paid.</b>
+                                    : <>Balance left after this payment: <b className="text-red-700">{kes(left)}</b></>}
+                            </p>
+                        )}
+                        {over && <p className="mt-1.5 text-xs text-red-600">That is more than the balance of {kes(balance)}.</p>}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className="text-xs font-medium text-gray-500 mb-1 block">Date paid</label>
+                            <input type="date" value={paidOn} max={todayISO()} onChange={(e) => setPaidOn(e.target.value)} className={field} />
+                        </div>
+                        <div>
+                            <label className="text-xs font-medium text-gray-500 mb-1 block">Paid by</label>
+                            <select value={method} onChange={(e) => setMethod(e.target.value)} className={field}>
+                                {PAY_METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label className="text-xs font-medium text-gray-500 mb-1 block">Reference (M-Pesa code, cheque no., bank ref) — optional</label>
+                        <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. SJK4X9Q2LM" className={field} />
+                    </div>
+                    <div>
+                        <label className="text-xs font-medium text-gray-500 mb-1 block">Note — optional</label>
+                        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. 50% deposit" className={field} />
+                    </div>
+                    <p className="text-xs text-gray-500">
+                        The parts on this invoice{stockParts.length > 0 ? ` (${stockParts.length} catalogue line${stockParts.length === 1 ? "" : "s"})` : ""} come
+                        off the shelf once the invoice is paid in full. Until then the balance stays on the Debts page under {inv.customer_name}.
+                    </p>
+                </div>
+                <div className="px-5 py-3 border-t border-gray-100 flex items-center justify-end gap-2 flex-shrink-0">
+                    <button onClick={onClose} className="text-sm text-gray-500 hover:text-gray-700 px-3 py-2">Cancel</button>
+                    <button disabled={busy || cents <= 0 || over || !paidOn}
+                        onClick={() => onConfirm({ amount_kes: cents, paid_on: paidOn, method, reference: reference.trim() || null, note: note.trim() || null })}
+                        className="glass-btn text-sm px-4 py-2 disabled:opacity-40 flex items-center gap-1.5">
+                        <BadgeCheck size={14} /> {busy ? "Saving…" : "Record payment"}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 // ── Calendar of invoices ────────────────────────────────────────────────────
 // Every invoice sits on the day printed on it (invoice date, falling back to
 // the day it was created). Pick any month/year — including past ones — to see
@@ -789,6 +900,7 @@ export default function ProformaInvoicesPage() {
     const [addManualModalOpen, setAddManualModalOpen] = useState(false);
     const [addServiceOpen, setAddServiceOpen] = useState(false);
     const [payInv, setPayInv] = useState<any | null>(null); // invoice being marked paid
+    const [pendingInv, setPendingInv] = useState<any | null>(null); // invoice a deposit is being recorded on
 
     const [form, setForm] = useState({
         customer_name: "", customer_phone: "", customer_email: "", customer_address: "",
@@ -876,10 +988,28 @@ export default function ProformaInvoicesPage() {
             // Stock moved (or came back), so refresh anything showing parts.
             queryClient.invalidateQueries({ queryKey: ["products"] });
             queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+            queryClient.invalidateQueries({ queryKey: ["debts"] });
             setPayInv(null);
             toast.success(vars.status === "paid" ? "Marked as paid — parts taken off the shelf" : "Status updated");
         },
         onError: (err: any) => toast.error(err.response?.data?.message || "Failed to update status"),
+    });
+
+    const paymentMutation = useMutation({
+        mutationFn: ({ id, payment }: { id: string; payment: Record<string, unknown> }) =>
+            proformaApi.addPayment(id, payment),
+        onSuccess: (res) => {
+            queryClient.invalidateQueries({ queryKey: ["proforma-invoices"] });
+            queryClient.invalidateQueries({ queryKey: ["debts"] });
+            queryClient.invalidateQueries({ queryKey: ["products"] });
+            queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+            setPendingInv(null);
+            const inv = res.data;
+            toast.success(inv?.status === "paid"
+                ? "Paid in full — parts taken off the shelf"
+                : `Payment recorded — ${kes(inv?.balance_kes ?? 0)} still to pay`);
+        },
+        onError: (err: any) => toast.error(err.response?.data?.detail || err.response?.data?.message || "Couldn't record the payment"),
     });
 
     const deleteMutation = useMutation({
@@ -1420,10 +1550,22 @@ export default function ProformaInvoicesPage() {
                                             </div>
                                         ) : (inv.status === "sent" || inv.status === "accepted") ? (
                                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800">
-                                                <p>Awaiting payment of <b>{kes(inv.total_kes)}</b>. Once the customer has paid, mark it paid — the parts come off the shelf.</p>
-                                                <button onClick={() => setPayInv(inv)} className="flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 font-semibold text-white hover:bg-green-700">
-                                                    <BadgeCheck size={13} /> Mark as paid
-                                                </button>
+                                                <div>
+                                                    <p>
+                                                        Total <b>{kes(inv.total_kes)}</b>
+                                                        {(inv.paid_total_kes ?? 0) > 0 && <> · paid so far <b>{kes(inv.paid_total_kes)}</b></>}
+                                                        {" · "}still to pay <b className="text-red-700">{kes(inv.balance_kes ?? inv.total_kes)}</b>
+                                                    </p>
+                                                    <p className="mt-0.5">Record deposits as the customer pays. Once it is paid in full, the parts come off the shelf.</p>
+                                                </div>
+                                                <div className="flex flex-col items-stretch gap-1.5">
+                                                    <button onClick={() => setPendingInv(inv)} className="flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 font-semibold text-white hover:bg-amber-600">
+                                                        <Wallet size={13} /> Pending payment
+                                                    </button>
+                                                    <button onClick={() => setPayInv(inv)} className="flex items-center justify-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 font-semibold text-white hover:bg-green-700">
+                                                        <BadgeCheck size={13} /> Mark as paid
+                                                    </button>
+                                                </div>
                                             </div>
                                         ) : null}
 
@@ -1539,6 +1681,12 @@ export default function ProformaInvoicesPage() {
                 onAdd={handleAddManualPart}
             />
             <AddServiceModal open={addServiceOpen} onClose={() => setAddServiceOpen(false)} onAdd={handleAddService} />
+            <PendingPaymentModal
+                inv={pendingInv}
+                busy={paymentMutation.isPending}
+                onClose={() => setPendingInv(null)}
+                onConfirm={(payment) => paymentMutation.mutate({ id: pendingInv.id, payment })}
+            />
             <MarkPaidModal
                 inv={payInv}
                 busy={statusMutation.isPending}

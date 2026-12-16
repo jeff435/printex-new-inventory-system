@@ -1,6 +1,6 @@
 "use client";
 /**
- * Purchase order — the parts that need buying.
+ * Items to order — the parts that need buying.
  *
  * Connected straight to the inventory system: it lists ONLY parts that are out
  * of stock or low on stock (same rule as the catalogue badges). Open to admin,
@@ -25,7 +25,7 @@ import PartThumb from "@/components/admin/PartThumb";
 const NAVY = "#1e1b4b";
 const BLUE = "#3b5bdb";
 type Tab = "attention" | "out" | "low";
-const TAB_LABEL: Record<Tab, string> = { attention: "All to purchase", out: "Out of stock", low: "Low stock" };
+const TAB_LABEL: Record<Tab, string> = { attention: "All items to order", out: "Out of stock", low: "Low stock" };
 const nf = new Intl.NumberFormat("en-KE");
 const EXPENSE_CATEGORIES = ["rent", "utilities", "transport", "salaries", "office_supplies", "maintenance", "other"];
 
@@ -54,7 +54,7 @@ function Ring({ pct, color, label }: { pct: number; color: string; label: string
     );
 }
 
-export default function PurchaseOrderPage() {
+export default function ItemsToOrderPage() {
     const branch = useAdminBranchStore((s) => s.selectedBranchId) || undefined;
     const queryClient = useQueryClient();
     const [tab, setTab] = useState<Tab>("attention");
@@ -116,7 +116,7 @@ export default function PurchaseOrderPage() {
     }
 
     const kpis = [
-        { label: "Parts to purchase", value: c.attention, note: `${c.total ? Math.round((c.attention / c.total) * 100) : 0}% of all parts`, tone: "text-[#14151a]" },
+        { label: "Items to order", value: c.attention, note: `${c.total ? Math.round((c.attention / c.total) * 100) : 0}% of all parts`, tone: "text-[#14151a]" },
         { label: "Out of stock", value: c.out_of_stock, note: "none left on the shelf", tone: "text-[#b42318]" },
         { label: "Low stock", value: c.low_stock, note: "at or below reorder level", tone: "text-[#8a6100]" },
         { label: "Units short", value: unitsShort, note: "to get back to reorder level", tone: "text-[#14151a]" },
@@ -127,18 +127,19 @@ export default function PurchaseOrderPage() {
             {/* Title + description */}
             <div className="flex flex-wrap items-start justify-between gap-4 px-1">
                 <div className="max-w-2xl">
-                    <h1 className="text-[30px] font-semibold leading-tight text-[#14151a] sm:text-[38px]">Purchase order</h1>
+                    <h1 className="text-[30px] font-semibold leading-tight text-[#14151a] sm:text-[38px]">Items to order</h1>
                     <p className="mt-1.5 text-sm leading-relaxed text-[#6b7078]">
-                        This is the page showing the items which are required to be purchased. It is connected directly to the inventory system and
-                        lists only the parts that are <b className="text-[#b42318]">out of stock</b> or <b className="text-[#8a6100]">low on stock</b>.
+                        This is the page listing the items we need to order from suppliers. It is connected directly to the inventory system and
+                        shows only the parts that are <b className="text-[#b42318]">out of stock</b> or <b className="text-[#8a6100]">low on stock</b>,
+                        so you can build an item order, send it to the supplier and tick the goods in when they arrive.
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <a href="#build-order" className="flex items-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-[#14151a] ring-1 ring-[#e6e8eb] hover:ring-[#14151a]/30">
-                        Raise a purchase order <ArrowRight size={14} />
+                        Raise an item order <ArrowRight size={14} />
                     </a>
                     <SharePdfButton getPdf={() => analyticsApi.stockReportPdfBlob({ status: tab, branch_id: branch })}
-                        filename={`printex-purchase-order-${new Date().toISOString().slice(0, 10)}.pdf`} title="Printex parts to purchase" disabled={loading} iconSize={15}
+                        filename={`printex-purchase-order-${new Date().toISOString().slice(0, 10)}.pdf`} title="Printex items to order" disabled={loading} iconSize={15}
                         className="flex items-center gap-2 rounded-full bg-[#e7f8ee] px-4 py-2.5 text-sm font-semibold text-[#0b6b3a] hover:bg-[#d5f2e1] disabled:opacity-60" />
                     <div className="relative">
                         <button onClick={() => setMenu((v) => !v)} disabled={!!busy || loading}
@@ -203,7 +204,7 @@ export default function PurchaseOrderPage() {
                 {/* Table */}
                 <Card className="xl:col-span-8">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                        <h2 className="text-[17px] font-semibold text-[#14151a]">Parts to purchase</h2>
+                        <h2 className="text-[17px] font-semibold text-[#14151a]">Items to order</h2>
                         <label className="flex items-center gap-2 rounded-full bg-[#f1f2f6] px-3.5 py-2 text-sm">
                             <Search size={14} className="text-[#8b8f97]" />
                             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search part or number"
@@ -290,7 +291,7 @@ export default function PurchaseOrderPage() {
                         <h2 className="text-[17px] font-semibold text-[#14151a]">Stock health</h2>
                         <div className="mt-4 flex items-start justify-around">
                             <Ring pct={healthy} color={BLUE} label="Parts in good stock" />
-                            <Ring pct={100 - healthy} color="#e5484d" label="Parts to purchase" />
+                            <Ring pct={100 - healthy} color="#e5484d" label="Items to order" />
                         </div>
                     </Card>
                 </div>

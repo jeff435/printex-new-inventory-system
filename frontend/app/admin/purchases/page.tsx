@@ -143,7 +143,7 @@ function Overview({ tab, setTab }: { tab: Tab; setTab: (t: Tab) => void }) {
                         {need.length === 0 && <p className="text-gray-400">Everything is in stock.</p>}
                     </div>
                     <Link href="/admin/purchase-orders" className="mt-auto pt-5">
-                        <span className="block text-center rounded-full bg-lime-300 text-gray-900 text-sm font-semibold py-2.5 hover:bg-lime-200 transition">View purchase order</span>
+                        <span className="block text-center rounded-full bg-lime-300 text-gray-900 text-sm font-semibold py-2.5 hover:bg-lime-200 transition">View items to order</span>
                     </Link>
                 </div>
             </div>

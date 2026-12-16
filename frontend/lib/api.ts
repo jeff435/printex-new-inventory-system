@@ -214,6 +214,11 @@ export const proformaApi = {
   updateStatus: (id: string, status: string, payment?: Record<string, unknown>) =>
     api.patch(`/proforma-invoices/${id}/status`, { status, ...(payment ?? {}) }),
   remove: (id: string) => api.delete(`/proforma-invoices/${id}`),
+  // Part payment (deposit): { amount_kes (cents), paid_on, method, reference, note }.
+  addPayment: (id: string, data: Record<string, unknown>) =>
+    api.post(`/proforma-invoices/${id}/payments`, data),
+  removePayment: (id: string, paymentId: string) =>
+    api.delete(`/proforma-invoices/${id}/payments/${paymentId}`),
   // Blobs — used for download / print / "open in new tab" buttons.
   pdfBlob: (id: string) =>
     api.get(`/proforma-invoices/${id}/pdf`, { responseType: "blob" }),
@@ -224,6 +229,14 @@ export const proformaApi = {
     api.get("/proforma-invoices/register/pdf", { params, responseType: "blob" }),
   registerExcelBlob: (params?: Record<string, unknown>) =>
     api.get("/proforma-invoices/register/excel", { params, responseType: "blob" }),
+};
+
+// ── Debts: companies that still owe money on their proforma invoices ────────
+// Open to every staff role.
+export const debtsApi = {
+  get: () => api.get("/debts"),
+  pdfBlob: () => api.get("/debts/pdf", { responseType: "blob" }),
+  excelBlob: () => api.get("/debts/excel", { responseType: "blob" }),
 };
 
 // ── Analytics (director / admin full view, secretary: stock-status only) ──

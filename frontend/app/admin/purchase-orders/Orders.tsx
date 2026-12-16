@@ -119,7 +119,7 @@ export default function Orders() {
                                                     {busy === `${po.id}:print` ? <Loader2 size={12} className="animate-spin" /> : <Printer size={12} />} Print
                                                 </button>
                                                 <SharePdfButton getPdf={() => purchasesApi.pdfBlob(po.id)} filename={`${po.purchase_number}.pdf`}
-                                                    title={`Purchase order ${po.purchase_number} - Printex Engineers`} iconSize={12} />
+                                                    title={`Item order ${po.purchase_number} - Printex Engineers`} iconSize={12} />
                                                 <button onClick={() => setOpen(isOpen ? null : po.id)} className="flex items-center gap-1.5 rounded-full bg-[#ff3d00] px-4 py-1.5 text-xs font-semibold text-white">
                                                     <PackageCheck size={13} /> Goods arrived {isOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                                                 </button>

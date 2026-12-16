@@ -12,9 +12,10 @@ from app.database import get_db
 from app.core.deps import get_current_user, require_secretary
 from app.core.exceptions import NotFoundError, ForbiddenError, ValidationError
 from app.auth.models import User, UserRole, Branch
-from app.proforma.models import ProformaInvoice, ProformaInvoiceItem, ProformaStatus
+from app.proforma.models import ProformaInvoice, ProformaInvoiceItem, ProformaPayment, ProformaStatus
 from app.proforma.schemas import (
     ProformaInvoiceCreate, ProformaInvoiceUpdate, ProformaInvoiceOut, ProformaStatusUpdate,
+    ProformaPaymentCreate,
 )
 from app.proforma.pdf import render_proforma_pdf
 from app.proforma.excel_export import render_proforma_excel
@@ -47,7 +48,19 @@ def _load_query():
         selectinload(ProformaInvoice.items),
         joinedload(ProformaInvoice.created_by),
         joinedload(ProformaInvoice.paid_by),
+        selectinload(ProformaInvoice.payments),
     )
+
+
+def paid_and_balance(inv: ProformaInvoice) -> tuple[int, int]:
+    """(paid so far, still owed) in KES cents. A PAID invoice owes nothing, even
+    an older one with no payment rows (it was paid in full before part payments
+    existed); every other invoice owes its total minus the payments on file."""
+    status = inv.status.value if hasattr(inv.status, "value") else str(inv.status)
+    if status.lower() in ("paid", "converted"):
+        return inv.total_kes, 0
+    paid = sum(p.amount_kes for p in inv.payments)
+    return paid, max(inv.total_kes - paid, 0)
 
 
 def _money(value: Decimal) -> int:
@@ -104,7 +117,17 @@ def _compute_totals(subtotal: int, discount_pct: Decimal) -> tuple[int, int, int
 
 
 def _serialize(inv: ProformaInvoice) -> ProformaInvoiceOut:
+    paid_total, balance = paid_and_balance(inv)
     return ProformaInvoiceOut(
+        paid_total_kes=paid_total,
+        balance_kes=balance,
+        payments=[
+            {
+                "id": p.id, "amount_kes": p.amount_kes, "paid_on": p.paid_on.isoformat(),
+                "method": p.method, "reference": p.reference, "note": p.note,
+            }
+            for p in inv.payments
+        ],
         id=inv.id,
         pi_number=inv.pi_number,
         customer_name=inv.customer_name,
@@ -471,11 +494,21 @@ async def update_proforma_status(
         # Only an invoice that has gone to the customer can be paid.
         if old_status not in (ProformaStatus.SENT, ProformaStatus.ACCEPTED):
             raise ValidationError("Mark the proforma invoice as sent before marking it paid")
+        # Whatever is still owed (after any deposits) is received now, so the
+        # Debts page and its calendar show this payment too.
+        _paid_before, still_owed = paid_and_balance(inv)
         inv.status = new_status
         inv.paid_on = body.paid_on or date.today()
         inv.payment_method = body.payment_method
         inv.payment_reference = (body.payment_reference or "").strip() or None
         inv.paid_by_id = current_user.id
+        if still_owed > 0:
+            inv.payments.append(ProformaPayment(
+                id=str(uuid.uuid4()), amount_kes=still_owed, paid_on=inv.paid_on,
+                method=inv.payment_method, reference=inv.payment_reference,
+                note="Balance paid — marked as paid", closes_invoice=True,
+                recorded_by_id=current_user.id,
+            ))
         # The customer has paid, so the parts are sold: take them off the shelf.
         await _deduct_stock_for_items(db, list(inv.items), inv.branch_id, inv.pi_number, current_user.id)
     else:
@@ -483,10 +516,90 @@ async def update_proforma_status(
         if was_paid:
             # No longer paid: forget the payment and put the parts back.
             inv.paid_on = inv.payment_method = inv.payment_reference = inv.paid_by_id = None
+            # The payment that closed the invoice goes; earlier deposits stay.
+            for closing in [p for p in inv.payments if p.closes_invoice]:
+                inv.payments.remove(closing)
             await _restore_stock_for_pi(db, inv.pi_number, current_user.id, f"changed from paid to {new_status.value}")
         elif new_status in (ProformaStatus.VOID, ProformaStatus.EXPIRED):
             # Covers invoices raised before stock moved to payment time.
             await _restore_stock_for_pi(db, inv.pi_number, current_user.id, f"marked {new_status.value}")
+    await db.commit()
+
+    result = await db.execute(_load_query().where(ProformaInvoice.id == inv.id))
+    return _serialize(result.scalar_one())
+
+
+@router.post("/{pi_id}/payments", response_model=ProformaInvoiceOut, status_code=201)
+async def record_proforma_payment(
+    pi_id: str,
+    body: ProformaPaymentCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_secretary),
+):
+    """Record a deposit or instalment against a sent / accepted invoice. Any
+    staff member can record money received (it is logged with who recorded
+    it), including for invoices raised by a colleague, because the Debts page
+    is shared by everyone. When the payments add up to the invoice total the
+    invoice becomes PAID and its parts come off the shelf."""
+    result = await db.execute(_load_query().where(ProformaInvoice.id == pi_id))
+    inv = result.scalar_one_or_none()
+    if not inv:
+        raise NotFoundError("Proforma invoice")
+    if inv.status == ProformaStatus.DRAFT:
+        raise ValidationError("Mark the proforma invoice as sent before recording a payment")
+    if inv.status not in (ProformaStatus.SENT, ProformaStatus.ACCEPTED):
+        raise ValidationError("Payments can only be recorded on a sent or accepted proforma invoice")
+
+    _paid, balance = paid_and_balance(inv)
+    if body.amount_kes > balance:
+        raise ValidationError(f"That is more than the balance still owed (KSh {balance / 100:,.2f})")
+    paid_on = body.paid_on or date.today()
+    if paid_on > date.today():
+        raise ValidationError("The payment date cannot be in the future")
+
+    completes = body.amount_kes == balance
+    inv.payments.append(ProformaPayment(
+        id=str(uuid.uuid4()), amount_kes=body.amount_kes, paid_on=paid_on,
+        method=body.method, reference=(body.reference or "").strip() or None,
+        note=(body.note or "").strip() or None, closes_invoice=completes,
+        recorded_by_id=current_user.id,
+    ))
+    if completes:
+        inv.status = ProformaStatus.PAID
+        inv.paid_on = paid_on
+        inv.payment_method = body.method
+        inv.payment_reference = (body.reference or "").strip() or None
+        inv.paid_by_id = current_user.id
+        # Fully paid: the parts are sold, take them off the shelf.
+        await _deduct_stock_for_items(db, list(inv.items), inv.branch_id, inv.pi_number, current_user.id)
+    await db.commit()
+
+    result = await db.execute(_load_query().where(ProformaInvoice.id == inv.id))
+    return _serialize(result.scalar_one())
+
+
+@router.delete("/{pi_id}/payments/{payment_id}", response_model=ProformaInvoiceOut)
+async def delete_proforma_payment(
+    pi_id: str,
+    payment_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_secretary),
+):
+    """Remove a payment entered by mistake. Directors and the administrator
+    only, and only while the invoice is not yet fully paid (to undo a fully
+    paid invoice, change its status back first)."""
+    if current_user.role not in _FULL_VISIBILITY_ROLES:
+        raise ForbiddenError("Only a director or the administrator can remove a recorded payment")
+    result = await db.execute(_load_query().where(ProformaInvoice.id == pi_id))
+    inv = result.scalar_one_or_none()
+    if not inv:
+        raise NotFoundError("Proforma invoice")
+    if inv.status in (ProformaStatus.PAID, ProformaStatus.CONVERTED):
+        raise ValidationError("This invoice is fully paid. Change its status back first to remove a payment")
+    pay = next((p for p in inv.payments if p.id == payment_id), None)
+    if not pay:
+        raise NotFoundError("Payment")
+    inv.payments.remove(pay)
     await db.commit()
 
     result = await db.execute(_load_query().where(ProformaInvoice.id == inv.id))

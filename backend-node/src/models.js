@@ -64,5 +64,6 @@ module.exports = {
   product_ratings: {},
   proforma_invoices: { enums: ['status'], defaults: { status: 'draft', subtotal_kes: 0, discount_pct: 0, discount_kes: 0, tax_kes: 0, total_kes: 0 } },
   admin_ai_memories: {},
+  proforma_payments: { defaults: { closes_invoice: false } },
   proforma_invoice_items: { defaults: { kind: 'PART', quantity: 1, unit_price_kes: 0, line_total_kes: 0 } },
 };

@@ -97,12 +97,12 @@ export default function OrderBuilder({
             setDone(po.purchase_number);
             setLines({}); setNotes("");
         },
-        onError: (e: any) => toast.error(e?.response?.data?.detail || e?.response?.data?.message || "Couldn't create the purchase order"),
+        onError: (e: any) => toast.error(e?.response?.data?.detail || e?.response?.data?.message || "Couldn't create the item order"),
     });
 
     return (
         <Card>
-            <SectionTitle step={1} title="Build a purchase order" hint="Pick who you are buying from, tick the parts, then create the order. It is saved as a draft until the goods arrive." />
+            <SectionTitle step={1} title="Build an item order" hint="Pick who you are buying from, tick the items to order, then create the order. It is saved as a draft until the goods arrive." />
 
             <div className="mt-4 grid gap-3 md:grid-cols-2">
                 <label className="block">
@@ -139,7 +139,7 @@ export default function OrderBuilder({
                             <div className="flex flex-wrap items-center gap-2 text-xs">
                                 {assigned.length > 0 && need.length > assigned.length && (
                                     <button onClick={() => setShowAll((v) => !v)} className="rounded-full bg-gray-100 px-3 py-1.5 font-semibold text-gray-700 hover:bg-gray-200">
-                                        {showAll ? `Only ${supplier?.name}'s parts` : `Show all ${need.length} parts to purchase`}
+                                        {showAll ? `Only ${supplier?.name}'s parts` : `Show all ${need.length} items to order`}
                                     </button>
                                 )}
                                 {suggestions.length > 0 && (
@@ -223,7 +223,7 @@ export default function OrderBuilder({
                             disabled={!valid || !branchId || create.isPending}
                             className="flex items-center justify-center gap-2 rounded-2xl bg-[#ff3d00] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-[#ff3d00]/25 disabled:opacity-50"
                         >
-                            {create.isPending ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />} Create purchase order
+                            {create.isPending ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />} Create item order
                         </button>
                     </div>
                     {done && (

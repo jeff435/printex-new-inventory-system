@@ -1,7 +1,7 @@
 import enum
 import uuid
 from sqlalchemy import (
-    Column, String, Text, Integer, Numeric, Date,
+    Column, String, Text, Integer, Numeric, Date, Boolean,
     ForeignKey, Enum as SAEnum
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -94,6 +94,31 @@ class ProformaInvoice(Base):
         cascade="all, delete-orphan", order_by="ProformaInvoiceItem.created_at",
     )
     paid_by = relationship("User", foreign_keys=[paid_by_id])
+    payments = relationship(
+        "ProformaPayment", back_populates="invoice",
+        cascade="all, delete-orphan", order_by="ProformaPayment.paid_on, ProformaPayment.created_at",
+    )
+
+
+class ProformaPayment(Base):
+    """One payment (a deposit, an instalment or the final balance) received
+    against a proforma invoice. The invoice's balance is its total minus the
+    sum of these. Table defined in migration 029_proforma_payments.sql."""
+
+    __tablename__ = "proforma_payments"
+
+    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    proforma_invoice_id = Column(UUID(as_uuid=False), ForeignKey(
+        "proforma_invoices.id", ondelete="CASCADE"), nullable=False, index=True)
+    amount_kes = Column(Integer, nullable=False)          # KES cents
+    paid_on = Column(Date, nullable=False)
+    method = Column(String(30), nullable=True)            # CASH | MPESA | BANK | CHEQUE | OTHER
+    reference = Column(String(100), nullable=True)
+    note = Column(String(300), nullable=True)
+    closes_invoice = Column(Boolean, nullable=False, default=False)
+    recorded_by_id = Column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=True)
+
+    invoice = relationship("ProformaInvoice", back_populates="payments")
 
 
 class ProformaInvoiceItem(Base):

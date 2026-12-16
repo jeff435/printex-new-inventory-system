@@ -7,7 +7,7 @@
  *   - Page navigations go to the network; only if the network is down do we show
  *     the small offline page, so staff aren't left with a browser error.
  */
-const VERSION = "printex-v1";
+const VERSION = "printex-v2";
 const STATIC = `${VERSION}-static`;
 const OFFLINE_URL = "/offline.html";
 
@@ -30,13 +30,17 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api") || url.pathname.startsWith("/_next")) return;
 
   if (url.pathname.startsWith("/parts/") || url.pathname.startsWith("/icons/")) {
+    // Show the cached copy instantly but always refresh it in the background, so a
+    // replaced photo appears on the next visit instead of staying stale forever.
     event.respondWith(
       caches.open(STATIC).then(async (cache) => {
         const hit = await cache.match(req);
-        if (hit) return hit;
-        const res = await fetch(req);
-        if (res.ok) cache.put(req, res.clone());
-        return res;
+        const fresh = fetch(req).then((res) => {
+          if (res.ok) cache.put(req, res.clone());
+          return res;
+        });
+        if (hit) { fresh.catch(() => {}); return hit; }
+        return fresh;
       })
     );
     return;

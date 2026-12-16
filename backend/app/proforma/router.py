@@ -180,7 +180,22 @@ async def _next_pi_number(db: AsyncSession) -> str:
     if highest:
         digits = "".join(ch for ch in highest if ch.isdigit())
         n = int(digits) if digits else 0
-    return f"PI-{n + 1:06d}"
+    # Skip any number already taken (staff can type their own numbers now).
+    while True:
+        n += 1
+        candidate = f"PI-{n:06d}"
+        taken = await db.execute(select(ProformaInvoice.id).where(ProformaInvoice.pi_number == candidate))
+        if taken.first() is None:
+            return candidate
+
+
+async def _ensure_pi_number_free(db: AsyncSession, number: str, except_id: Optional[str] = None) -> None:
+    """A typed proforma invoice number must not already be used (any capitalisation)."""
+    query = select(ProformaInvoice.id).where(func.lower(ProformaInvoice.pi_number) == number.lower())
+    if except_id:
+        query = query.where(ProformaInvoice.id != except_id)
+    if (await db.execute(query)).first() is not None:
+        raise ValidationError(f"Proforma invoice number {number} is already used. Please type a different number")
 
 
 async def _restore_stock_for_pi(db: AsyncSession, pi_number: str, user_id: str, why: str) -> None:
@@ -307,7 +322,11 @@ async def create_proforma_invoice(
     items, subtotal = await _build_items(body.items, db)
     discount_kes, tax_kes, total_kes = _compute_totals(subtotal, body.discount_pct)
 
-    pi_number = await _next_pi_number(db)
+    if body.pi_number:
+        await _ensure_pi_number_free(db, body.pi_number)
+        pi_number = body.pi_number
+    else:
+        pi_number = await _next_pi_number(db)
     inv = ProformaInvoice(
         id=str(uuid.uuid4()),
         pi_number=pi_number,
@@ -422,6 +441,9 @@ async def update_proforma_invoice(
     if inv.status != ProformaStatus.DRAFT:
         raise ForbiddenError("Only a draft proforma invoice can be edited")
 
+    if body.pi_number and body.pi_number != inv.pi_number:
+        await _ensure_pi_number_free(db, body.pi_number, except_id=inv.id)
+        inv.pi_number = body.pi_number
     if body.customer_name is not None:
         inv.customer_name = body.customer_name
     if body.customer_phone is not None:

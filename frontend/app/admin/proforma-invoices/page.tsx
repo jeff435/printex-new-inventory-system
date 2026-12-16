@@ -903,7 +903,7 @@ export default function ProformaInvoicesPage() {
     const [pendingInv, setPendingInv] = useState<any | null>(null); // invoice a deposit is being recorded on
 
     const [form, setForm] = useState({
-        customer_name: "", customer_phone: "", customer_email: "", customer_address: "",
+        pi_number: "", customer_name: "", customer_phone: "", customer_email: "", customer_address: "",
         notes: "", valid_until: "", invoice_date: todayISO(), discount_pct: "0",
     });
     const [items, setItems] = useState<Item[]>([emptyItem()]);
@@ -952,7 +952,7 @@ export default function ProformaInvoicesPage() {
     });
 
     const resetForm = () => {
-        setForm({ customer_name: "", customer_phone: "", customer_email: "", customer_address: "", notes: "", valid_until: "", invoice_date: todayISO(), discount_pct: "0" });
+        setForm({ pi_number: "", customer_name: "", customer_phone: "", customer_email: "", customer_address: "", notes: "", valid_until: "", invoice_date: todayISO(), discount_pct: "0" });
         setItems([emptyItem()]);
         setEditingId(null);
     };
@@ -1123,6 +1123,7 @@ export default function ProformaInvoicesPage() {
                 unit_price_kes: Math.round((parseFloat(it.unit_price_kes) || 0) * 100),
             }));
         return {
+            pi_number: form.pi_number.trim() || null,
             customer_name: form.customer_name,
             customer_phone: form.customer_phone || null,
             customer_email: form.customer_email || null,
@@ -1141,6 +1142,7 @@ export default function ProformaInvoicesPage() {
     };
 
     const handleSave = () => {
+        if (!form.pi_number.trim()) { toast.error("Type the proforma invoice number (PI No.)"); return; }
         if (!form.customer_name.trim()) { toast.error("Customer name is required"); return; }
         const payload = buildPayload();
         if ((payload.items as unknown[]).length === 0) { toast.error("Add at least one line item"); return; }
@@ -1151,6 +1153,7 @@ export default function ProformaInvoicesPage() {
     const startEdit = (inv: any) => {
         setEditingId(inv.id);
         setForm({
+            pi_number: inv.pi_number || "",
             customer_name: inv.customer_name,
             customer_phone: inv.customer_phone || "",
             customer_email: inv.customer_email || "",
@@ -1284,6 +1287,10 @@ export default function ProformaInvoicesPage() {
                             onChange={(e) => setForm({ ...form, invoice_date: e.target.value })}
                             className={`${inp} !w-44`} />
                         <span className="text-sm font-semibold text-gray-900">{niceDate(form.invoice_date) || "Pick a date"}</span>
+                        <label htmlFor="pi-number" className="ml-2 text-xs font-semibold text-gray-600">PI No.</label>
+                        <input id="pi-number" value={form.pi_number} maxLength={20} placeholder="e.g. 1045"
+                            onChange={(e) => setForm({ ...form, pi_number: e.target.value })}
+                            className={`${inp} !w-28`} aria-label="Proforma invoice number" />
                         <button type="button" onClick={() => setForm({ ...form, invoice_date: todayISO() })}
                             className="ml-auto text-xs font-semibold text-blue-600 hover:underline">Today</button>
                     </div>

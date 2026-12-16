@@ -42,6 +42,19 @@ const someItems = (x) => {
   if (!x.length) throw new v.ValueError('A proforma invoice needs at least one item');
   return x;
 };
+// The number typed by staff: trimmed, optional (empty = numbered by the system), at most 20 characters.
+const PI_NUMBER = v.opt(v.str({
+  check: (x) => {
+    const n = String(x).trim().replace(/\s+/g, ' ');
+    if (!n) return null;
+    if (n.length > 20) throw new v.ValueError('The proforma invoice number can be at most 20 characters');
+    return n;
+  },
+}));
+async function ensureNumberFree(t, number, exceptId) {
+  const clash = await t.one('SELECT id FROM proforma_invoices WHERE lower(pi_number) = lower($1) AND ($2::uuid IS NULL OR id <> $2::uuid)', [number, exceptId || null]);
+  if (clash) throw invalid(`Proforma invoice number ${number} is already used. Please type a different number`);
+}
 const TEXTS = {
   customer_phone: v.opt(v.str()), customer_email: v.opt(v.str()), customer_address: v.opt(v.str()),
   branch_id: v.opt(v.str()), notes: v.opt(v.str()), valid_until: v.opt(v.str()), invoice_date: v.opt(v.date()),
@@ -76,6 +89,7 @@ async function listFor(req) {
 module.exports = (r) => {
   r.post(P, 'secretary', async (req) => {
     const body = v.body(req, {
+      pi_number: PI_NUMBER,
       customer_name: v.str(), ...TEXTS,
       discount_pct: v.def(v.decimal({ check: discountInRange }), '0'),
       items: v.list(ITEM, { check: someItems }),
@@ -83,9 +97,10 @@ module.exports = (r) => {
     return db.tx(async (t) => {
       const { items, subtotal } = await service.buildItems(t, body.items);
       const totals = service.computeTotals(subtotal, body.discount_pct);
-      const { items: _, ...fields } = body;
+      const { items: _, pi_number: typed, ...fields } = body;
+      if (typed) await ensureNumberFree(t, typed, null);
       const row = await t.insert('proforma_invoices', {
-        ...fields, ...totals, pi_number: await service.nextPiNumber(t), subtotal_kes: subtotal,
+        ...fields, ...totals, pi_number: typed || await service.nextPiNumber(t), subtotal_kes: subtotal,
         created_by_id: req.user.id,
       });
       const saved = await service.insertItems(t, row.id, items);
@@ -108,6 +123,7 @@ module.exports = (r) => {
   // Full edit, only while still a draft.
   r.patch(`${P}/:id`, 'secretary', async (req) => {
     const body = v.body(req, {
+      pi_number: PI_NUMBER,
       customer_name: v.opt(v.str()), ...TEXTS,
       discount_pct: v.opt(v.decimal({ check: discountInRange })),
       items: v.opt(v.list(ITEM, { check: someItems })),
@@ -116,6 +132,8 @@ module.exports = (r) => {
       const inv = await visibleForUpdate(t, req.params.id, req.user);
       if (inv.status !== 'draft') throw forbidden('Only a draft proforma invoice can be edited');
       const { items: lines, discount_pct: sentDiscount, ...fields } = body;
+      if (fields.pi_number && fields.pi_number !== inv.pi_number) await ensureNumberFree(t, fields.pi_number, inv.id);
+      else delete fields.pi_number;
       const discount = sentDiscount ?? inv.discount_pct;
       const changes = v.compact(fields);
       let subtotal = inv.subtotal_kes;

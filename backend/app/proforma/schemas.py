@@ -39,7 +39,21 @@ class ProformaItemCreate(BaseModel):
         return v
 
 
+def _clean_pi_number(v):
+    """The proforma invoice number typed by staff: trimmed, optional, at most 20 characters."""
+    if v is None:
+        return None
+    v = " ".join(str(v).split())
+    if not v:
+        return None
+    if len(v) > 20:
+        raise ValueError("The proforma invoice number can be at most 20 characters")
+    return v
+
+
 class ProformaInvoiceCreate(BaseModel):
+    # Typed by staff. When left empty the system numbers it (PI-000123).
+    pi_number: Optional[str] = None
     customer_name: str
     customer_phone: Optional[str] = None
     customer_email: Optional[str] = None
@@ -58,6 +72,11 @@ class ProformaInvoiceCreate(BaseModel):
     # 16% of the discounted subtotal, computed server-side in the router
     # (see VAT_RATE) — a client can never set or override it.
     items: List[ProformaItemCreate]
+
+    @field_validator("pi_number")
+    @classmethod
+    def pi_number_clean(cls, v):
+        return _clean_pi_number(v)
 
     @field_validator("items")
     @classmethod
@@ -79,6 +98,7 @@ class ProformaInvoiceUpdate(BaseModel):
     so the client can PATCH just what changed, but `items` — when supplied —
     replaces the whole line-item set (partial item edits aren't meaningful
     once totals have to be recomputed)."""
+    pi_number: Optional[str] = None
     customer_name: Optional[str] = None
     customer_phone: Optional[str] = None
     customer_email: Optional[str] = None
@@ -89,6 +109,11 @@ class ProformaInvoiceUpdate(BaseModel):
     invoice_date: Optional[date] = None
     discount_pct: Optional[Decimal] = None
     items: Optional[List[ProformaItemCreate]] = None
+
+    @field_validator("pi_number")
+    @classmethod
+    def pi_number_clean(cls, v):
+        return _clean_pi_number(v)
 
     @field_validator("discount_pct")
     @classmethod

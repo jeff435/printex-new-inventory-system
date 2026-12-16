@@ -16,7 +16,7 @@
  * Due date = the invoice's "valid until" date, or 30 days after the invoice
  * date when none is set (worked out by the server).
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     AlertTriangle, BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText,
@@ -41,6 +41,7 @@ const todayISO = () => {
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 };
 const nameKey = (n: string) => String(n || "").trim().replace(/\s+/g, " ").toLowerCase();
+const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
 const kes = (cents: number) =>
@@ -169,10 +170,12 @@ function RecordPaymentModal({ inv, company, onClose }: { inv: any | null; compan
 }
 
 // ── Calendar of payments received ───────────────────────────────────────────
-function PaymentCalendar({ payments, unpaidDays }: { payments: any[]; unpaidDays: Record<string, number> }) {
-    const now = new Date();
-    const [year, setYear] = useState(now.getFullYear());
-    const [month, setMonth] = useState(now.getMonth());
+function PaymentCalendar({ payments, unpaidDays, view, onView, filtered, onToggleFilter }: {
+    payments: any[]; unpaidDays: Record<string, number>;
+    view: string; onView: (yyyyMm: string) => void; filtered: boolean; onToggleFilter: () => void;
+}) {
+    const year = Number(view.slice(0, 4));
+    const month = Number(view.slice(5, 7)) - 1;
     const [picked, setPicked] = useState<string | null>(null);
 
     const byDay = useMemo(() => {
@@ -191,7 +194,7 @@ function PaymentCalendar({ payments, unpaidDays }: { payments: any[]; unpaidDays
     const monthTotal = payments.filter((p) => p.paid_on.startsWith(monthKey)).reduce((n, p) => n + p.amount_kes, 0);
     const step = (d: number) => {
         const next = new Date(year, month + d, 1);
-        setYear(next.getFullYear()); setMonth(next.getMonth()); setPicked(null);
+        onView(`${next.getFullYear()}-${pad2(next.getMonth() + 1)}`); setPicked(null);
     };
     const dayList = picked ? (byDay[picked] ?? []) : [];
 
@@ -199,10 +202,15 @@ function PaymentCalendar({ payments, unpaidDays }: { payments: any[]; unpaidDays
         <Card>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-base font-semibold text-[#14151a]"><CalendarDays size={17} /> Payments calendar</h2>
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                     <button onClick={() => step(-1)} aria-label="Previous month" className="rounded-full p-1.5 hover:bg-gray-100/20"><ChevronLeft size={16} /></button>
                     <span className="min-w-[130px] text-center text-sm font-semibold">{MONTHS[month]} {year}</span>
                     <button onClick={() => step(1)} aria-label="Next month" className="rounded-full p-1.5 hover:bg-gray-100/20"><ChevronRight size={16} /></button>
+                    <button onClick={() => onView(todayISO().slice(0, 7))} className="rounded-full px-2.5 py-1 text-xs font-semibold text-[#6b7078] ring-1 ring-gray-300/40 hover:text-[#14151a]">This month</button>
+                    <button onClick={onToggleFilter} aria-pressed={filtered}
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${filtered ? "bg-[#ff3d00] text-white" : "text-[#14151a] ring-1 ring-gray-300/50 hover:ring-[#ff3d00]"}`}>
+                        {filtered ? `Showing only ${MONTHS_SHORT[month]} ${year} — show all` : `Show only ${MONTHS_SHORT[month]} ${year}`}
+                    </button>
                 </div>
             </div>
             <p className="mt-1 text-xs text-[#6b7078]">
@@ -266,6 +274,26 @@ export default function DebtsPage() {
     const [menu, setMenu] = useState(false);
     const [busy, setBusy] = useState<"" | "xlsx" | "pdf" | "print">("");
     const [paying, setPaying] = useState<{ inv: any; company: string } | null>(null);
+    // When an invoice counts as overdue: "own" = each invoice's own due date, otherwise N days after the invoice date.
+    const [term, setTermState] = useState("own");
+    const [customDays, setCustomDays] = useState("21");
+    // Month shown on the calendar, and (when `monthFilter`) the month all the figures are limited to.
+    const [view, setView] = useState(() => todayISO().slice(0, 7));
+    const [monthFilter, setMonthFilter] = useState(false);
+
+    useEffect(() => {
+        try {
+            const t = localStorage.getItem("printex-debt-term");
+            if (t) setTermState(t);
+            const c = localStorage.getItem("printex-debt-custom");
+            if (c) setCustomDays(c);
+        } catch { /* private mode: keep the defaults */ }
+    }, []);
+    const setTerm = (t: string) => { setTermState(t); try { localStorage.setItem("printex-debt-term", t); } catch { /* ignore */ } };
+    const changeCustom = (c: string) => { setCustomDays(c); try { localStorage.setItem("printex-debt-custom", c); } catch { /* ignore */ } };
+    const termDays: number | null = term === "own" ? null : term === "custom" ? Math.max(1, Math.min(3650, parseInt(customDays, 10) || 30)) : Number(term);
+    const month: string | null = monthFilter ? view : null;
+    const inMonth = (iso?: string | null) => !month || String(iso ?? "").startsWith(month);
 
     const debts = useQuery({
         queryKey: ["debts"],
@@ -277,20 +305,50 @@ export default function DebtsPage() {
     const stamp = new Date().toISOString().slice(0, 10);
     const today = todayISO();
 
-    const allCompanies: any[] = data?.companies ?? [];
+    // Re-date every invoice when a fixed number of days has been chosen.
+    const withTerm = (i: any): any => {
+        if (termDays === null || !i.date) return i;
+        const due = addDays(i.date, termDays);
+        return { ...i, due_date: due, agreed_days: termDays, days_overdue: Math.max(dayDiff(due, today), 0) };
+    };
+    const allCompanies: any[] = useMemo(
+        () => (data?.companies ?? []).map((c: any) => ({ ...c, invoices: c.invoices.map(withTerm) })),
+        [data, termDays, today], // eslint-disable-line react-hooks/exhaustive-deps
+    );
     // A company that was picked and has since paid up simply falls back to "all".
     const picked = who !== "all" && allCompanies.some((c) => nameKey(c.customer_name) === who) ? who : "all";
     const inScope = (name: string) => picked === "all" || nameKey(name) === picked;
 
-    const scopeCompanies = useMemo(() => allCompanies.filter((c) => inScope(c.customer_name)), [allCompanies, picked]); // eslint-disable-line react-hooks/exhaustive-deps
-    const scopePayments: any[] = useMemo(() => (data?.payments ?? []).filter((p: any) => inScope(p.customer_name)), [data, picked]); // eslint-disable-line react-hooks/exhaustive-deps
-    const scopeSettled: any[] = useMemo(() => (data?.settled ?? []).filter((s: any) => inScope(s.customer_name)), [data, picked]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    // Every open invoice in scope, with its company.
-    const invoices = useMemo(
-        () => scopeCompanies.flatMap((c) => c.invoices.map((i: any) => ({ ...i, company: c.customer_name }))),
-        [scopeCompanies],
+    // Everything for the chosen company (or all), over all time. The charts and the calendar use these.
+    const invoicesAllTime = useMemo(
+        () => allCompanies.filter((c) => inScope(c.customer_name)).flatMap((c) => c.invoices.map((i: any) => ({ ...i, company: c.customer_name }))),
+        [allCompanies, picked], // eslint-disable-line react-hooks/exhaustive-deps
     );
+    const paymentsAllTime: any[] = useMemo(() => (data?.payments ?? []).filter((p: any) => inScope(p.customer_name)), [data, picked]); // eslint-disable-line react-hooks/exhaustive-deps
+    const settledAllTime: any[] = useMemo(
+        () => (data?.settled ?? []).filter((s: any) => inScope(s.customer_name)).map((s: any) =>
+            termDays === null || !s.date ? s : { ...s, due_date: addDays(s.date, termDays), agreed_days: termDays }),
+        [data, picked, termDays], // eslint-disable-line react-hooks/exhaustive-deps
+    );
+
+    // The same, limited to the month picked on the calendar when the month filter is on.
+    const invoices = useMemo(() => invoicesAllTime.filter((i) => inMonth(i.date)), [invoicesAllTime, month]); // eslint-disable-line react-hooks/exhaustive-deps
+    const scopeSettled: any[] = useMemo(() => settledAllTime.filter((s) => inMonth(s.paid_on)), [settledAllTime, month]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Companies rebuilt from the invoices that are showing, biggest debt first.
+    const scopeCompanies = useMemo(() => {
+        const by = new Map<string, any>();
+        for (const i of invoices) {
+            const k = nameKey(i.company);
+            const base = allCompanies.find((c) => nameKey(c.customer_name) === k);
+            if (!by.has(k)) by.set(k, { customer_name: i.company, customer_phone: base?.customer_phone, invoices: [], outstanding_kes: 0, billed_kes: 0, paid_kes: 0 });
+            const e = by.get(k);
+            e.invoices.push(i);
+            e.outstanding_kes += i.balance_kes; e.billed_kes += i.total_kes; e.paid_kes += i.paid_kes;
+        }
+        const rows = [...by.values()].sort((a, b) => b.outstanding_kes - a.outstanding_kes);
+        for (const c of rows) { c.invoice_count = c.invoices.length; c.oldest_date = c.invoices.find((i: any) => i.date)?.date ?? null; }
+        return rows;
+    }, [invoices, allCompanies]);
     const outstanding = invoices.reduce((n, i) => n + i.balance_kes, 0);
     const overdueInv = invoices.filter((i) => (i.days_overdue ?? 0) > 0);
     const onTimeInv = invoices.filter((i) => (i.days_overdue ?? 0) <= 0);
@@ -339,13 +397,13 @@ export default function DebtsPage() {
             rows.push({ key: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`, label: `${MONTHS_SHORT[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, due: 0, collected: 0 });
         }
         const at = (iso: string) => rows.find((r) => r.key === iso.slice(0, 7));
-        for (const i of invoices) { const r = i.due_date ? at(i.due_date) : null; if (r) r.due += i.total_kes / 100; }
-        for (const s of scopeSettled) { const r = s.due_date ? at(s.due_date) : null; if (r) r.due += s.total_kes / 100; }
-        for (const p of scopePayments) { const r = at(p.paid_on); if (r) r.collected += p.amount_kes / 100; }
+        for (const i of invoicesAllTime) { const r = i.due_date ? at(i.due_date) : null; if (r) r.due += i.total_kes / 100; }
+        for (const s of settledAllTime) { const r = s.due_date ? at(s.due_date) : null; if (r) r.due += s.total_kes / 100; }
+        for (const p of paymentsAllTime) { const r = at(p.paid_on); if (r) r.collected += p.amount_kes / 100; }
         return rows;
-    }, [invoices, scopeSettled, scopePayments]);
+    }, [invoicesAllTime, settledAllTime, paymentsAllTime]);
 
-    const companyBars = allCompanies.slice(0, 10).map((c, i) => ({
+    const companyBars = scopeCompanies.slice(0, 10).map((c, i) => ({
         name: c.customer_name.length > 22 ? `${c.customer_name.slice(0, 21)}…` : c.customer_name,
         full: c.customer_name, value: Math.round(c.outstanding_kes) / 100, rank: i,
     }));
@@ -374,19 +432,19 @@ export default function DebtsPage() {
         if (reliability && reliability.delta > 3) {
             out.push(`Customers have paid on average ${Math.round(reliability.delta)} days later than agreed. Consider shorter terms or a bigger deposit up front.`);
         }
-        if (picked === "all" && allCompanies.length > 1 && outstanding > 0) {
-            const share = Math.round((allCompanies[0].outstanding_kes / outstanding) * 100);
-            if (share >= 40) out.push(`Concentration risk: ${allCompanies[0].customer_name} makes up ${share}% of everything owed. Agree a payment date with them first.`);
+        if (picked === "all" && scopeCompanies.length > 1 && outstanding > 0) {
+            const share = Math.round((scopeCompanies[0].outstanding_kes / outstanding) * 100);
+            if (share >= 40) out.push(`Concentration risk: ${scopeCompanies[0].customer_name} makes up ${share}% of everything owed. Agree a payment date with them first.`);
         }
         out.push("Record every payment as it arrives (Record payment on an invoice) so these figures and the calendar stay correct.");
         return out;
-    }, [invoices, overdueInv, overdue, reliability, picked, allCompanies, outstanding]);
+    }, [invoices, overdueInv, overdue, reliability, picked, scopeCompanies, outstanding]);
 
     const unpaidDays = useMemo(() => {
         const m: Record<string, number> = {};
-        for (const i of invoices) if (i.date) m[i.date] = (m[i.date] ?? 0) + 1;
+        for (const i of invoicesAllTime) if (i.date) m[i.date] = (m[i.date] ?? 0) + 1;
         return m;
-    }, [invoices]);
+    }, [invoicesAllTime]);
 
     const listed = useMemo(() => {
         const n = q.trim().toLowerCase();
@@ -511,6 +569,7 @@ export default function DebtsPage() {
                             <div>
                                 <p className="text-xs font-medium text-[#6b7078]">
                                     Outstanding (as of {niceDate(data?.as_of)})
+                                    {month && <span className="ml-2 rounded-full bg-[#ff3d00] px-2 py-0.5 text-[10px] font-bold text-white">Invoices dated {MONTHS[Number(month.slice(5, 7)) - 1]} {month.slice(0, 4)}</span>}
                                 </p>
                                 <p className="mt-0.5 flex flex-wrap items-baseline gap-x-5 gap-y-1">
                                     <span className="text-2xl font-bold text-[#14151a] sm:text-3xl">{kes(outstanding)}</span>
@@ -522,8 +581,8 @@ export default function DebtsPage() {
                                 <span className="font-medium text-[#6b7078]">Show</span>
                                 <select value={picked} onChange={(e) => setWho(e.target.value)} aria-label="Choose a company"
                                     className="max-w-[240px] rounded-xl border border-gray-300/30 bg-transparent px-3 py-2 text-sm font-semibold text-[#14151a] focus:outline-none focus:ring-2 focus:ring-[#ff3d00]/40">
-                                    <option value="all" style={{ color: "#14151a", background: "#fff" }}>All companies ({allCompanies.length})</option>
-                                    {allCompanies.map((c) => <option key={nameKey(c.customer_name)} value={nameKey(c.customer_name)} style={{ color: "#14151a", background: "#fff" }}>{c.customer_name}</option>)}
+                                    <option value="all">All companies ({allCompanies.length})</option>
+                                    {allCompanies.map((c) => <option key={nameKey(c.customer_name)} value={nameKey(c.customer_name)}>{c.customer_name}</option>)}
                                 </select>
                             </label>
                         </div>
@@ -540,7 +599,38 @@ export default function DebtsPage() {
                                 </div>
                             ))}
                         </div>
+                        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-gray-300/20 pt-3 text-sm">
+                            <label className="flex flex-wrap items-center gap-2">
+                                <span className="font-medium text-[#6b7078]">Count an invoice as overdue after</span>
+                                <select value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Overdue after"
+                                    className="rounded-xl border border-gray-300/30 bg-transparent px-3 py-2 text-sm font-semibold text-[#14151a] focus:outline-none focus:ring-2 focus:ring-[#ff3d00]/40">
+                                    <option value="own">Each invoice&apos;s own due date</option>
+                                    <option value="7">7 days</option>
+                                    <option value="14">14 days</option>
+                                    <option value="30">30 days (1 month)</option>
+                                    <option value="45">45 days</option>
+                                    <option value="60">60 days (2 months)</option>
+                                    <option value="90">90 days (3 months)</option>
+                                    <option value="custom">Other number of days…</option>
+                                </select>
+                            </label>
+                            {term === "custom" && (
+                                <label className="flex items-center gap-2">
+                                    <input type="number" min={1} max={3650} value={customDays} onChange={(e) => changeCustom(e.target.value)}
+                                        aria-label="Number of days" className="w-24 rounded-xl border border-gray-300/30 bg-transparent px-3 py-2 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#ff3d00]/40" />
+                                    <span className="text-[#6b7078]">days</span>
+                                </label>
+                            )}
+                            <span className="text-xs text-[#6b7078]">
+                                {termDays === null
+                                    ? "Using the due date on each invoice (its valid-until date, or 30 days after the invoice date)."
+                                    : `Every invoice is overdue ${termDays} days after its invoice date. All figures and charts below use this.`}
+                            </span>
+                        </div>
                     </Card>
+
+                    <PaymentCalendar payments={paymentsAllTime} unpaidDays={unpaidDays} view={view} onView={setView}
+                        filtered={monthFilter} onToggleFilter={() => setMonthFilter((v) => !v)} />
 
                     {allCompanies.length === 0 ? (
                         <Card className="py-14 text-center">
@@ -615,7 +705,7 @@ export default function DebtsPage() {
 
                             {/* Row 2: who owes the most + recommended actions */}
                             <div className="grid gap-4 lg:grid-cols-3">
-                                {picked === "all" && allCompanies.length > 1 ? (
+                                {picked === "all" && scopeCompanies.length > 1 ? (
                                     <Card className="lg:col-span-2">
                                         <CardTitle title="Who owes the most" hint={`Top ${companyBars.length} companies by amount not paid — the biggest debtors are in red.`} />
                                         <div style={{ height: Math.max(220, companyBars.length * 38 + 30) }}>
@@ -666,7 +756,7 @@ export default function DebtsPage() {
 
                             {/* Row 3: the open invoices, overdue first */}
                             <Card>
-                                <CardTitle title="Outstanding invoices" hint={`${overdueInv.length} overdue and ${onTimeInv.length} still on time. Due date is the invoice's valid-until date, or 30 days after the invoice date.`} />
+                                <CardTitle title="Outstanding invoices" hint={`${overdueInv.length} overdue and ${onTimeInv.length} still on time. ${termDays === null ? "Due date is the invoice's valid-until date, or 30 days after the invoice date." : `Overdue means more than ${termDays} days after the invoice date.`}`} />
                                 {overdueInv.length > 0 && (
                                     <div className="mb-4">
                                         <p className="mb-1 text-sm font-semibold text-red-500">{kes(overdue)} overdue · {overdueInv.length} invoice{overdueInv.length === 1 ? "" : "s"}</p>
@@ -709,7 +799,7 @@ export default function DebtsPage() {
                             {listed.length === 0 && <Card className="text-center text-sm text-[#6b7078]">No company matches &ldquo;{q}&rdquo;.</Card>}
 
                             {listed.map((co) => {
-                                const rank = allCompanies.indexOf(co);
+                                const rank = scopeCompanies.indexOf(co);
                                 return (
                                     <section key={co.customer_name} className="overflow-hidden rounded-[24px] bg-white shadow-[0_1px_2px_rgba(20,21,26,.05)]">
                                         <div className={`flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 ${rank < 3 ? "bg-red-500/20" : "bg-amber-500/15"}`}>
@@ -787,7 +877,6 @@ export default function DebtsPage() {
                         </>
                     )}
 
-                    <PaymentCalendar payments={scopePayments} unpaidDays={unpaidDays} />
                 </>
             )}
 

@@ -763,6 +763,14 @@ html.dark .admin-root input::placeholder,
 html.dark .admin-root textarea::placeholder,
 html.dark .admin-root .admin-card input::placeholder { color: #6f7485; }
 html.dark .admin-root select option { background: #232631; color: #f3f4f8; }
+/* Drop-down lists are drawn by the browser: pin their colours in BOTH themes so the
+   entries can never be pale-on-white (or dark-on-dark), whatever the device is set to. */
+html.dark .admin-root select,
+html.dark .admin-root select option,
+html.dark .admin-root select optgroup { color-scheme: dark; background-color: #232631 !important; color: #f3f4f8 !important; }
+html:not(.dark) .admin-root select { color-scheme: light; }
+html:not(.dark) .admin-root select option,
+html:not(.dark) .admin-root select optgroup { background-color: #ffffff !important; color: #14151a !important; }
 html.dark .admin-root input:disabled { background-color: #1f222b; color: #8b90a0 !important; }
 
 /* Solid dark buttons would vanish on a dark page — lift them. */

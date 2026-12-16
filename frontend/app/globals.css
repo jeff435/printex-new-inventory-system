@@ -715,6 +715,10 @@ html.dark .admin-root .bg-slate-50 { background-color: #1a1c24; }
 html.dark .admin-root .bg-white\/70,
 html.dark .admin-root .bg-white\/80,
 html.dark .admin-root .bg-white\/90 { background-color: #1a1c24; }
+/* Elevation: the higher a layer, the lighter it is.
+   page #0d0e13 < cards #1a1c24 < pop-ups #262a36 */
+html.dark .admin-root .fixed.inset-0 > .bg-white,
+html.dark .admin-root [role="dialog"] > .bg-white { background-color: #262a36; border-color: #343847; }
 html.dark .admin-root .bg-gray-100,
 html.dark .admin-root .bg-slate-100,
 html.dark .admin-root .bg-\[\#f1f2f4\] { background-color: #2a2d38; }

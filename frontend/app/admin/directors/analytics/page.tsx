@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores";
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +9,7 @@ import SharePdfButton from "@/components/admin/SharePdfButton";
 import {
     TrendingUp, TrendingDown, DollarSign, Warehouse, AlertTriangle,
     PackageX, ShoppingCart, Receipt, Sparkles, FileSpreadsheet,
-    BarChart3, ListOrdered, Loader2, Printer, Download, PackagePlus, Users,
+    BarChart3, ListOrdered, Loader2, Printer, Download, PackagePlus, Users, ArrowLeft,
 } from "lucide-react";
 import {
     ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
@@ -320,7 +321,11 @@ function DirectorAnalytics() {
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-gray-100 print:shadow-none print:border-0 print:p-0">
                 <div>
-                    <div className="flex items-center gap-2 mb-1 print:hidden">
+                    <div className="flex flex-wrap items-center gap-2 mb-1 print:hidden">
+                        <Link href="/admin/stock-analytics" data-testid="back-to-stock-analysis"
+                            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">
+                            <ArrowLeft size={14} aria-hidden /> Back to stock analysis
+                        </Link>
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700">
                             <Sparkles size={12} /> Director Analytics
                         </span>

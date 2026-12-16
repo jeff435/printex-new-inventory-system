@@ -155,7 +155,14 @@ function RecordPaymentModal({ inv, company, onClose }: { inv: any | null; compan
                     </div>
                     <p className="text-xs text-gray-500">When the invoice is paid in full, its catalogue parts come off the shelf.</p>
                 </div>
-                <div className="flex flex-shrink-0 items-center justify-end gap-2 border-t border-gray-100 px-5 py-3">
+                <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-2 border-t border-gray-100 px-5 py-3">
+                    {!save.isPending && (cents <= 0 || over || !paidOn) && (
+                        <p className="mr-auto text-xs text-gray-500" role="status">
+                            {!paidOn ? "Choose the date the money was paid to continue."
+                                : over ? `Lower the amount to ${kes(inv.balance_kes)} or less to continue.`
+                                : "Type the amount received to continue."}
+                        </p>
+                    )}
                     <button onClick={onClose} className="px-3 py-2 text-sm text-gray-500 hover:text-gray-700">Cancel</button>
                     <button
                         disabled={save.isPending || cents <= 0 || over || !paidOn}

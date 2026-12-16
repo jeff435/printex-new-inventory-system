@@ -237,6 +237,11 @@ export const debtsApi = {
   get: () => api.get("/debts"),
   pdfBlob: () => api.get("/debts/pdf", { responseType: "blob" }),
   excelBlob: () => api.get("/debts/excel", { responseType: "blob" }),
+  // Correct a company's name on all of its proforma invoices.
+  renameCompany: (oldName: string, newName: string) =>
+    api.post("/debts/rename-company", { old_name: oldName, new_name: newName }),
+  // Delete a wrong proforma invoice of any status (director / administrator).
+  deleteInvoice: (id: string) => api.delete(`/debts/invoices/${id}`),
 };
 
 // ── Analytics (director / admin full view, secretary: stock-status only) ──

@@ -961,6 +961,7 @@ export default function ProformaInvoicesPage() {
         mutationFn: (payload: Record<string, unknown>) => proformaApi.create(payload),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["proforma-invoices"] });
+            queryClient.invalidateQueries({ queryKey: ["debts"] });
             toast.success("Proforma invoice created");
             setShowForm(false);
             resetForm();
@@ -973,6 +974,7 @@ export default function ProformaInvoicesPage() {
             proformaApi.update(id, payload),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["proforma-invoices"] });
+            queryClient.invalidateQueries({ queryKey: ["debts"] });
             toast.success("Proforma invoice updated");
             setShowForm(false);
             resetForm();
@@ -1016,6 +1018,7 @@ export default function ProformaInvoicesPage() {
         mutationFn: (id: string) => proformaApi.remove(id),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["proforma-invoices"] });
+            queryClient.invalidateQueries({ queryKey: ["debts"] });
             toast.success("Draft deleted");
         },
         onError: (err: any) => toast.error(err.response?.data?.message || "Failed to delete"),

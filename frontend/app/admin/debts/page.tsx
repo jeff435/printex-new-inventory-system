@@ -20,13 +20,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     AlertTriangle, BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText,
-    Lightbulb, Loader2, Printer, RefreshCw, Search, Wallet, X,
+    Lightbulb, Loader2, Pencil, Printer, RefreshCw, Search, Trash2, Wallet, X,
 } from "lucide-react";
 import {
     Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import toast from "react-hot-toast";
 import { debtsApi, proformaApi } from "@/lib/api";
+import { useAuthStore } from "@/stores";
 import { downloadBlob, printPdfBlob } from "@/lib/file-export";
 import SharePdfButton from "@/components/admin/SharePdfButton";
 
@@ -274,6 +275,37 @@ export default function DebtsPage() {
     const [menu, setMenu] = useState(false);
     const [busy, setBusy] = useState<"" | "xlsx" | "pdf" | "print">("");
     const [paying, setPaying] = useState<{ inv: any; company: string } | null>(null);
+    const queryClient = useQueryClient();
+    const { user } = useAuthStore();
+    const canDelete = user?.role === "super_admin" || user?.role === "director";
+    const syncAll = () => {
+        for (const key of ["debts", "proforma-invoices", "products", "dashboard"]) queryClient.invalidateQueries({ queryKey: [key] });
+    };
+    const rename = useMutation({
+        mutationFn: ({ from, to }: { from: string; to: string }) => debtsApi.renameCompany(from, to),
+        onSuccess: (res, v) => {
+            toast.success(`Renamed to ${v.to} on ${res.data?.invoices ?? "all"} invoice${res.data?.invoices === 1 ? "" : "s"}`);
+            setWho("all"); syncAll();
+        },
+        onError: (e: any) => toast.error(errText(e, "Couldn't rename the company")),
+    });
+    const askRename = (name: string) => {
+        const next = window.prompt(`Rename "${name}" on all of its proforma invoices to:`, name);
+        if (next === null) return;
+        const to = next.trim().replace(/\s+/g, " ");
+        if (!to) { toast.error("Type the company's new name"); return; }
+        if (to === name) return;
+        rename.mutate({ from: name, to });
+    };
+    const removeInvoice = useMutation({
+        mutationFn: (id: string) => debtsApi.deleteInvoice(id),
+        onSuccess: () => { toast.success("Proforma invoice deleted"); syncAll(); },
+        onError: (e: any) => toast.error(errText(e, "Couldn't delete that invoice")),
+    });
+    const askDelete = (inv: any, company: string) => {
+        if (window.confirm(`Delete proforma invoice ${inv.pi_number} (${company})? Any payments recorded on it are removed and any parts it took off the shelf are put back. This cannot be undone.`))
+            removeInvoice.mutate(inv.id);
+    };
     // When an invoice counts as overdue: "own" = each invoice's own due date, otherwise N days after the invoice date.
     const [term, setTermState] = useState("own");
     const [customDays, setCustomDays] = useState("21");
@@ -349,6 +381,16 @@ export default function DebtsPage() {
         for (const c of rows) { c.invoice_count = c.invoices.length; c.oldest_date = c.invoices.find((i: any) => i.date)?.date ?? null; }
         return rows;
     }, [invoices, allCompanies]);
+    // What each overdue-after setting would show, so the effect of changing it is visible.
+    const termPreview = [7, 14, 30, 60, 90].map((days) => {
+        const late = invoices.filter((i) => i.date && dayDiff(addDays(i.date, days), today) > 0);
+        return { days, count: late.length, amount: late.reduce((n, i) => n + i.balance_kes, 0) };
+    });
+    // Payment status: nothing paid yet, part paid, and fully paid.
+    const unpaidNone = invoices.filter((i) => !i.paid_kes);
+    const unpaidPart = invoices.filter((i) => i.paid_kes > 0);
+    const paidFull = [...scopeSettled].sort((a, b) => String(b.paid_on).localeCompare(String(a.paid_on)));
+    const paidFullTotal = paidFull.reduce((n, s) => n + s.total_kes, 0);
     const outstanding = invoices.reduce((n, i) => n + i.balance_kes, 0);
     const overdueInv = invoices.filter((i) => (i.days_overdue ?? 0) > 0);
     const onTimeInv = invoices.filter((i) => (i.days_overdue ?? 0) <= 0);
@@ -627,6 +669,16 @@ export default function DebtsPage() {
                                     : `Every invoice is overdue ${termDays} days after its invoice date. All figures and charts below use this.`}
                             </span>
                         </div>
+                        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Overdue at each term">
+                            {termPreview.map((t) => (
+                                <button key={t.days} type="button" onClick={() => setTerm(String(t.days))}
+                                    className={`rounded-2xl px-3 py-2 text-left transition ${termDays === t.days ? "bg-[#ff3d00] text-white" : "bg-gray-500/10 text-[#14151a] hover:bg-gray-500/20"}`}>
+                                    <p className="text-[11px] opacity-80">After {t.days} days</p>
+                                    <p className="text-sm font-bold">{t.count} overdue</p>
+                                    <p className="text-[11px] opacity-80">{kes(t.amount)}</p>
+                                </button>
+                            ))}
+                        </div>
                     </Card>
 
                     <PaymentCalendar payments={paymentsAllTime} unpaidDays={unpaidDays} view={view} onView={setView}
@@ -806,6 +858,9 @@ export default function DebtsPage() {
                                             <div className="min-w-0">
                                                 <h3 className="flex flex-wrap items-center gap-2 text-base font-bold text-[#14151a]">
                                                     {co.customer_name}
+                                                    <button type="button" onClick={() => askRename(co.customer_name)} disabled={rename.isPending}
+                                                        aria-label={`Rename ${co.customer_name}`} title="Rename this company on all its invoices"
+                                                        className="rounded-lg p-1 text-[#6b7078] hover:bg-gray-500/15 hover:text-[#14151a]"><Pencil size={14} /></button>
                                                     {rank < 3 && (
                                                         <span className="rounded-full bg-[#b42318] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                                                             {rank === 0 ? "Highest debt" : `#${rank + 1} debt`}
@@ -851,6 +906,13 @@ export default function DebtsPage() {
                                                                     className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 font-semibold text-white hover:bg-amber-600">
                                                                     <Wallet size={12} /> Record payment
                                                                 </button>
+                                                                {canDelete && (
+                                                                    <button onClick={() => askDelete(inv, co.customer_name)} disabled={removeInvoice.isPending}
+                                                                        aria-label={`Delete ${inv.pi_number}`} title="Delete this proforma invoice"
+                                                                        className="ml-1.5 inline-flex items-center rounded-lg bg-red-500/15 p-1.5 text-red-500 hover:bg-red-500/25">
+                                                                        <Trash2 size={12} />
+                                                                    </button>
+                                                                )}
                                                             </td>
                                                         </tr>
                                                     ))}
@@ -877,6 +939,64 @@ export default function DebtsPage() {
                         </>
                     )}
 
+                    {/* Which invoices are unpaid, part paid and fully paid */}
+                    <Card>
+                        <CardTitle title="Payment status of invoices" hint="Not paid at all, part paid (amount left), and fully paid" />
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <div className="rounded-2xl bg-red-500/10 px-4 py-3">
+                                <p className="text-[11px] text-[#6b7078]">Not paid at all</p>
+                                <p className="text-lg font-bold text-red-500">{kes(unpaidNone.reduce((n, i) => n + i.balance_kes, 0))}</p>
+                                <p className="text-[11px] text-[#6b7078]">{unpaidNone.length} invoice{unpaidNone.length === 1 ? "" : "s"}</p>
+                            </div>
+                            <div className="rounded-2xl bg-amber-500/15 px-4 py-3">
+                                <p className="text-[11px] text-[#6b7078]">Part paid — amount left to pay</p>
+                                <p className="text-lg font-bold text-amber-600">{kes(unpaidPart.reduce((n, i) => n + i.balance_kes, 0))}</p>
+                                <p className="text-[11px] text-[#6b7078]">{unpaidPart.length} invoice{unpaidPart.length === 1 ? "" : "s"}, {kes(unpaidPart.reduce((n, i) => n + i.paid_kes, 0))} already paid</p>
+                            </div>
+                            <div className="rounded-2xl bg-green-500/15 px-4 py-3">
+                                <p className="text-[11px] text-[#6b7078]">Fully paid</p>
+                                <p className="text-lg font-bold text-green-600">{kes(paidFullTotal)}</p>
+                                <p className="text-[11px] text-[#6b7078]">{paidFull.length} invoice{paidFull.length === 1 ? "" : "s"}</p>
+                            </div>
+                        </div>
+                        <h4 className="mb-1 mt-4 text-sm font-semibold text-green-600">Fully paid invoices</h4>
+                        {paidFull.length === 0 ? (
+                            <p className="py-4 text-center text-xs text-[#6b7078]">No invoice has been paid in full{month ? " in this month" : ""} yet.</p>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full min-w-[620px] text-xs">
+                                    <thead>
+                                        <tr className="border-b border-gray-300/20 text-left text-[#8b8f97]">
+                                            <th className="py-2 font-medium">Invoice no.</th>
+                                            <th className="py-2 font-medium">Company</th>
+                                            <th className="py-2 font-medium">Invoice date</th>
+                                            <th className="py-2 font-medium">Paid on</th>
+                                            <th className="py-2 text-right font-medium">Total paid</th>
+                                            <th className="py-2" />
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {paidFull.slice(0, 100).map((s) => (
+                                            <tr key={s.id ?? s.pi_number} className="border-b border-gray-300/10 last:border-0">
+                                                <td className="py-2 font-mono font-semibold">{s.pi_number}</td>
+                                                <td className="py-2">{s.customer_name}</td>
+                                                <td className="py-2">{niceDate(s.date)}</td>
+                                                <td className="py-2">{niceDate(s.paid_on)}</td>
+                                                <td className="py-2 text-right font-bold text-green-600">{kes(s.total_kes)}</td>
+                                                <td className="py-2 pl-3 text-right">
+                                                    {canDelete && s.id && (
+                                                        <button onClick={() => askDelete({ id: s.id, pi_number: s.pi_number }, s.customer_name)} disabled={removeInvoice.isPending}
+                                                            aria-label={`Delete ${s.pi_number}`} title="Delete this proforma invoice"
+                                                            className="inline-flex items-center rounded-lg bg-red-500/15 p-1.5 text-red-500 hover:bg-red-500/25"><Trash2 size={12} /></button>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </Card>
                 </>
             )}
 

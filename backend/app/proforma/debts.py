@@ -15,6 +15,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -32,7 +33,8 @@ from app.auth.models import User
 from app.core.deps import require_secretary
 from app.database import get_db
 from app.proforma.models import ProformaInvoice, ProformaStatus
-from app.proforma.router import paid_and_balance
+from app.core.exceptions import ForbiddenError, NotFoundError, ValidationError
+from app.proforma.router import _FULL_VISIBILITY_ROLES, _restore_stock_for_pi, paid_and_balance
 
 router = APIRouter(prefix="/debts", tags=["Debts"])
 
@@ -91,7 +93,7 @@ async def build_debts(db: AsyncSession) -> dict:
             if d0 and paid_on:
                 due0 = _due_date(inv, d0)
                 settled.append({
-                    "customer_name": (inv.customer_name or "").strip(), "pi_number": inv.pi_number,
+                    "id": inv.id, "customer_name": (inv.customer_name or "").strip(), "pi_number": inv.pi_number,
                     "date": d0.isoformat(), "due_date": due0.isoformat(), "agreed_days": (due0 - d0).days,
                     "paid_on": paid_on.isoformat(), "days_to_pay": (paid_on - d0).days, "total_kes": inv.total_kes,
                 })
@@ -160,6 +162,51 @@ async def build_debts(db: AsyncSession) -> dict:
 @router.get("")
 async def get_debts(db: AsyncSession = Depends(get_db), current_user: User = Depends(require_secretary)):
     return await build_debts(db)
+
+
+class RenameCompany(BaseModel):
+    old_name: str = Field(min_length=1, max_length=200)
+    new_name: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/rename-company")
+async def rename_company(body: RenameCompany, db: AsyncSession = Depends(get_db),
+                         current_user: User = Depends(require_secretary)):
+    """Corrects a company's name on every one of its proforma invoices (any
+    status), so the PI page and the Debts page agree."""
+    new_name = re.sub(r"\s+", " ", body.new_name.strip())
+    if not new_name:
+        raise ValidationError("Type the company's new name")
+    key = _company_key(body.old_name)
+    result = await db.execute(select(ProformaInvoice))
+    changed = 0
+    for inv in result.scalars().all():
+        if _company_key(inv.customer_name) == key:
+            inv.customer_name = new_name
+            changed += 1
+    if not changed:
+        raise NotFoundError("Company")
+    await db.commit()
+    return {"customer_name": new_name, "invoices": changed}
+
+
+@router.delete("/invoices/{pi_id}", status_code=204)
+async def delete_wrong_invoice(pi_id: str, db: AsyncSession = Depends(get_db),
+                               current_user: User = Depends(require_secretary)):
+    """Deletes a proforma invoice entered by mistake, whatever its status. Its
+    payments go with it and any stock it took off the shelf is put back.
+    Directors and the administrator only."""
+    if current_user.role not in _FULL_VISIBILITY_ROLES:
+        raise ForbiddenError("Only a director or the administrator can delete an issued proforma invoice")
+    result = await db.execute(select(ProformaInvoice).where(ProformaInvoice.id == pi_id))
+    inv = result.scalar_one_or_none()
+    if not inv:
+        raise NotFoundError("Proforma invoice")
+    if inv.status == ProformaStatus.CONVERTED:
+        raise ValidationError("This invoice was converted to a sale and cannot be deleted")
+    await _restore_stock_for_pi(db, inv.pi_number, current_user.id, "deleted")
+    await db.delete(inv)
+    await db.commit()
 
 
 # ── Excel / PDF ──────────────────────────────────────────────────────────────

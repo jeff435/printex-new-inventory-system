@@ -7,7 +7,7 @@
  * and an empty sheet prints with blanks to fill by hand.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronDown, FileSpreadsheet, FileText, Loader2, Printer, Wand2 } from "lucide-react";
+import { Check, ChevronDown, FileSpreadsheet, FileText, Loader2, Printer } from "lucide-react";
 import toast from "react-hot-toast";
 import { payrollApi } from "@/lib/api";
 import { downloadBlob, printPdfBlob } from "@/lib/file-export";
@@ -239,19 +239,6 @@ export default function Timesheet({ saved, rows, canEdit, refresh, flush }: {
         queued(() => payrollApi.setTimesheetRules(month, next));
     }
 
-    async function apply() {
-        if (!window.confirm(`Put the timesheet into the ${monthName(month)} payroll? Days, Sundays, extra hours and leave are replaced for everyone with marks.`)) return;
-        setBusy("apply");
-        try {
-            await queue.current;
-            const { data } = await payrollApi.applyTimesheet(month);
-            toast.success(`Payroll updated for ${plural(data.updated, "person", "people")}`);
-            if (data.no_rate.length) toast(`No day rate yet, so wages weren't worked out for: ${data.no_rate.join(", ")}`, { duration: 9000 });
-            await refresh();
-        } catch (e) { toast.error(errorText(e)); }
-        finally { setBusy(""); }
-    }
-
     /** PDF, Excel, print and share for one person, or for the whole month. */
     function sendButtons(who: Row | null, id: string) {
         const base = `printex-timesheet-${month}${who ? `-${who.name.replace(/[^A-Za-z0-9]+/g, "-")}` : ""}`;
@@ -351,12 +338,7 @@ export default function Timesheet({ saved, rows, canEdit, refresh, flush }: {
                             <p className="text-xs font-semibold">Everyone on this payroll, with a summary page</p>
                             {sendButtons(null, "all")}
                         </div>
-                        {editable && (
-                            <div className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-3">
-                                <button type="button" onClick={apply} disabled={!!busy} className={mint}>{spinner("apply", <Wand2 size={14} />)} Put totals into payroll</button>
-                                <p className="min-w-0 flex-1 basis-56 text-xs text-white/45">Fills in days, Sundays, leave and Monday–Saturday overtime for everyone. Sunday work is paid as Sundays.</p>
-                            </div>
-                        )}
+                        <p className="border-t border-white/10 pt-3 text-xs text-white/45">The timesheet is kept on its own. It does not change the payroll: fill in days, Sundays and extra hours on each person&apos;s pay.</p>
                     </Step>
                 </>
             ) : (

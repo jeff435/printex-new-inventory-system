@@ -41,7 +41,7 @@ async function buildDebts() {
       if (d0 && paidOn) {
         const due0 = dueDate(inv, d0);
         settled.push({
-          customer_name: String(inv.customer_name || '').trim(), pi_number: inv.pi_number, date: d0, due_date: due0,
+          id: inv.id, customer_name: String(inv.customer_name || '').trim(), pi_number: inv.pi_number, date: d0, due_date: due0,
           agreed_days: daysBetween(d0, due0), paid_on: paidOn, days_to_pay: daysBetween(d0, paidOn), total_kes: inv.total_kes,
         });
       }
@@ -183,4 +183,4 @@ async function renderPdf(data) {
   return pdf.end();
 }
 
-module.exports = { buildDebts, renderExcel, renderPdf };
+module.exports = { buildDebts, renderExcel, renderPdf, companyKey };

@@ -14,8 +14,13 @@ CREATE TABLE IF NOT EXISTS proforma_payments (
     -- remaining balance); it is removed again if the invoice is un-paid.
     closes_invoice      BOOLEAN NOT NULL DEFAULT false,
     recorded_by_id      UUID REFERENCES users(id),
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- The Python API's model carries created_at AND updated_at on every table; keep
+-- both backends on the same shape (also fixes a table made before this column).
+ALTER TABLE proforma_payments ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
 
 CREATE INDEX IF NOT EXISTS ix_proforma_payments_invoice ON proforma_payments (proforma_invoice_id);
 CREATE INDEX IF NOT EXISTS ix_proforma_payments_paid_on ON proforma_payments (paid_on);

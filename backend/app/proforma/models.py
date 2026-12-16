@@ -96,7 +96,7 @@ class ProformaInvoice(Base):
     paid_by = relationship("User", foreign_keys=[paid_by_id])
     payments = relationship(
         "ProformaPayment", back_populates="invoice",
-        cascade="all, delete-orphan", order_by="ProformaPayment.paid_on, ProformaPayment.created_at",
+        cascade="all, delete-orphan", order_by="ProformaPayment.paid_on",
     )
 
 

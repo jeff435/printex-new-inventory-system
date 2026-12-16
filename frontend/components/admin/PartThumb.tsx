@@ -27,6 +27,7 @@ export function imageItems(product: { images?: any[]; thumbnail_url?: string | n
 
 /** Human label for a gallery image, from where it lives. */
 export function imageLabel(url: string): string {
+    if (url.includes("/parts/catalogue/")) return "Part photo";
     if (url.includes("/parts/photos/")) return "Representative photo";
     if (url.includes("-render")) return "Studio render";
     if (url.includes("-blueprint")) return "Technical blueprint";

@@ -66,7 +66,13 @@ async def apply_part_media(force: bool = False) -> int:
                     touched = True
             # What the part does — filled when blank (or on --force); a hand-written
             # explanation is never replaced.
-            if m.get("functionality") and (force or not (p.functionality or "").strip()):
+            # Corrections confirmed from the supplier catalogue (part_number_fix):
+            # applied only while the record still holds the old, wrong value.
+            fix = m.get("part_number_fix")
+            if fix and (p.part_number or "").strip() == fix["from"]:
+                p.part_number = fix["to"]
+                touched = True
+            if m.get("functionality") and (force or not (p.functionality or "").strip() or gen):
                 if p.functionality != m["functionality"]:
                     p.functionality = m["functionality"]
                     touched = True

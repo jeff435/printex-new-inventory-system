@@ -34,6 +34,9 @@ function errorHandler(err, req, res, next) { // eslint-disable-line no-unused-va
   if (res.headersSent) return res.end();
   if (err instanceof HttpError) return res.status(err.status).json({ detail: err.detail });
   if (err instanceof AppError) {
+    if (err.retryAfter) res.setHeader('Retry-After', String(err.retryAfter));
+    // A signed-in user reaching for something their role does not allow is worth a line in the log.
+    if (err.status === 403) require('./security').securityLog('forbidden', req, { detail: err.detail });
     return res.status(err.status).json({ success: false, code: err.code, detail: err.detail, message: err.detail });
   }
   if (err && (err.type === 'entity.parse.failed' || err.type === 'entity.too.large')) {

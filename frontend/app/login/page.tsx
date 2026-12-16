@@ -176,15 +176,12 @@ function LoginContent() {
     "focus:border-[#f08a12] focus:bg-white focus:ring-4 focus:ring-[#f08a12]/15";
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#0b0b0d] p-3 sm:p-8">
+    <div className="glass-scene relative flex min-h-screen items-center justify-center overflow-hidden p-3 sm:p-8">
       <style>{`@keyframes lg-shake{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}30%,50%,70%{transform:translateX(-4px)}40%,60%{transform:translateX(4px)}} .lg-shake{animation:lg-shake .5s}
         @keyframes lg-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}} .lg-in{animation:lg-in .45s ease both}`}</style>
 
-      {/* ambient warm light behind the card */}
-      <div className="pointer-events-none absolute inset-0" aria-hidden
-        style={{ background: "radial-gradient(900px 520px at 85% 12%, rgba(240,138,18,.40), transparent 60%), radial-gradient(700px 480px at 8% 100%, rgba(240,138,18,.22), transparent 60%)" }} />
-
-      <main className="relative grid w-full max-w-[1060px] overflow-hidden rounded-[28px] bg-white shadow-[0_40px_120px_-20px_rgba(0,0,0,.8)] md:min-h-[640px] md:grid-cols-[minmax(360px,450px)_1fr]">
+      {/* The warm light scene behind the glass comes from the .glass-scene class (glass.css). */}
+      <main className="glass-login relative grid w-full max-w-[1060px] overflow-hidden rounded-[28px] md:min-h-[640px] md:grid-cols-[minmax(360px,450px)_1fr]">
         {/* ── sign-in panel ───────────────────────────────────────── */}
         <section className="order-2 flex flex-col px-6 py-8 sm:px-10 sm:py-10 md:order-1">
           <div className="flex items-center gap-3">

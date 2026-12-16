@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Fraunces } from "next/font/google";
 import "./globals.css";
 import "./globals-v2.css";
+import "./glass.css";
 import { Providers } from "@/components/Providers";
 import ConditionalShell from "@/components/ConditionalShell";
 import CookieConsentBanner from "@/components/CookieConsentBanner";

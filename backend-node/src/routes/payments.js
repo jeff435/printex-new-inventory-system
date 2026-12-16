@@ -9,6 +9,8 @@ const v = require('../validate');
 const { notFound, invalid } = require('../errors');
 const { sendSms } = require('../notifications');
 const { now } = require('../orders/common');
+const { securityLog, safeEqual } = require('../security');
+const { isAllowedOrigin } = require('../cors');
 
 const mpesaBase = () => (settings.MPESA_ENV === 'sandbox' ? 'https://sandbox.safaricom.co.ke' : 'https://api.safaricom.co.ke');
 const basic = (text) => Buffer.from(text).toString('base64');
@@ -120,12 +122,24 @@ module.exports = (r) => {
     if (body === undefined) return { ResultCode: 0 };
     const callback = record(record(record(body).Body || {}).stkCallback || {});
     const payment = await paymentWhere('checkout_request_id', callback.CheckoutRequestID);
-    if (!payment) return { ResultCode: 0 };
+    if (!payment) {
+      securityLog('mpesa_callback_unknown', req, { checkout: String(callback.CheckoutRequestID || '').slice(0, 80) });
+      return { ResultCode: 0 };
+    }
+    // A payment that is already settled is never changed again by a repeated or forged call.
+    if (payment.status === 'success') return { ResultCode: 0 };
 
     if (callback.ResultCode === 0) {
       const items = (callback.CallbackMetadata || {}).Item || [];
       const found = items.find((i) => i.Name === 'MpesaReceiptNumber');
       const receipt = found ? String(found.Value) : null;
+      // The money received must cover the order: the amount is read from the callback and checked here.
+      const paid = items.find((i) => i.Name === 'Amount');
+      if (!paid || !(Number(paid.Value) >= Math.floor(payment.amount_kes / 100)) || !receipt) {
+        securityLog('mpesa_amount_mismatch', req, { payment: payment.id, paid: paid && paid.Value });
+        await markFailed(payment, body);
+        return { ResultCode: 0 };
+      }
       const order = await markPaid(payment, receipt, body);
       if (order) {
         await textCustomer(order, `Printex: Payment received for ${order.order_number}. Receipt: ${receipt}. We're preparing your order!`);
@@ -169,7 +183,12 @@ module.exports = (r) => {
 
   r.post('/payments/card/initiate', 'any', async (req) => {
     const q = v.query(req, { order_id: v.str(), redirect_url: v.str() });
+    // The customer is sent here after paying: only to this website, never to an address someone else supplied.
+    let redirectOrigin = '';
+    try { redirectOrigin = new URL(q.redirect_url).origin; } catch { /* not a URL */ }
+    if (!redirectOrigin || !isAllowedOrigin(redirectOrigin)) throw invalid('redirect_url is not an allowed address');
     const order = await ownOrder(q.order_id, req.user);
+    if (order.payment_status === 'paid') throw invalid('Order already paid');
     const reference = `PRTX-${order.order_number}-${crypto.randomBytes(4).toString('hex')}`;
     const data = await flutterwave('/payments', {
       method: 'POST',
@@ -196,7 +215,8 @@ module.exports = (r) => {
 
   r.post('/payments/card/webhook', 'public', async (req) => {
     // With no secret configured nothing can be trusted.
-    if (!settings.FLW_WEBHOOK_SECRET || req.headers['verif-hash'] !== settings.FLW_WEBHOOK_SECRET) {
+    if (!settings.FLW_WEBHOOK_SECRET || !safeEqual(req.headers['verif-hash'] || '', settings.FLW_WEBHOOK_SECRET)) {
+      securityLog('flw_webhook_rejected', req);
       return { status: 'ignored' };
     }
     const body = record(callbackBody(req));
@@ -204,8 +224,11 @@ module.exports = (r) => {
     const data = record(body.data || {});
     const payment = await paymentWhere('provider_ref', data.tx_ref || null);
     if (!payment) return { status: 'not_found' };
+    if (payment.status === 'success') return { status: 'ok' };
 
-    if (data.status === 'successful') {
+    // Same checks as the website's own verification: right currency, and at least the full amount.
+    const covers = data.currency === 'KES' && Number(data.amount) >= payment.amount_kes / 100;
+    if (data.status === 'successful' && covers) {
       const order = await markPaid(payment, String(data.id), body);
       if (order) await textCustomer(order, `Printex: Card payment confirmed for ${order.order_number}. We're on it!`);
     } else {

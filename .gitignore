@@ -43,5 +43,8 @@ backups/
 # staff photos waiting to be imported
 backend/part_photos_inbox/
 
+# Security log written by the Node API (contains visitor addresses)
+security.log*
+
 # Customer documents
 Printex_Proforma_Invoices.zip

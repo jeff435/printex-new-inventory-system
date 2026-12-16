@@ -29,8 +29,13 @@ const settings = {
   ROOT,
   APP_NAME: str('APP_NAME', 'Printex Engineers'),
   APP_ENV: str('APP_ENV', 'development'),
-  DEBUG: bool('DEBUG', true),
+  // Debug mode (it prints one-time codes to the log) can never be on in production.
+  DEBUG: str('APP_ENV', 'development') === 'production' ? false : bool('DEBUG', str('APP_ENV', 'development') === 'development'),
   ALLOWED_ORIGINS: str('ALLOWED_ORIGINS', 'http://localhost:3000'),
+  // Also allow every *.vercel.app preview address. Off in production unless you ask for it.
+  ALLOW_VERCEL_PREVIEWS: bool('ALLOW_VERCEL_PREVIEWS', false),
+  // How many proxies sit in front of the app (the host's web server = 1). Decides which address counts as the visitor's.
+  TRUST_PROXY: num('TRUST_PROXY', 1),
 
   DATABASE_URL: str('DATABASE_URL'),
   DB_SSL: str('DB_SSL'), // "disable" | "require"; blank = on for remote hosts
@@ -38,7 +43,8 @@ const settings = {
   RUN_MIGRATIONS: bool('RUN_MIGRATIONS', true),
 
   JWT_SECRET: str('JWT_SECRET'),
-  JWT_ALGORITHM: str('JWT_ALGORITHM', 'HS256'),
+  // Only the HMAC family is accepted, so a token can never be signed with "none".
+  JWT_ALGORITHM: ['HS256', 'HS384', 'HS512'].includes(str('JWT_ALGORITHM', 'HS256')) ? str('JWT_ALGORITHM', 'HS256') : 'HS256',
   ACCESS_TOKEN_EXPIRE_MINUTES: num('ACCESS_TOKEN_EXPIRE_MINUTES', 60),
   REFRESH_TOKEN_EXPIRE_DAYS: num('REFRESH_TOKEN_EXPIRE_DAYS', 30),
 

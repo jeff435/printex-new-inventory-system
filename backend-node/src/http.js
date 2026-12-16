@@ -39,7 +39,9 @@ function callRoute(route, { params = {}, query = {}, body, user } = {}) {
 function sendFile(res, buffer, mediaType, filename, disposition = 'attachment') {
   res.status(200);
   res.setHeader('Content-Type', mediaType);
-  res.setHeader('Content-Disposition', `${disposition}; filename="${filename}"`);
+  // A name built from customer or product text must not be able to break out of the header.
+  const safeName = String(filename).replace(/[^\w.\- ()]/g, '_').slice(0, 150) || 'download';
+  res.setHeader('Content-Disposition', `${disposition}; filename="${safeName}"`);
   res.end(buffer);
 }
 

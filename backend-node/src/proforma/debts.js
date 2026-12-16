@@ -13,14 +13,39 @@ const money = (cents) => (cents || 0) / 100;
 const dateOnly = (d) => (d ? String(d).slice(0, 10) : null);
 const companyKey = (name) => String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
 
+const DAY = 86400000;
+const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
+// When payment is expected: the invoice's own "valid until" date when it has one
+// (and it is not before the invoice date), otherwise 30 days after the invoice date.
+function dueDate(inv, date) {
+  if (!date) return null;
+  const raw = String(inv.valid_until || '').trim().slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw) && raw >= date) return raw;
+  return addDays(date, 30);
+}
+
 async function buildDebts() {
   const invoices = await service.load(db, db.where(), 'ORDER BY i.created_at');
   const today = c.localToday();
   const companies = new Map();
   const payments = [];
+  const settled = []; // invoices already paid in full, for payment-reliability figures
 
   for (const inv of invoices) {
     const [paid, balance] = service.paidAndBalance(inv);
+    if (inv.status === 'paid' || inv.status === 'converted') {
+      const d0 = dateOnly(inv.invoice_date || inv.created_at);
+      const lastPayment = inv.payments.map((p) => dateOnly(p.paid_on)).sort().pop();
+      const paidOn = dateOnly(inv.paid_on) || lastPayment;
+      if (d0 && paidOn) {
+        const due0 = dueDate(inv, d0);
+        settled.push({
+          customer_name: String(inv.customer_name || '').trim(), pi_number: inv.pi_number, date: d0, due_date: due0,
+          agreed_days: daysBetween(d0, due0), paid_on: paidOn, days_to_pay: daysBetween(d0, paidOn), total_kes: inv.total_kes,
+        });
+      }
+    }
     if (!['void', 'expired', 'draft'].includes(inv.status)) {
       if (inv.payments.length) {
         for (const p of inv.payments) {
@@ -39,6 +64,7 @@ async function buildDebts() {
     if (!['sent', 'accepted'].includes(inv.status) || balance <= 0) continue;
 
     const date = dateOnly(inv.invoice_date || inv.created_at);
+    const due = dueDate(inv, date);
     const key = companyKey(inv.customer_name);
     if (!companies.has(key)) {
       companies.set(key, {
@@ -55,7 +81,9 @@ async function buildDebts() {
       balance_kes: balance,
       parts_kes: inv.items.reduce((n, it) => n + ((it.kind || 'PART') === 'PART' ? it.line_total_kes : 0), 0),
       services_kes: inv.items.reduce((n, it) => n + (it.kind === 'SERVICE' ? it.line_total_kes : 0), 0),
-      days_outstanding: date ? Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86400000) : null,
+      days_outstanding: date ? daysBetween(date, today) : null,
+      due_date: due, agreed_days: due && date ? daysBetween(date, due) : null,
+      days_overdue: due ? Math.max(daysBetween(due, today), 0) : 0,
     });
   }
 
@@ -75,6 +103,7 @@ async function buildDebts() {
     },
     companies: rows,
     payments,
+    settled,
   };
 }
 

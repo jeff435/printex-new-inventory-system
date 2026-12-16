@@ -7,15 +7,23 @@
  * Open to every staff role (administrator, director, secretary), and everyone
  * sees every company's debts. Anyone can record a payment received; the
  * calendar shows the day each payment came in.
+ *
+ * Layout follows an accounts-receivable "debtor deep-dive": outstanding vs
+ * overdue, ageing columns, payment reliability against the agreed terms, the
+ * invoices still open, and collections against what fell due each month.
+ * Pick one company at the top to dive into just that company.
+ *
+ * Due date = the invoice's "valid until" date, or 30 days after the invoice
+ * date when none is set (worked out by the server).
  */
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     AlertTriangle, BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText,
-    Loader2, Printer, RefreshCw, Search, Wallet, X,
+    Lightbulb, Loader2, Printer, RefreshCw, Search, Wallet, X,
 } from "lucide-react";
 import {
-    Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+    Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import toast from "react-hot-toast";
 import { debtsApi, proformaApi } from "@/lib/api";
@@ -25,12 +33,15 @@ import SharePdfButton from "@/components/admin/SharePdfButton";
 const INK = "#14151a";
 const PAY_METHODS = [["MPESA", "M-Pesa"], ["BANK", "Bank transfer"], ["CASH", "Cash"], ["CHEQUE", "Cheque"], ["OTHER", "Other"]];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const todayISO = () => {
     const d = new Date();
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 };
+const nameKey = (n: string) => String(n || "").trim().replace(/\s+/g, " ").toLowerCase();
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
 const kes = (cents: number) =>
     `KSh ${((cents || 0) / 100).toLocaleString("en-KE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -49,6 +60,14 @@ const errText = (e: any, fallback: string) => e?.response?.data?.detail || e?.re
 
 function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
     return <section className={`rounded-[24px] bg-white p-5 shadow-[0_1px_2px_rgba(20,21,26,.05)] ${className}`}>{children}</section>;
+}
+function CardTitle({ title, hint }: { title: string; hint?: string }) {
+    return (
+        <div className="mb-2">
+            <h2 className="text-base font-semibold text-[#14151a]">{title}</h2>
+            {hint && <p className="text-xs text-[#6b7078]">{hint}</p>}
+        </div>
+    );
 }
 
 // ── Record a payment against one unpaid invoice ─────────────────────────────
@@ -158,7 +177,7 @@ function PaymentCalendar({ payments, unpaidDays }: { payments: any[]; unpaidDays
 
     const byDay = useMemo(() => {
         const m: Record<string, any[]> = {};
-        for (const p of payments) (m[p.paid_on] ??= []).push(p);
+        for (const p of payments) (m[p.paid_on] = m[p.paid_on] ?? []).push(p);
         return m;
     }, [payments]);
 
@@ -174,20 +193,20 @@ function PaymentCalendar({ payments, unpaidDays }: { payments: any[]; unpaidDays
         const next = new Date(year, month + d, 1);
         setYear(next.getFullYear()); setMonth(next.getMonth()); setPicked(null);
     };
-    const dayList = picked ? byDay[picked] ?? [] : [];
+    const dayList = picked ? (byDay[picked] ?? []) : [];
 
     return (
         <Card>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-base font-semibold text-[#14151a]"><CalendarDays size={17} /> Payments calendar</h2>
                 <div className="flex items-center gap-1">
-                    <button onClick={() => step(-1)} aria-label="Previous month" className="rounded-full p-1.5 hover:bg-gray-100"><ChevronLeft size={16} /></button>
+                    <button onClick={() => step(-1)} aria-label="Previous month" className="rounded-full p-1.5 hover:bg-gray-100/20"><ChevronLeft size={16} /></button>
                     <span className="min-w-[130px] text-center text-sm font-semibold">{MONTHS[month]} {year}</span>
-                    <button onClick={() => step(1)} aria-label="Next month" className="rounded-full p-1.5 hover:bg-gray-100"><ChevronRight size={16} /></button>
+                    <button onClick={() => step(1)} aria-label="Next month" className="rounded-full p-1.5 hover:bg-gray-100/20"><ChevronRight size={16} /></button>
                 </div>
             </div>
             <p className="mt-1 text-xs text-[#6b7078]">
-                Received in {MONTHS[month]}: <b className="text-green-700">{kes(monthTotal)}</b>
+                Received in {MONTHS[month]}: <b className="text-green-600">{kes(monthTotal)}</b>
                 <span className="ml-3 inline-flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-full bg-green-500" /> payment received</span>
                 <span className="ml-3 inline-flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-full bg-red-500" /> unpaid invoice dated that day</span>
             </p>
@@ -206,31 +225,31 @@ function PaymentCalendar({ payments, unpaidDays }: { payments: any[]; unpaidDays
                         <button
                             key={i}
                             onClick={() => setPicked(isPicked ? null : iso)}
-                            className={`flex min-h-[54px] flex-col items-center justify-start rounded-xl border p-1 text-xs transition ${isPicked ? "border-[#14151a] ring-1 ring-[#14151a]" : "border-transparent hover:border-gray-200"} ${got ? "bg-green-50" : "bg-[#f7f8fa]"}`}
+                            className={`flex min-h-[54px] flex-col items-center justify-start rounded-xl border p-1 text-xs transition ${isPicked ? "border-[#ff3d00] ring-1 ring-[#ff3d00]" : "border-transparent hover:border-gray-300/40"} ${got ? "bg-green-500/15" : "bg-gray-500/10"}`}
                             aria-label={`${iso}${got ? `, received ${kes(sum)}` : ""}${owed ? `, ${owed} unpaid invoice(s)` : ""}`}
                         >
                             <span className={`font-semibold ${iso === todayISO() ? "text-[#ff3d00]" : "text-[#14151a]"}`}>{d}</span>
-                            {got && <span className="mt-0.5 text-[10px] font-bold leading-none text-green-700">{kesShort(sum)}</span>}
+                            {got && <span className="mt-0.5 text-[10px] font-bold leading-none text-green-600">{kesShort(sum)}</span>}
                             {owed ? <span className="mt-1 h-1.5 w-1.5 rounded-full bg-red-500" /> : null}
                         </button>
                     );
                 })}
             </div>
             {picked && (
-                <div className="mt-4 rounded-2xl bg-[#f7f8fa] p-3">
+                <div className="mt-4 rounded-2xl bg-gray-500/10 p-3">
                     <p className="text-sm font-semibold">{niceDate(picked)}</p>
                     {dayList.length === 0 ? (
                         <p className="mt-1 text-xs text-[#6b7078]">No payments were recorded on this day.</p>
                     ) : (
                         <ul className="mt-2 space-y-1.5 text-xs">
                             {dayList.map((p) => (
-                                <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2">
+                                <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-gray-500/10 px-3 py-2">
                                     <span>
                                         <b>{p.customer_name}</b> paid on <span className="font-mono">{p.pi_number}</span>
                                         {p.method ? ` · ${PAY_METHODS.find(([v]) => v === p.method)?.[1] ?? p.method}` : ""}
                                         {p.reference ? ` · ${p.reference}` : ""}{p.note ? ` · ${p.note}` : ""}
                                     </span>
-                                    <b className="text-green-700">{kes(p.amount_kes)}</b>
+                                    <b className="text-green-600">{kes(p.amount_kes)}</b>
                                 </li>
                             ))}
                         </ul>
@@ -243,6 +262,7 @@ function PaymentCalendar({ payments, unpaidDays }: { payments: any[]; unpaidDays
 
 export default function DebtsPage() {
     const [q, setQ] = useState("");
+    const [who, setWho] = useState("all"); // "all" or a company's nameKey
     const [menu, setMenu] = useState(false);
     const [busy, setBusy] = useState<"" | "xlsx" | "pdf" | "print">("");
     const [paying, setPaying] = useState<{ inv: any; company: string } | null>(null);
@@ -251,43 +271,127 @@ export default function DebtsPage() {
         queryKey: ["debts"],
         queryFn: () => debtsApi.get().then((r) => r.data),
         refetchInterval: 60_000,
+        retry: 1,
     });
     const data = debts.data;
-    const allCompanies: any[] = data?.companies ?? [];
-    const companies = useMemo(() => {
-        const n = q.trim().toLowerCase();
-        return n ? allCompanies.filter((c) => c.customer_name.toLowerCase().includes(n) || c.invoices.some((i: any) => i.pi_number.toLowerCase().includes(n))) : allCompanies;
-    }, [allCompanies, q]);
-
-    const totals = data?.totals ?? { outstanding_kes: 0, billed_kes: 0, paid_kes: 0, companies: 0, invoices: 0 };
     const stamp = new Date().toISOString().slice(0, 10);
+    const today = todayISO();
 
-    const chartData = allCompanies.slice(0, 10).map((c, i) => ({
+    const allCompanies: any[] = data?.companies ?? [];
+    // A company that was picked and has since paid up simply falls back to "all".
+    const picked = who !== "all" && allCompanies.some((c) => nameKey(c.customer_name) === who) ? who : "all";
+    const inScope = (name: string) => picked === "all" || nameKey(name) === picked;
+
+    const scopeCompanies = useMemo(() => allCompanies.filter((c) => inScope(c.customer_name)), [allCompanies, picked]); // eslint-disable-line react-hooks/exhaustive-deps
+    const scopePayments: any[] = useMemo(() => (data?.payments ?? []).filter((p: any) => inScope(p.customer_name)), [data, picked]); // eslint-disable-line react-hooks/exhaustive-deps
+    const scopeSettled: any[] = useMemo(() => (data?.settled ?? []).filter((s: any) => inScope(s.customer_name)), [data, picked]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Every open invoice in scope, with its company.
+    const invoices = useMemo(
+        () => scopeCompanies.flatMap((c) => c.invoices.map((i: any) => ({ ...i, company: c.customer_name }))),
+        [scopeCompanies],
+    );
+    const outstanding = invoices.reduce((n, i) => n + i.balance_kes, 0);
+    const overdueInv = invoices.filter((i) => (i.days_overdue ?? 0) > 0);
+    const onTimeInv = invoices.filter((i) => (i.days_overdue ?? 0) <= 0);
+    const overdue = overdueInv.reduce((n, i) => n + i.balance_kes, 0);
+    const onTime = outstanding - overdue;
+    const billed = scopeCompanies.reduce((n, c) => n + c.billed_kes, 0);
+    const received = scopeCompanies.reduce((n, c) => n + c.paid_kes, 0);
+
+    // Ageing columns: not yet due vs how late.
+    const columns = useMemo(() => {
+        const b = [
+            { label: "Due in 31+ days", value: 0, count: 0, color: "#22c55e" },
+            { label: "Due in 0–30 days", value: 0, count: 0, color: "#3b82f6" },
+            { label: "1–30 days late", value: 0, count: 0, color: "#f59e0b" },
+            { label: "31–60 days late", value: 0, count: 0, color: "#f97316" },
+            { label: "61–90 days late", value: 0, count: 0, color: "#ef4444" },
+            { label: "Over 90 days late", value: 0, count: 0, color: "#b42318" },
+        ];
+        for (const i of invoices) {
+            const late = i.days_overdue ?? 0;
+            const untilDue = i.due_date ? dayDiff(today, i.due_date) : 0;
+            const idx = late <= 0 ? (untilDue > 30 ? 0 : 1) : late <= 30 ? 2 : late <= 60 ? 3 : late <= 90 ? 4 : 5;
+            b[idx].value += i.balance_kes / 100;
+            b[idx].count += 1;
+        }
+        return b;
+    }, [invoices, today]);
+
+    // Payment reliability from invoices that have been paid in full.
+    const reliability = useMemo(() => {
+        const n = scopeSettled.length;
+        if (!n) return null;
+        const avg = (f: (s: any) => number) => scopeSettled.reduce((t, s) => t + f(s), 0) / n;
+        const agreed = avg((s) => s.agreed_days);
+        const actual = avg((s) => s.days_to_pay);
+        const onTimeCount = scopeSettled.filter((s) => s.paid_on <= s.due_date).length;
+        return { n, agreed, actual, delta: actual - agreed, onTimePct: Math.round((onTimeCount / n) * 100) };
+    }, [scopeSettled]);
+
+    // Collections against what fell due, month by month (last 12 months).
+    const monthly = useMemo(() => {
+        const now = new Date();
+        const rows: { key: string; label: string; due: number; collected: number }[] = [];
+        for (let k = 11; k >= 0; k--) {
+            const d = new Date(now.getFullYear(), now.getMonth() - k, 1);
+            rows.push({ key: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`, label: `${MONTHS_SHORT[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, due: 0, collected: 0 });
+        }
+        const at = (iso: string) => rows.find((r) => r.key === iso.slice(0, 7));
+        for (const i of invoices) { const r = i.due_date ? at(i.due_date) : null; if (r) r.due += i.total_kes / 100; }
+        for (const s of scopeSettled) { const r = s.due_date ? at(s.due_date) : null; if (r) r.due += s.total_kes / 100; }
+        for (const p of scopePayments) { const r = at(p.paid_on); if (r) r.collected += p.amount_kes / 100; }
+        return rows;
+    }, [invoices, scopeSettled, scopePayments]);
+
+    const companyBars = allCompanies.slice(0, 10).map((c, i) => ({
         name: c.customer_name.length > 22 ? `${c.customer_name.slice(0, 21)}…` : c.customer_name,
         full: c.customer_name, value: Math.round(c.outstanding_kes) / 100, rank: i,
     }));
     const barColor = (rank: number) => (rank === 0 ? "#b42318" : rank < 3 ? "#ef4444" : "#f59e0b");
 
-    const top5 = allCompanies.slice(0, 5);
-    const restSum = allCompanies.slice(5).reduce((n, c) => n + c.outstanding_kes, 0);
-    const share = [...top5.map((c) => ({ name: c.customer_name, value: c.outstanding_kes / 100 })),
-        ...(restSum > 0 ? [{ name: "All others", value: restSum / 100 }] : [])];
-    const SHARE_COLORS = ["#b42318", "#ef4444", "#f97316", "#f59e0b", "#eab308", "#94a3b8"];
-
-    const ageing = useMemo(() => {
-        const b = [{ label: "0–30 days", value: 0 }, { label: "31–60 days", value: 0 }, { label: "61–90 days", value: 0 }, { label: "Over 90 days", value: 0 }];
-        for (const c of allCompanies) for (const i of c.invoices) {
-            const d = i.days_outstanding ?? 0;
-            b[d <= 30 ? 0 : d <= 60 ? 1 : d <= 90 ? 2 : 3].value += i.balance_kes / 100;
+    // Plain, rule-based advice from the figures above.
+    const actions = useMemo(() => {
+        const out: string[] = [];
+        if (!invoices.length) return ["Nothing is owed right now. Keep recording payments as they arrive so this stays accurate."];
+        if (overdueInv.length) {
+            const byCo = new Map<string, number>();
+            for (const i of overdueInv) byCo.set(i.company, (byCo.get(i.company) ?? 0) + i.balance_kes);
+            const [topName, topAmt] = [...byCo.entries()].sort((a, b) => b[1] - a[1])[0];
+            out.push(`Follow up now: ${overdueInv.length} invoice${overdueInv.length === 1 ? " is" : "s are"} past the due date, ${kes(overdue)} in total. Start with ${topName} (${kes(topAmt)}).`);
+        } else {
+            out.push("Nothing is past its due date yet. Send a polite reminder a few days before each due date.");
         }
-        return b;
-    }, [allCompanies]);
+        const late60 = overdueInv.filter((i) => i.days_overdue > 60);
+        if (late60.length) {
+            out.push(`Escalate: ${late60.length} invoice${late60.length === 1 ? " is" : "s are"} more than 60 days late (${kes(late60.reduce((n, i) => n + i.balance_kes, 0))}). Ask for payment confirmation or a written payment plan before supplying more on credit.`);
+        }
+        const deposits = [...new Set(invoices.filter((i) => i.paid_kes > 0).map((i) => i.company))];
+        if (deposits.length) {
+            out.push(`Part-paid: ${deposits.slice(0, 3).join(", ")}${deposits.length > 3 ? ` and ${deposits.length - 3} more` : ""} already paid a deposit. Confirm when the balance will be settled.`);
+        }
+        if (reliability && reliability.delta > 3) {
+            out.push(`Customers have paid on average ${Math.round(reliability.delta)} days later than agreed. Consider shorter terms or a bigger deposit up front.`);
+        }
+        if (picked === "all" && allCompanies.length > 1 && outstanding > 0) {
+            const share = Math.round((allCompanies[0].outstanding_kes / outstanding) * 100);
+            if (share >= 40) out.push(`Concentration risk: ${allCompanies[0].customer_name} makes up ${share}% of everything owed. Agree a payment date with them first.`);
+        }
+        out.push("Record every payment as it arrives (Record payment on an invoice) so these figures and the calendar stay correct.");
+        return out;
+    }, [invoices, overdueInv, overdue, reliability, picked, allCompanies, outstanding]);
 
     const unpaidDays = useMemo(() => {
         const m: Record<string, number> = {};
-        for (const c of allCompanies) for (const i of c.invoices) if (i.date) m[i.date] = (m[i.date] ?? 0) + 1;
+        for (const i of invoices) if (i.date) m[i.date] = (m[i.date] ?? 0) + 1;
         return m;
-    }, [allCompanies]);
+    }, [invoices]);
+
+    const listed = useMemo(() => {
+        const n = q.trim().toLowerCase();
+        return n ? scopeCompanies.filter((c) => c.customer_name.toLowerCase().includes(n) || c.invoices.some((i: any) => i.pi_number.toLowerCase().includes(n))) : scopeCompanies;
+    }, [scopeCompanies, q]);
 
     async function run(kind: "xlsx" | "pdf" | "print") {
         setMenu(false); setBusy(kind);
@@ -299,12 +403,55 @@ export default function DebtsPage() {
         finally { setBusy(""); }
     }
 
-    const kpis = [
-        { label: "Total not paid", value: kes(totals.outstanding_kes), note: "across all companies", tone: "text-[#b42318]" },
-        { label: "Companies owing", value: String(totals.companies), note: "with a pending balance", tone: "text-[#14151a]" },
-        { label: "Unpaid invoices", value: String(totals.invoices), note: "sent / accepted, not cleared", tone: "text-[#14151a]" },
-        { label: "Already received", value: kes(totals.paid_kes), note: `of ${kes(totals.billed_kes)} billed`, tone: "text-[#0b6b3a]" },
-    ];
+    const maxBal = Math.max(1, ...invoices.map((i) => i.balance_kes));
+    const dueText = (i: any) => {
+        if ((i.days_overdue ?? 0) > 0) return { t: `${i.days_overdue} d overdue`, cls: "text-red-500" };
+        const left = i.due_date ? dayDiff(today, i.due_date) : null;
+        return { t: left === null ? "—" : left === 0 ? "due today" : `due in ${left} d`, cls: "text-green-600" };
+    };
+
+    function InvoiceRows({ rows, tone }: { rows: any[]; tone: "late" | "ok" }) {
+        return (
+            <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] text-xs">
+                    <thead>
+                        <tr className="border-b border-gray-300/20 text-left text-[#8b8f97]">
+                            <th className="py-1.5 font-medium">Invoice</th>
+                            {picked === "all" && <th className="py-1.5 font-medium">Company</th>}
+                            <th className="py-1.5 font-medium">Invoice date</th>
+                            <th className="py-1.5 font-medium">Due date</th>
+                            <th className="py-1.5 text-right font-medium">Term</th>
+                            <th className="py-1.5 font-medium">Status</th>
+                            <th className="w-[26%] py-1.5 pl-3 font-medium">Not paid</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {rows.map((i) => {
+                            const st = dueText(i);
+                            return (
+                                <tr key={i.id} className="border-b border-gray-300/10 last:border-0">
+                                    <td className="py-1.5 font-mono font-semibold">{i.pi_number}</td>
+                                    {picked === "all" && <td className="max-w-[140px] truncate py-1.5">{i.company}</td>}
+                                    <td className="py-1.5">{niceDate(i.date)}</td>
+                                    <td className="py-1.5">{niceDate(i.due_date)}</td>
+                                    <td className="py-1.5 text-right">{i.agreed_days ?? "—"} d</td>
+                                    <td className={`py-1.5 font-semibold ${st.cls}`}>{st.t}</td>
+                                    <td className="py-1.5 pl-3">
+                                        <div className="flex items-center gap-2">
+                                            <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-500/15">
+                                                <div className="h-full rounded-full" style={{ width: `${Math.max(4, (i.balance_kes / maxBal) * 100)}%`, background: tone === "late" ? "#ef4444" : "#3b82f6" }} />
+                                            </div>
+                                            <b className="whitespace-nowrap">{kes(i.balance_kes)}</b>
+                                        </div>
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+        );
+    }
 
     return (
         <div className="mx-auto max-w-[1400px] space-y-4 pb-10">
@@ -347,22 +494,53 @@ export default function DebtsPage() {
             {debts.isError ? (
                 <Card className="text-center">
                     <AlertTriangle className="mx-auto mb-2 text-amber-500" />
-                    <p className="text-sm text-[#6b7078]">Couldn&apos;t load the debts. Please try again.</p>
+                    <p className="text-sm text-[#6b7078]">Couldn&apos;t load the debts.</p>
+                    <p className="mt-1 text-xs text-[#8b8f97]">
+                        {(debts.error as any)?.response?.status ? `Server answered ${(debts.error as any).response.status}: ` : ""}
+                        {errText(debts.error, (debts.error as any)?.message || "No answer from the server")}
+                    </p>
                     <button onClick={() => debts.refetch()} className="glass-btn mt-3 text-sm">Try again</button>
                 </Card>
             ) : debts.isLoading ? (
                 <Card className="py-16 text-center text-sm text-[#8b8f97]"><Loader2 className="mx-auto mb-2 animate-spin" /> Loading debts…</Card>
             ) : (
                 <>
-                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                        {kpis.map((k) => (
-                            <Card key={k.label}>
-                                <p className="text-xs font-medium text-[#6b7078]">{k.label}</p>
-                                <p className={`mt-1 break-words text-xl font-bold sm:text-2xl ${k.tone}`}>{k.value}</p>
-                                <p className="mt-0.5 text-[11px] text-[#8b8f97]">{k.note}</p>
-                            </Card>
-                        ))}
-                    </div>
+                    {/* Company picker + headline figures */}
+                    <Card>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <p className="text-xs font-medium text-[#6b7078]">
+                                    Outstanding (as of {niceDate(data?.as_of)})
+                                </p>
+                                <p className="mt-0.5 flex flex-wrap items-baseline gap-x-5 gap-y-1">
+                                    <span className="text-2xl font-bold text-[#14151a] sm:text-3xl">{kes(outstanding)}</span>
+                                    <span className="text-sm font-semibold text-red-500">{kes(overdue)} overdue</span>
+                                    <span className="text-sm font-semibold text-green-600">{kes(received)} received of {kes(billed)} billed</span>
+                                </p>
+                            </div>
+                            <label className="flex items-center gap-2 text-sm">
+                                <span className="font-medium text-[#6b7078]">Show</span>
+                                <select value={picked} onChange={(e) => setWho(e.target.value)} aria-label="Choose a company"
+                                    className="max-w-[240px] rounded-xl border border-gray-300/30 bg-transparent px-3 py-2 text-sm font-semibold text-[#14151a] focus:outline-none focus:ring-2 focus:ring-[#ff3d00]/40">
+                                    <option value="all" style={{ color: "#14151a", background: "#fff" }}>All companies ({allCompanies.length})</option>
+                                    {allCompanies.map((c) => <option key={nameKey(c.customer_name)} value={nameKey(c.customer_name)} style={{ color: "#14151a", background: "#fff" }}>{c.customer_name}</option>)}
+                                </select>
+                            </label>
+                        </div>
+                        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                            {[
+                                { l: "Companies owing", v: String(scopeCompanies.length) },
+                                { l: "Unpaid invoices", v: String(invoices.length) },
+                                { l: "Overdue invoices", v: String(overdueInv.length) },
+                                { l: "Still on time", v: String(onTimeInv.length) },
+                            ].map((k) => (
+                                <div key={k.l} className="rounded-2xl bg-gray-500/10 px-3 py-2.5">
+                                    <p className="text-[11px] text-[#6b7078]">{k.l}</p>
+                                    <p className="text-lg font-bold text-[#14151a]">{k.v}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </Card>
 
                     {allCompanies.length === 0 ? (
                         <Card className="py-14 text-center">
@@ -372,81 +550,169 @@ export default function DebtsPage() {
                         </Card>
                     ) : (
                         <>
+                            {/* Row 1: donut, ageing columns, reliability */}
                             <div className="grid gap-4 lg:grid-cols-3">
-                                <Card className="lg:col-span-2">
-                                    <h2 className="text-base font-semibold text-[#14151a]">Who owes the most</h2>
-                                    <p className="text-xs text-[#6b7078]">Top {chartData.length} companies by amount not paid — the biggest debtors are in red.</p>
-                                    <div className="mt-3" style={{ height: Math.max(220, chartData.length * 38 + 30) }}>
+                                <Card>
+                                    <CardTitle title="Currently outstanding" hint="On time vs past the due date" />
+                                    <div className="relative h-[190px]">
                                         <ResponsiveContainer width="100%" height="100%">
-                                            <BarChart data={chartData} layout="vertical" margin={{ left: 8, right: 24, top: 4, bottom: 4 }}>
-                                                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#eceef1" />
-                                                <XAxis type="number" tickFormatter={(v) => kesShort(v * 100)} tick={{ fontSize: 11 }} />
-                                                <YAxis type="category" dataKey="name" width={140} tick={{ fontSize: 11 }} />
-                                                <Tooltip
-                                                    formatter={(v: any) => [kes(Number(v) * 100), "Not paid"]}
-                                                    labelFormatter={(_l, p: any) => p?.[0]?.payload?.full ?? ""}
-                                                />
-                                                <Bar dataKey="value" radius={[0, 8, 8, 0]}>
-                                                    {chartData.map((d) => <Cell key={d.full} fill={barColor(d.rank)} />)}
+                                            <PieChart>
+                                                <Pie data={[{ name: "On time", value: onTime / 100 }, { name: "Overdue", value: overdue / 100 }]}
+                                                    dataKey="value" nameKey="name" innerRadius={56} outerRadius={84} paddingAngle={2} stroke="none">
+                                                    <Cell fill="#3b82f6" /><Cell fill="#ef4444" />
+                                                </Pie>
+                                                <Tooltip formatter={(v: any) => kes(Number(v) * 100)} />
+                                            </PieChart>
+                                        </ResponsiveContainer>
+                                        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                                            <span className="text-lg font-bold text-[#14151a]">{kesShort(outstanding)}</span>
+                                            <span className="text-[10px] text-[#6b7078]">outstanding</span>
+                                        </div>
+                                    </div>
+                                    <ul className="mt-1 space-y-1 text-xs">
+                                        <li className="flex items-center justify-between"><span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-full bg-blue-500" /> On time ({onTimeInv.length})</span><b>{kes(onTime)}</b></li>
+                                        <li className="flex items-center justify-between"><span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-full bg-red-500" /> Overdue ({overdueInv.length})</span><b className="text-red-500">{kes(overdue)}</b></li>
+                                    </ul>
+                                </Card>
+
+                                <Card>
+                                    <CardTitle title="On time vs overdue" hint="Amount not paid, by how far from the due date" />
+                                    <div className="h-[230px]">
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart data={columns} margin={{ left: 0, right: 8, top: 14, bottom: 0 }}>
+                                                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148,163,184,.25)" />
+                                                <XAxis dataKey="label" tick={{ fontSize: 9 }} interval={0} angle={-28} textAnchor="end" height={58} />
+                                                <YAxis tickFormatter={(v) => kesShort(v * 100)} tick={{ fontSize: 10 }} width={42} />
+                                                <Tooltip formatter={(v: any, _n: any, p: any) => [`${kes(Number(v) * 100)} (${p?.payload?.count ?? 0} invoice${p?.payload?.count === 1 ? "" : "s"})`, "Not paid"]} />
+                                                <Bar dataKey="value" radius={[8, 8, 0, 0]}>
+                                                    {columns.map((c) => <Cell key={c.label} fill={c.color} />)}
                                                 </Bar>
                                             </BarChart>
                                         </ResponsiveContainer>
                                     </div>
                                 </Card>
+
                                 <Card>
-                                    <h2 className="text-base font-semibold text-[#14151a]">Share of the debt</h2>
-                                    <div className="h-[190px]">
-                                        <ResponsiveContainer width="100%" height="100%">
-                                            <PieChart>
-                                                <Pie data={share} dataKey="value" nameKey="name" innerRadius={48} outerRadius={80} paddingAngle={2}>
-                                                    {share.map((_s, i) => <Cell key={i} fill={SHARE_COLORS[i % SHARE_COLORS.length]} />)}
-                                                </Pie>
-                                                <Tooltip formatter={(v: any) => kes(Number(v) * 100)} />
-                                            </PieChart>
-                                        </ResponsiveContainer>
-                                    </div>
-                                    <ul className="mt-1 space-y-1 text-xs">
-                                        {share.map((s, i) => (
-                                            <li key={s.name} className="flex items-center justify-between gap-2">
-                                                <span className="flex min-w-0 items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: SHARE_COLORS[i % SHARE_COLORS.length] }} /><span className="truncate">{s.name}</span></span>
-                                                <b>{totals.outstanding_kes ? Math.round((s.value * 100 / totals.outstanding_kes) * 100) : 0}%</b>
-                                            </li>
-                                        ))}
-                                    </ul>
+                                    <CardTitle title="Do they pay on the agreed terms?" hint={picked === "all" ? "All companies, invoices already paid in full" : "This company, invoices already paid in full"} />
+                                    {reliability ? (
+                                        <div className="space-y-4">
+                                            <div className="grid grid-cols-3 gap-2 text-center">
+                                                <div className="rounded-2xl bg-gray-500/10 px-2 py-3"><p className="text-xl font-bold text-[#14151a]">{Math.round(reliability.agreed)} d</p><p className="text-[10px] text-[#6b7078]">agreed term</p></div>
+                                                <div className="rounded-2xl bg-gray-500/10 px-2 py-3"><p className={`text-xl font-bold ${reliability.delta > 0 ? "text-red-500" : "text-green-600"}`}>{reliability.delta > 0 ? "+" : ""}{Math.round(reliability.delta)} d</p><p className="text-[10px] text-[#6b7078]">vs agreed</p></div>
+                                                <div className="rounded-2xl bg-gray-500/10 px-2 py-3"><p className="text-xl font-bold text-[#14151a]">{Math.round(reliability.actual)} d</p><p className="text-[10px] text-[#6b7078]">actual to pay</p></div>
+                                            </div>
+                                            <div>
+                                                <div className="mb-1 flex items-center justify-between text-xs"><span className="text-[#6b7078]">Paid on or before the due date</span><b>{reliability.onTimePct}%</b></div>
+                                                <div className="h-2.5 overflow-hidden rounded-full bg-gray-500/15"><div className="h-full rounded-full" style={{ width: `${reliability.onTimePct}%`, background: reliability.onTimePct >= 70 ? "#22c55e" : reliability.onTimePct >= 40 ? "#f59e0b" : "#ef4444" }} /></div>
+                                                <p className="mt-1 text-[10px] text-[#8b8f97]">Based on {reliability.n} paid invoice{reliability.n === 1 ? "" : "s"}.</p>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <p className="py-10 text-center text-xs text-[#6b7078]">No invoice has been paid in full yet, so there is no payment history to compare with the agreed terms.</p>
+                                    )}
                                 </Card>
                             </div>
 
+                            {/* Row 2: who owes the most + recommended actions */}
+                            <div className="grid gap-4 lg:grid-cols-3">
+                                {picked === "all" && allCompanies.length > 1 ? (
+                                    <Card className="lg:col-span-2">
+                                        <CardTitle title="Who owes the most" hint={`Top ${companyBars.length} companies by amount not paid — the biggest debtors are in red.`} />
+                                        <div style={{ height: Math.max(220, companyBars.length * 38 + 30) }}>
+                                            <ResponsiveContainer width="100%" height="100%">
+                                                <BarChart data={companyBars} layout="vertical" margin={{ left: 8, right: 24, top: 4, bottom: 4 }}>
+                                                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="rgba(148,163,184,.25)" />
+                                                    <XAxis type="number" tickFormatter={(v) => kesShort(v * 100)} tick={{ fontSize: 11 }} />
+                                                    <YAxis type="category" dataKey="name" width={140} tick={{ fontSize: 11 }} />
+                                                    <Tooltip formatter={(v: any) => [kes(Number(v) * 100), "Not paid"]} labelFormatter={(_l: any, p: any) => p?.[0]?.payload?.full ?? ""} />
+                                                    <Bar dataKey="value" radius={[0, 8, 8, 0]}>
+                                                        {companyBars.map((d) => <Cell key={d.full} fill={barColor(d.rank)} />)}
+                                                    </Bar>
+                                                </BarChart>
+                                            </ResponsiveContainer>
+                                        </div>
+                                    </Card>
+                                ) : (
+                                    <Card className="lg:col-span-2">
+                                        <CardTitle title="Outstanding invoices" hint="Amount not paid on each invoice" />
+                                        <div style={{ height: Math.max(200, Math.min(invoices.length, 10) * 34 + 30) }}>
+                                            <ResponsiveContainer width="100%" height="100%">
+                                                <BarChart data={invoices.slice(0, 10).map((i) => ({ name: i.pi_number, value: i.balance_kes / 100, late: (i.days_overdue ?? 0) > 0 }))}
+                                                    layout="vertical" margin={{ left: 8, right: 24, top: 4, bottom: 4 }}>
+                                                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="rgba(148,163,184,.25)" />
+                                                    <XAxis type="number" tickFormatter={(v) => kesShort(v * 100)} tick={{ fontSize: 11 }} />
+                                                    <YAxis type="category" dataKey="name" width={90} tick={{ fontSize: 11 }} />
+                                                    <Tooltip formatter={(v: any) => [kes(Number(v) * 100), "Not paid"]} />
+                                                    <Bar dataKey="value" radius={[0, 8, 8, 0]}>
+                                                        {invoices.slice(0, 10).map((i) => <Cell key={i.id} fill={(i.days_overdue ?? 0) > 0 ? "#ef4444" : "#3b82f6"} />)}
+                                                    </Bar>
+                                                </BarChart>
+                                            </ResponsiveContainer>
+                                        </div>
+                                    </Card>
+                                )}
+                                <Card>
+                                    <CardTitle title="What should we do?" hint="Suggested actions from the figures" />
+                                    <ol className="space-y-2.5 text-xs leading-relaxed">
+                                        {actions.map((a, n) => (
+                                            <li key={n} className="flex gap-2">
+                                                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#ff3d00] text-[10px] font-bold text-white">{n === 0 ? <Lightbulb size={11} /> : n + 1}</span>
+                                                <span>{a}</span>
+                                            </li>
+                                        ))}
+                                    </ol>
+                                </Card>
+                            </div>
+
+                            {/* Row 3: the open invoices, overdue first */}
                             <Card>
-                                <h2 className="text-base font-semibold text-[#14151a]">How long it has been unpaid</h2>
-                                <p className="text-xs text-[#6b7078]">Amount not paid, by age of the invoice.</p>
-                                <div className="mt-3 h-[170px]">
+                                <CardTitle title="Outstanding invoices" hint={`${overdueInv.length} overdue and ${onTimeInv.length} still on time. Due date is the invoice's valid-until date, or 30 days after the invoice date.`} />
+                                {overdueInv.length > 0 && (
+                                    <div className="mb-4">
+                                        <p className="mb-1 text-sm font-semibold text-red-500">{kes(overdue)} overdue · {overdueInv.length} invoice{overdueInv.length === 1 ? "" : "s"}</p>
+                                        <InvoiceRows tone="late" rows={[...overdueInv].sort((a, b) => b.days_overdue - a.days_overdue)} />
+                                    </div>
+                                )}
+                                {onTimeInv.length > 0 && (
+                                    <div>
+                                        <p className="mb-1 text-sm font-semibold text-blue-500">{kes(onTime)} still on time · {onTimeInv.length} invoice{onTimeInv.length === 1 ? "" : "s"}</p>
+                                        <InvoiceRows tone="ok" rows={[...onTimeInv].sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))} />
+                                    </div>
+                                )}
+                            </Card>
+
+                            {/* Row 4: collections against what fell due */}
+                            <Card>
+                                <CardTitle title="Are payments in line with the due dates?" hint="Each month: what fell due vs what was actually collected" />
+                                <div className="h-[260px]">
                                     <ResponsiveContainer width="100%" height="100%">
-                                        <BarChart data={ageing} margin={{ left: 8, right: 8, top: 4, bottom: 4 }}>
-                                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eceef1" />
-                                            <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                                            <YAxis tickFormatter={(v) => kesShort(v * 100)} tick={{ fontSize: 11 }} width={48} />
-                                            <Tooltip formatter={(v: any) => [kes(Number(v) * 100), "Not paid"]} />
-                                            <Bar dataKey="value" radius={[8, 8, 0, 0]}>
-                                                {ageing.map((_a, i) => <Cell key={i} fill={["#f59e0b", "#f97316", "#ef4444", "#b42318"][i]} />)}
-                                            </Bar>
+                                        <BarChart data={monthly} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
+                                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148,163,184,.25)" />
+                                            <XAxis dataKey="label" tick={{ fontSize: 10 }} />
+                                            <YAxis tickFormatter={(v) => kesShort(v * 100)} tick={{ fontSize: 10 }} width={44} />
+                                            <Tooltip formatter={(v: any, n: any) => [kes(Number(v) * 100), n]} />
+                                            <Legend wrapperStyle={{ fontSize: 11 }} />
+                                            <Bar dataKey="due" name="Total due" fill="#94a3b8" radius={[6, 6, 0, 0]} />
+                                            <Bar dataKey="collected" name="Collected" fill="#22c55e" radius={[6, 6, 0, 0]} />
                                         </BarChart>
                                     </ResponsiveContainer>
                                 </div>
                             </Card>
 
+                            {/* Company by company, with parts / services and totals */}
                             <div className="flex items-center gap-2 rounded-full bg-white px-4 py-2.5 shadow-[0_1px_2px_rgba(20,21,26,.05)]">
                                 <Search size={15} className="text-[#8b8f97]" />
                                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a company or invoice number"
                                     className="w-full bg-transparent text-sm outline-none" aria-label="Search debts" />
                             </div>
 
-                            {companies.length === 0 && <Card className="text-center text-sm text-[#6b7078]">No company matches &ldquo;{q}&rdquo;.</Card>}
+                            {listed.length === 0 && <Card className="text-center text-sm text-[#6b7078]">No company matches &ldquo;{q}&rdquo;.</Card>}
 
-                            {companies.map((co) => {
+                            {listed.map((co) => {
                                 const rank = allCompanies.indexOf(co);
                                 return (
                                     <section key={co.customer_name} className="overflow-hidden rounded-[24px] bg-white shadow-[0_1px_2px_rgba(20,21,26,.05)]">
-                                        <div className={`flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 ${rank === 0 ? "bg-[#fde2e0]" : rank < 3 ? "bg-[#fee9e7]" : "bg-[#fff3df]"}`}>
+                                        <div className={`flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 ${rank < 3 ? "bg-red-500/20" : "bg-amber-500/15"}`}>
                                             <div className="min-w-0">
                                                 <h3 className="flex flex-wrap items-center gap-2 text-base font-bold text-[#14151a]">
                                                     {co.customer_name}
@@ -461,12 +727,12 @@ export default function DebtsPage() {
                                                     {co.oldest_date ? ` · oldest ${niceDate(co.oldest_date)}` : ""}{co.customer_phone ? ` · ${co.customer_phone}` : ""}
                                                 </p>
                                             </div>
-                                            <p className="text-right text-sm text-[#6b7078]">Not paid<br /><b className="text-lg text-[#b42318]">{kes(co.outstanding_kes)}</b></p>
+                                            <p className="text-right text-sm text-[#6b7078]">Not paid<br /><b className="text-lg text-red-500">{kes(co.outstanding_kes)}</b></p>
                                         </div>
                                         <div className="overflow-x-auto px-3 pb-2 sm:px-5">
-                                            <table className="w-full min-w-[720px] text-xs">
+                                            <table className="w-full min-w-[760px] text-xs">
                                                 <thead>
-                                                    <tr className="border-b border-gray-100 text-left text-[#8b8f97]">
+                                                    <tr className="border-b border-gray-300/20 text-left text-[#8b8f97]">
                                                         <th className="py-2 font-medium">Invoice date</th>
                                                         <th className="py-2 font-medium">Invoice no.</th>
                                                         <th className="py-2 text-right font-medium">Parts</th>
@@ -479,7 +745,7 @@ export default function DebtsPage() {
                                                 </thead>
                                                 <tbody>
                                                     {co.invoices.map((inv: any) => (
-                                                        <tr key={inv.id} className="border-b border-gray-50 last:border-0">
+                                                        <tr key={inv.id} className="border-b border-gray-300/10 last:border-0">
                                                             <td className="py-2">
                                                                 {niceDate(inv.date)}
                                                                 {inv.days_outstanding != null && inv.days_outstanding > 0 && <span className="ml-1.5 text-[10px] text-[#8b8f97]">{inv.days_outstanding}d ago</span>}
@@ -488,8 +754,8 @@ export default function DebtsPage() {
                                                             <td className="py-2 text-right">{inv.parts_kes ? kes(inv.parts_kes) : "—"}</td>
                                                             <td className="py-2 text-right">{inv.services_kes ? kes(inv.services_kes) : "—"}</td>
                                                             <td className="py-2 text-right">{kes(inv.total_kes)}</td>
-                                                            <td className="py-2 text-right text-green-700">{inv.paid_kes ? kes(inv.paid_kes) : "—"}</td>
-                                                            <td className="py-2 text-right font-bold text-[#b42318]">{kes(inv.balance_kes)}</td>
+                                                            <td className="py-2 text-right text-green-600">{inv.paid_kes ? kes(inv.paid_kes) : "—"}</td>
+                                                            <td className="py-2 text-right font-bold text-red-500">{kes(inv.balance_kes)}</td>
                                                             <td className="py-2 pl-3 text-right">
                                                                 <button onClick={() => setPaying({ inv, company: co.customer_name })}
                                                                     className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 font-semibold text-white hover:bg-amber-600">
@@ -500,11 +766,11 @@ export default function DebtsPage() {
                                                     ))}
                                                 </tbody>
                                                 <tfoot>
-                                                    <tr className="border-t border-gray-200 font-bold">
+                                                    <tr className="border-t border-gray-300/30 font-bold">
                                                         <td className="py-2.5" colSpan={4}>Total not paid by {co.customer_name}</td>
                                                         <td className="py-2.5 text-right">{kes(co.billed_kes)}</td>
-                                                        <td className="py-2.5 text-right text-green-700">{kes(co.paid_kes)}</td>
-                                                        <td className="py-2.5 text-right text-[#b42318]">{kes(co.outstanding_kes)}</td>
+                                                        <td className="py-2.5 text-right text-green-600">{kes(co.paid_kes)}</td>
+                                                        <td className="py-2.5 text-right text-red-500">{kes(co.outstanding_kes)}</td>
                                                         <td />
                                                     </tr>
                                                 </tfoot>
@@ -515,13 +781,13 @@ export default function DebtsPage() {
                             })}
 
                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-[24px] px-6 py-5 text-white" style={{ background: INK }}>
-                                <p className="text-sm font-semibold">Grand total not paid — {totals.companies} compan{totals.companies === 1 ? "y" : "ies"}, {totals.invoices} invoice{totals.invoices === 1 ? "" : "s"}</p>
-                                <p className="text-2xl font-bold" style={{ color: "#ff7a4d" }}>{kes(totals.outstanding_kes)}</p>
+                                <p className="text-sm font-semibold">Grand total not paid — {scopeCompanies.length} compan{scopeCompanies.length === 1 ? "y" : "ies"}, {invoices.length} invoice{invoices.length === 1 ? "" : "s"}</p>
+                                <p className="text-2xl font-bold" style={{ color: "#ff7a4d" }}>{kes(outstanding)}</p>
                             </div>
                         </>
                     )}
 
-                    <PaymentCalendar payments={data?.payments ?? []} unpaidDays={unpaidDays} />
+                    <PaymentCalendar payments={scopePayments} unpaidDays={unpaidDays} />
                 </>
             )}
 

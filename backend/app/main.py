@@ -55,6 +55,15 @@ async def _database_setup() -> bool:
         )
         return False
     try:
+        # Safety net for part payments (Debts page): make sure the table exists even
+        # if migration 029 could not run for any reason. A no-op when it exists.
+        from app.database import engine
+        from app.proforma.models import ProformaPayment
+        async with engine.begin() as conn:
+            await conn.run_sync(lambda c: ProformaPayment.__table__.create(c, checkfirst=True))
+    except Exception as exc:  # noqa: BLE001
+        print(f"⚠️  proforma_payments table check failed: {exc}")
+    try:
         # One-time (recorded in data_imports): the December 2026 stock register —
         # new parts under their register letters, counted stock, prices, ledger.
         from app.scripts.import_stock_register_2026 import import_stock_register_2026

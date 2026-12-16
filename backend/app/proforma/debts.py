@@ -10,7 +10,7 @@ debts, not only the invoices they raised themselves.
 """
 import io
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends
@@ -50,6 +50,24 @@ def _inv_date(inv) -> Optional[date]:
     return created.date() if created else None
 
 
+DEFAULT_TERM_DAYS = 30
+
+
+def _due_date(inv, d: Optional[date]) -> Optional[date]:
+    """When payment is expected: the invoice's own 'valid until' date when it has
+    one (and it is not before the invoice date), otherwise 30 days after the
+    invoice date."""
+    raw = (getattr(inv, "valid_until", None) or "").strip()
+    if raw and d:
+        try:
+            v = date.fromisoformat(raw[:10])
+            if v >= d:
+                return v
+        except ValueError:
+            pass
+    return d + timedelta(days=DEFAULT_TERM_DAYS) if d else None
+
+
 async def build_debts(db: AsyncSession) -> dict:
     result = await db.execute(
         select(ProformaInvoice)
@@ -61,10 +79,22 @@ async def build_debts(db: AsyncSession) -> dict:
 
     companies: dict[str, dict] = {}
     payments: list[dict] = []
+    settled: list[dict] = []   # invoices already paid in full, for payment-reliability figures
     for inv in invoices:
         status = inv.status.value if hasattr(inv.status, "value") else str(inv.status)
         status = status.lower()
         paid, balance = paid_and_balance(inv)
+
+        if status in ("paid", "converted"):
+            d0 = _inv_date(inv)
+            paid_on = inv.paid_on or (max((p.paid_on for p in inv.payments), default=None))
+            if d0 and paid_on:
+                due0 = _due_date(inv, d0)
+                settled.append({
+                    "customer_name": (inv.customer_name or "").strip(), "pi_number": inv.pi_number,
+                    "date": d0.isoformat(), "due_date": due0.isoformat(), "agreed_days": (due0 - d0).days,
+                    "paid_on": paid_on.isoformat(), "days_to_pay": (paid_on - d0).days, "total_kes": inv.total_kes,
+                })
 
         # Every received payment, for the calendar (void / expired excluded).
         if status not in ("void", "expired", "draft"):
@@ -86,6 +116,7 @@ async def build_debts(db: AsyncSession) -> dict:
         if inv.status not in OWING or balance <= 0:
             continue
         d = _inv_date(inv)
+        due = _due_date(inv, d)
         entry = companies.setdefault(_company_key(inv.customer_name), {
             "customer_name": (inv.customer_name or "").strip() or "Unnamed customer",
             "customer_phone": inv.customer_phone, "outstanding_kes": 0, "billed_kes": 0, "paid_kes": 0,
@@ -100,6 +131,9 @@ async def build_debts(db: AsyncSession) -> dict:
             "parts_kes": sum(i.line_total_kes for i in inv.items if (i.kind or "PART") == "PART"),
             "services_kes": sum(i.line_total_kes for i in inv.items if i.kind == "SERVICE"),
             "days_outstanding": (today - d).days if d else None,
+            "due_date": due.isoformat() if due else None,
+            "agreed_days": (due - d).days if due and d else None,
+            "days_overdue": max((today - due).days, 0) if due else 0,
         })
 
     rows = sorted(companies.values(), key=lambda c: -c["outstanding_kes"])
@@ -119,6 +153,7 @@ async def build_debts(db: AsyncSession) -> dict:
         },
         "companies": rows,
         "payments": payments,
+        "settled": settled,
     }
 
 

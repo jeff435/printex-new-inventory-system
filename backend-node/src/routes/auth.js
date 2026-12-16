@@ -8,6 +8,18 @@ const {
 } = require('../auth');
 const { generateOtp, otpExpiry, sendOtpSms, sendOtpEmail } = require('../notifications');
 const { conflict, unauthorized, notFound, invalid, forbidden } = require('../errors');
+const { guard, clearLimit, safeEqual, securityLog } = require('../security');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+
+const FIFTEEN_MIN = 15 * 60000;
+// Checked when the account does not exist, so a wrong name and a wrong password take equally long to refuse.
+let dummyHash;
+const burnPasswordCheck = async (plain) => {
+  if (!dummyHash) dummyHash = await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 12);
+  await bcrypt.compare(String(plain).slice(0, 72), dummyHash);
+};
+const MAX_PASSWORD = 128;
 
 const userOut = (u) => ({
   id: u.id, full_name: u.full_name, phone: u.phone, email: u.email, role: u.role,
@@ -27,6 +39,7 @@ const identifier = (value) => (value.trim().includes('@') ? value.trim() : norma
 const password = v.str({
   check: (s) => {
     if ([...s].length < 8) throw new v.ValueError('Password must be at least 8 characters');
+    if ([...s].length > MAX_PASSWORD) throw new v.ValueError(`Password must be at most ${MAX_PASSWORD} characters`);
     return s;
   },
 });
@@ -60,9 +73,9 @@ const revokeAllSessions = (conn, userId) => conn.q(
   'UPDATE refresh_tokens SET is_revoked = true, updated_at = now() WHERE user_id = $1 AND is_revoked = false', [userId],
 );
 
-// Match a typed phone number or email address.
+// Match a typed phone number or email address (emails ignore capital letters).
 async function findByIdentifier(value) {
-  const [user] = await db.find('users', 'WHERE phone = $1 OR email = $1 LIMIT 1', [value]);
+  const [user] = await db.find('users', 'WHERE phone = $1 OR lower(email) = $2 LIMIT 1', [value, value.toLowerCase()]);
   return user || null;
 }
 const latestOtp = async (conn, where, params) => (
@@ -129,24 +142,41 @@ module.exports = (r) => {
 
   r.post('/auth/login', 'public', async (req) => {
     const body = v.body(req, { identifier: v.str({ check: identifier }), password: v.str() });
-    const id = body.identifier.trim();
+    const id = body.identifier.trim().slice(0, 200);
+    // Too many guesses from one address, or against one account, are refused before any password is checked.
+    guard(req, 'login-ip', req.ip, 20, FIFTEEN_MIN);
+    guard(req, 'login-id', id.toLowerCase(), 8, FIFTEEN_MIN);
+    if (body.password.length > 1024) throw unauthorized('Invalid credentials');
     const [user] = await db.find('users', 'WHERE phone = $1 OR lower(email) = $2 LIMIT 1', [id, id.toLowerCase()]);
-    if (!user || !user.password_hash || !(await verifyPassword(body.password, user.password_hash))) {
+    if (!user || !user.password_hash) {
+      await burnPasswordCheck(body.password);
+      securityLog('login_failed', req, { reason: 'unknown_account' });
+      throw unauthorized('Invalid credentials');
+    }
+    if (!(await verifyPassword(body.password, user.password_hash))) {
+      securityLog('login_failed', req, { reason: 'wrong_password', target: user.id });
       throw unauthorized('Invalid credentials');
     }
     if (!STAFF.includes(user.role)) {
       throw unauthorized('This system is for Printex staff only (administrator, director, or secretary).');
     }
+    clearLimit('login-id', id.toLowerCase());
     return startSession(db, user);
   });
 
   r.post('/auth/login/verify', 'public', async (req) => {
     const body = v.body(req, { identifier: v.str(), code: v.str() });
-    const user = await findByIdentifier(body.identifier);
+    const ident = identifier(body.identifier).slice(0, 200);
+    guard(req, 'otp-ip', req.ip, 30, FIFTEEN_MIN);
+    guard(req, 'otp-id', ident.toLowerCase(), 5, FIFTEEN_MIN);
+    const user = await findByIdentifier(ident);
     if (!user) throw unauthorized('Invalid credentials');
     const otp = await latestOtp(db, "user_id = $1 AND purpose = 'login' AND is_used = false", [user.id]);
     if (!otp || isExpired(otp.expires_at)) throw invalid('Code expired — please log in again');
-    if (otp.code !== body.code) throw invalid('Incorrect code');
+    if (!safeEqual(otp.code, body.code)) {
+      securityLog('otp_failed', req, { purpose: 'login', target: user.id });
+      throw invalid('Incorrect code');
+    }
     return db.tx(async (t) => {
       await t.update('otp_codes', otp, { is_used: true });
       await revokeAllSessions(t, user.id);
@@ -190,11 +220,18 @@ module.exports = (r) => {
       phone: v.opt(v.str()), email: v.opt(v.email()), code: v.str(), purpose: v.def(v.str(), 'verify_phone'),
     });
     if (!body.phone && !body.email) throw invalid('Phone or email required');
+    // Only the two verification purposes may be checked here; a password-reset or login code must go through its own route.
+    if (body.purpose !== 'verify_phone' && body.purpose !== 'verify_email') throw invalid('Unknown code purpose');
     const column = body.phone ? 'phone' : 'email';
+    guard(req, 'otp-ip', req.ip, 30, FIFTEEN_MIN);
+    guard(req, 'otp-id', String(body[column]).toLowerCase().slice(0, 200), 5, FIFTEEN_MIN);
     const otp = await latestOtp(db, `purpose = $1 AND is_used = false AND ${column} = $2`, [body.purpose, body[column]]);
     if (!otp) throw invalid('OTP not found');
     if (isExpired(otp.expires_at)) throw invalid('OTP has expired');
-    if (otp.code !== body.code) throw invalid('Incorrect OTP code');
+    if (!safeEqual(otp.code, body.code)) {
+      securityLog('otp_failed', req, { purpose: body.purpose });
+      throw invalid('Incorrect OTP code');
+    }
     await db.tx(async (t) => {
       await t.update('otp_codes', otp, { is_used: true });
       const user = otp.user_id ? await t.get('users', otp.user_id) : null;
@@ -205,7 +242,10 @@ module.exports = (r) => {
 
   r.post('/auth/forgot-password', 'public', async (req) => {
     const body = v.body(req, { identifier: v.str({ check: identifier }) });
-    const user = await findByIdentifier(body.identifier);
+    // Each request sends an SMS or an email that costs money, so one address or account cannot ask for many.
+    guard(req, 'forgot-ip', req.ip, 10, FIFTEEN_MIN);
+    guard(req, 'forgot-id', body.identifier.toLowerCase().slice(0, 200), 3, FIFTEEN_MIN);
+    const user = await findByIdentifier(body.identifier.slice(0, 200));
     if (user) {
       const code = generateOtp();
       await db.insert('otp_codes', {
@@ -220,10 +260,17 @@ module.exports = (r) => {
 
   r.post('/auth/reset-password', 'public', async (req) => {
     const body = v.body(req, { identifier: v.str(), code: v.str(), new_password: password });
-    const otp = await latestOtp(db, "purpose = 'reset_password' AND is_used = false AND code = $1", [body.code]);
-    if (!otp || isExpired(otp.expires_at)) throw invalid('Invalid or expired reset code');
-    const user = await db.get('users', otp.user_id);
-    if (!user) throw notFound('User');
+    const ident = identifier(body.identifier).slice(0, 200);
+    guard(req, 'reset-ip', req.ip, 20, FIFTEEN_MIN);
+    guard(req, 'reset-id', ident.toLowerCase(), 5, FIFTEEN_MIN);
+    // The code must belong to the account named in the request. (It used to be matched against
+    // everyone's codes, so a guessed 6-digit number could reset somebody else's password.)
+    const user = await findByIdentifier(ident);
+    const otp = user && await latestOtp(db, "user_id = $1 AND purpose = 'reset_password' AND is_used = false", [user.id]);
+    if (!otp || isExpired(otp.expires_at) || !safeEqual(otp.code, body.code)) {
+      securityLog('reset_failed', req, { target: user && user.id });
+      throw invalid('Invalid or expired reset code');
+    }
     const hash = await hashPassword(body.new_password);
     await db.tx(async (t) => {
       await t.update('users', user, { password_hash: hash });
@@ -240,6 +287,21 @@ module.exports = (r) => {
     const updates = v.rawDict(req);
     const changes = {};
     for (const key of ['full_name', 'avatar_url', 'fcm_token']) if (key in updates) changes[key] = updates[key];
+    if ('full_name' in changes) {
+      const name = typeof changes.full_name === 'string' ? changes.full_name.trim() : '';
+      if (!name || name.length > 120) throw invalid('full_name must be 1 to 120 characters');
+      changes.full_name = name;
+    }
+    if ('avatar_url' in changes && changes.avatar_url !== null && changes.avatar_url !== '') {
+      // Only a photo this system stored, or an https address: never a "javascript:" or "data:" link.
+      const url = changes.avatar_url;
+      if (typeof url !== 'string' || url.length > 2000 || !(/^https:\/\//i.test(url) || /^\/media\/[\w\-./]+$/.test(url))) {
+        throw invalid('avatar_url must be an https address or an uploaded photo');
+      }
+    }
+    if ('fcm_token' in changes && changes.fcm_token !== null && (typeof changes.fcm_token !== 'string' || changes.fcm_token.length > 4096)) {
+      throw invalid('fcm_token is not valid');
+    }
     return userOut(await db.update('users', req.user, changes));
   });
 
@@ -273,6 +335,9 @@ module.exports = (r) => {
     const next = body.new_password;
     if (!current || !next) throw invalid('current_password and new_password are required');
     if (String(next).length < 8) throw invalid('New password must be at least 8 characters');
+    if ([...String(next)].length > MAX_PASSWORD) throw invalid(`New password must be at most ${MAX_PASSWORD} characters`);
+    // Guessing the current password through this route is as good as guessing it at sign-in.
+    guard(req, 'change-pw', req.user.id, 5, FIFTEEN_MIN);
     if (!req.user.password_hash) {
       throw invalid("This account signed up with Google and has no password set yet. Use 'Sign in with Google' to log in.");
     }
@@ -288,7 +353,11 @@ module.exports = (r) => {
   r.patch('/auth/me/contact', 'any', async (req) => {
     const body = v.rawDict(req);
     const changes = {};
-    if (body.full_name) changes.full_name = body.full_name;
+    if (body.full_name) {
+      const name = String(body.full_name).trim();
+      if (!name || name.length > 120) throw invalid('full_name must be 1 to 120 characters');
+      changes.full_name = name;
+    }
     if (body.phone) {
       let phone = String(body.phone).replace(/\s+/g, '');
       if (phone.startsWith('0')) phone = `+254${phone.slice(1)}`;
@@ -298,10 +367,13 @@ module.exports = (r) => {
       changes.phone = phone;
     }
     if (body.email) {
-      if (await db.one('SELECT id FROM users WHERE email = $1 AND id <> $2', [body.email, req.user.id])) {
+      // Same rules as everywhere else: a real-looking address, compared without regard to capital letters.
+      const email = String(body.email).trim();
+      if (email.length > 254 || !/^[^\s@<>()[\]\\,;:"]+@([^\s@.]+\.)+[^\s@.]{2,}$/.test(email)) throw invalid('Invalid email address');
+      if (await db.one('SELECT id FROM users WHERE lower(email) = $1 AND id <> $2', [email.toLowerCase(), req.user.id])) {
         throw conflict('Email already in use');
       }
-      changes.email = body.email;
+      changes.email = email;
     }
     return userOut(await db.update('users', req.user, changes));
   });

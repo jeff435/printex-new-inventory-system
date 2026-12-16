@@ -143,7 +143,7 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
     return (
         <div className="admin-root flex h-screen overflow-hidden bg-[#f1f1f3] print:h-auto print:overflow-visible print:bg-white">
             {/* Desktop icon rail — hidden when printing so only page content prints */}
-            <aside className="hidden w-[88px] shrink-0 flex-col items-center bg-white py-5 md:flex print:hidden">
+            <aside className="glass-rail hidden w-[88px] shrink-0 flex-col items-center bg-white py-5 md:flex print:hidden">
                 <Logo />
                 <nav className="mt-6 flex w-full flex-1 flex-col items-center gap-2 overflow-y-auto overflow-x-hidden px-3 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Main">
                     {visibleNav.map(({ href, label, icon: Icon }) => {
@@ -177,7 +177,7 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
             {/* Mobile labelled drawer */}
             {drawerOpen && (
                 <div className="fixed inset-0 z-50 flex md:hidden print:hidden">
-                    <div className="flex w-72 max-w-[85vw] flex-col bg-white p-4 shadow-2xl">
+                    <div className="glass-drawer flex w-72 max-w-[85vw] flex-col bg-white p-4 shadow-2xl">
                         <div className="mb-4 flex items-center justify-between">
                             <div className="flex items-center gap-3">
                                 <Logo />
@@ -211,7 +211,7 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
             {/* Main */}
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden print:overflow-visible">
                 <header className="flex h-[72px] shrink-0 items-center gap-3 px-4 md:px-7 xl:px-10 print:hidden">
-                    <button className="rounded-xl bg-white p-2.5 shadow-sm md:hidden" onClick={() => setDrawerOpen(true)} aria-label="Open menu">
+                    <button className="glass-chip rounded-xl bg-white p-2.5 shadow-sm md:hidden" onClick={() => setDrawerOpen(true)} aria-label="Open menu">
                         <Menu size={18} />
                     </button>
                     <div className="min-w-0 leading-tight">
@@ -222,7 +222,7 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
                         <Suspense fallback={null}><GlobalSearch /></Suspense>
                         <InstallAppButton />
                         <div className="hidden lg:block"><BranchSelector /></div>
-                        <div className="flex items-center gap-2.5 rounded-2xl bg-white py-1.5 pl-1.5 pr-3 shadow-[0_1px_2px_rgba(20,21,26,.05)]">
+                        <div className="glass-chip flex items-center gap-2.5 rounded-2xl bg-white py-1.5 pl-1.5 pr-3 shadow-[0_1px_2px_rgba(20,21,26,.05)]">
                             {user?.avatar_url ? (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img src={user.avatar_url} alt="" className="h-8 w-8 rounded-xl object-cover" />

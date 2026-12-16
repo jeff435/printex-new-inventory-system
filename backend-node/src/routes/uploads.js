@@ -17,7 +17,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_SIDE = 2000;
 const MAX_PIXELS = 90e6; // a tiny file can unpack to gigabytes
 
-const receive = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 } }).single('file');
+const receive = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: 1, fields: 5, parts: 6 } }).single('file');
 const readUpload = (req, res) => new Promise((resolve, reject) => {
   receive(req, res, (err) => {
     if (!err) resolve(req.file);

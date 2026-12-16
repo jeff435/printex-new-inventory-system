@@ -35,8 +35,9 @@ const PALETTE = [INK, ORANGE, "#8b8f97", "#c4c7cd", "#e6e8eb", "#ffb199"];
 
 const STOCK_STYLE: Record<string, { label: string; cls: string }> = {
     in_stock: { label: "In stock", cls: "bg-emerald-50 text-emerald-700" },
-    low_stock: { label: "Low", cls: "bg-amber-50 text-amber-700" },
-    out_of_stock: { label: "Out", cls: "bg-red-50 text-red-600" },
+    // Urgency is spelled out in words, so it never depends on telling amber from red.
+    low_stock: { label: "Low · reorder soon", cls: "bg-amber-50 text-amber-700" },
+    out_of_stock: { label: "Out of stock", cls: "bg-red-50 text-red-600" },
 };
 
 // ── small building blocks ───────────────────────────────────────────────────
@@ -413,7 +414,7 @@ export default function AdminOverviewPage() {
                                             )}
                                             {privileged && <td className="py-2.5 text-right tabular-nums">{kes(p.price_kes)}</td>}
                                             <td className="py-2.5 text-right">
-                                                <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${STOCK_STYLE[p.stock_status]?.cls}`}>{STOCK_STYLE[p.stock_status]?.label}</span>
+                                                <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold ${STOCK_STYLE[p.stock_status]?.cls}`}>{STOCK_STYLE[p.stock_status]?.label}</span>
                                             </td>
                                         </tr>
                                     ))}

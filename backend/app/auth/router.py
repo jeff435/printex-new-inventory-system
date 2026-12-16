@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Request, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_, func, text
 from datetime import datetime, timezone
+import hmac
 from typing import Optional
 from google.oauth2 import id_token as google_id_token
 from google.auth.transport import requests as google_requests
@@ -449,21 +450,30 @@ async def forgot_password(body: PasswordResetRequest, db: AsyncSession = Depends
 
 @router.post("/reset-password")
 async def reset_password(body: PasswordResetConfirm, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(OTPCode).where(
-            OTPCode.purpose == "reset_password",
-            OTPCode.is_used == False,
-            OTPCode.code == body.code,
-        ).order_by(OTPCode.created_at.desc())
+    # The code must belong to the account named in the request. It used to be matched
+    # against everyone's codes, so a guessed 6-digit number could reset someone else's password.
+    ident = body.identifier.strip()
+    found = await db.execute(
+        select(User).where(or_(User.phone == ident, func.lower(User.email) == ident.lower()))
     )
-    otp_record = result.scalars().first()
+    user = found.scalars().first()
 
-    if not otp_record or is_token_expired(otp_record.expires_at):
+    otp_record = None
+    if user:
+        result = await db.execute(
+            select(OTPCode).where(
+                OTPCode.user_id == user.id,
+                OTPCode.purpose == "reset_password",
+                OTPCode.is_used == False,
+            ).order_by(OTPCode.created_at.desc())
+        )
+        latest = result.scalars().first()
+        # Constant-time comparison of the code.
+        if latest and hmac.compare_digest(str(latest.code), str(body.code)):
+            otp_record = latest
+
+    if not user or not otp_record or is_token_expired(otp_record.expires_at):
         raise ValidationError("Invalid or expired reset code")
-
-    user = await db.get(User, otp_record.user_id)
-    if not user:
-        raise NotFoundError("User")
 
     user.password_hash = hash_password(body.new_password)
     otp_record.is_used = True

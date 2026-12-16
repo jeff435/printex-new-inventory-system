@@ -116,6 +116,7 @@ function Step({ n, title, hint, children }: { n: number; title: string; hint: st
             <header className="flex items-start gap-3">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#4ee6b0] text-sm font-bold text-[#06231a]">{n}</span>
                 <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4ee6b0]">Step {n} of 3</p>
                     <h3 className="text-sm font-semibold">{title}</h3>
                     <p className="text-xs text-white/45">{hint}</p>
                 </div>

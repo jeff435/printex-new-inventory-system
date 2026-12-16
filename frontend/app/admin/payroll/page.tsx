@@ -101,7 +101,8 @@ function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
             {!payrolls.length && <ol className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 {steps.map((s, i) => (
                     <li key={s} className="flex items-center gap-2 rounded-2xl bg-white/[.05] px-3 py-2.5 text-xs text-white/70">
-                        <b className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-white">{i + 1}</b>{s}
+                        <b className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-white">{i + 1}</b>
+                        <span><span className="block text-[10px] uppercase tracking-wide text-white/40">Step {i + 1} of {steps.length}</span>{s}</span>
                     </li>
                 ))}
             </ol>}

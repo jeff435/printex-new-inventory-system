@@ -11,7 +11,7 @@ import { kshFromUsd, useUsdRate } from "@/lib/usdRate";
 import { useTheme } from "@/lib/theme";
 import {
     Plus, X, FileText, Wrench, Package, BadgeCheck, Trash2, ChevronDown, ChevronUp,
-    Search, Download, Printer, FileSpreadsheet, Pencil, CalendarDays, Archive, ChevronLeft, ChevronRight, Wallet,
+    Search, Download, Printer, FileSpreadsheet, Pencil, CalendarDays, Archive, ChevronLeft, ChevronRight, Wallet, Check,
 } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, PieChart, Pie } from "recharts";
 
@@ -923,6 +923,18 @@ export default function ProformaInvoicesPage() {
     // several different parts (even across separate visits to Products)
     // adds every one of them, not just the last one.
     const { parts: pendingParts, clearParts } = usePendingPiStore();
+    // Keep the reader's place: remember where the list was when the form opens
+    // and put them back there when it closes.
+    const listScrollY = useRef<number | null>(null);
+    useEffect(() => {
+        if (showForm) {
+            if (listScrollY.current === null) listScrollY.current = window.scrollY;
+        } else if (listScrollY.current !== null) {
+            const y = listScrollY.current;
+            listScrollY.current = null;
+            requestAnimationFrame(() => window.scrollTo({ top: y }));
+        }
+    }, [showForm]);
     useEffect(() => {
         if (pendingParts.length === 0) return;
         setShowForm(true);
@@ -1301,6 +1313,27 @@ export default function ProformaInvoicesPage() {
                         {editingId ? "Edit draft proforma invoice" : "New proforma invoice"}
                     </h2>
 
+                    {(() => {
+                        const s1 = !!form.pi_number.trim() && !!form.customer_name.trim() && !emailBad;
+                        const stepList = [
+                            { label: "Invoice & customer", done: s1 },
+                            { label: "Parts & services", done: hasLine },
+                            { label: "Check totals & save", done: s1 && hasLine },
+                        ];
+                        const current = !s1 ? 1 : !hasLine ? 2 : 3;
+                        return (
+                            <ol className="flex flex-wrap gap-2 text-xs" aria-label="Progress">
+                                {stepList.map((st, i) => (
+                                    <li key={st.label} aria-current={current === i + 1 ? "step" : undefined}
+                                        className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${current === i + 1 ? "border-gray-900 font-semibold text-gray-900" : "border-gray-200 text-gray-500"}`}>
+                                        {st.done && i < 2 ? <Check size={12} aria-hidden /> : <span aria-hidden>{i + 1}</span>}
+                                        <span>Step {i + 1} of 3 · {st.label}</span>
+                                    </li>
+                                ))}
+                            </ol>
+                        );
+                    })()}
+
                     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5">
                         <CalendarDays size={16} className="text-blue-600 flex-shrink-0" />
                         <label htmlFor="pi-date" className="text-xs font-semibold text-gray-600">Invoice date</label>
@@ -1534,10 +1567,13 @@ export default function ProformaInvoicesPage() {
                         </div>
                     </div>
 
-                    {!saving && saveBlocker && <p className="text-xs text-gray-600" role="status">{saveBlocker}</p>}
-                    <button onClick={handleSave} disabled={saving || !!saveBlocker} className="glass-btn text-sm w-full disabled:opacity-50">
-                        {saving ? "Saving..." : editingId ? "Save changes" : "Create Proforma Invoice"}
-                    </button>
+                    {/* Always the last thing in the form, full width, same place every time */}
+                    <div className="sticky bottom-0 -mx-4 -mb-4 space-y-1 rounded-b-2xl border-t border-gray-200 bg-white/90 px-4 py-3 backdrop-blur">
+                        {!saving && saveBlocker && <p className="text-xs text-gray-600" role="status">{saveBlocker}</p>}
+                        <button onClick={handleSave} disabled={saving || !!saveBlocker} className="glass-btn text-sm w-full disabled:opacity-50">
+                            {saving ? "Saving..." : editingId ? "Save changes" : "Create Proforma Invoice"}
+                        </button>
+                    </div>
                 </div>
             )}
 

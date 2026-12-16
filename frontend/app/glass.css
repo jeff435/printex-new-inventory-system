@@ -26,14 +26,24 @@
 }
 
 /* The scene the glass floats over (blurring a flat colour shows nothing). */
-html:not(.dark) body .admin-root,
-.glass-scene {
+html:not(.dark) body .admin-root {
   background-color: hsl(var(--gl-h) 42% 90%);
   background-image:
     radial-gradient(ellipse 62% 52% at 6% 0%, hsl(32 100% 78% / 0.950) 0.0%, hsl(32 100% 78% / 0.756) 9.1%, hsl(32 100% 78% / 0.587) 18.2%, hsl(32 100% 78% / 0.442) 27.3%, hsl(32 100% 78% / 0.321) 36.4%, hsl(32 100% 78% / 0.222) 45.5%, hsl(32 100% 78% / 0.143) 54.5%, hsl(32 100% 78% / 0.084) 63.6%, hsl(32 100% 78% / 0.042) 72.7%, hsl(32 100% 78% / 0.016) 81.8%, hsl(32 100% 78% / 0.003) 90.9%, hsl(32 100% 78% / 0.000) 100.0%),
     radial-gradient(ellipse 52% 46% at 96% 8%, hsl(32 92% 72% / 0.700) 0.0%, hsl(32 92% 72% / 0.557) 9.1%, hsl(32 92% 72% / 0.432) 18.2%, hsl(32 92% 72% / 0.326) 27.3%, hsl(32 92% 72% / 0.237) 36.4%, hsl(32 92% 72% / 0.163) 45.5%, hsl(32 92% 72% / 0.106) 54.5%, hsl(32 92% 72% / 0.062) 63.6%, hsl(32 92% 72% / 0.031) 72.7%, hsl(32 92% 72% / 0.012) 81.8%, hsl(32 92% 72% / 0.002) 90.9%, hsl(32 92% 72% / 0.000) 100.0%),
     radial-gradient(ellipse 60% 50% at 78% 104%, hsl(32 78% 70% / 0.620) 0.0%, hsl(32 78% 70% / 0.493) 9.1%, hsl(32 78% 70% / 0.383) 18.2%, hsl(32 78% 70% / 0.289) 27.3%, hsl(32 78% 70% / 0.210) 36.4%, hsl(32 78% 70% / 0.145) 45.5%, hsl(32 78% 70% / 0.093) 54.5%, hsl(32 78% 70% / 0.055) 63.6%, hsl(32 78% 70% / 0.027) 72.7%, hsl(32 78% 70% / 0.010) 81.8%, hsl(32 78% 70% / 0.002) 90.9%, hsl(32 78% 70% / 0.000) 100.0%),
     radial-gradient(ellipse 48% 40% at 0% 92%, hsl(32 60% 80% / 0.850) 0.0%, hsl(32 60% 80% / 0.676) 9.1%, hsl(32 60% 80% / 0.525) 18.2%, hsl(32 60% 80% / 0.396) 27.3%, hsl(32 60% 80% / 0.287) 36.4%, hsl(32 60% 80% / 0.198) 45.5%, hsl(32 60% 80% / 0.128) 54.5%, hsl(32 60% 80% / 0.075) 63.6%, hsl(32 60% 80% / 0.038) 72.7%, hsl(32 60% 80% / 0.014) 81.8%, hsl(32 60% 80% / 0.003) 90.9%, hsl(32 60% 80% / 0.000) 100.0%);
+  background-attachment: fixed;
+}
+/* Sign-in scene: bolder light, colour and a bright window streak, so the frosted card has something to blur. */
+.glass-scene {
+  background-color: hsl(var(--gl-h) 40% 86%);
+  background-image:
+    linear-gradient(105deg, hsl(0 0% 100% / 0) 34%, hsl(0 0% 100% / 0.06) 40%, hsl(0 0% 100% / 0.22) 46%, hsl(0 0% 100% / 0.38) 50%, hsl(0 0% 100% / 0.22) 54%, hsl(0 0% 100% / 0.06) 60%, hsl(0 0% 100% / 0) 66%),
+    radial-gradient(circle 46vmax at 4% 96%, hsl(32 100% 54% / 0.950) 0.0%, hsl(32 100% 54% / 0.756) 9.1%, hsl(32 100% 54% / 0.587) 18.2%, hsl(32 100% 54% / 0.442) 27.3%, hsl(32 100% 54% / 0.321) 36.4%, hsl(32 100% 54% / 0.222) 45.5%, hsl(32 100% 54% / 0.143) 54.5%, hsl(32 100% 54% / 0.084) 63.6%, hsl(32 100% 54% / 0.042) 72.7%, hsl(32 100% 54% / 0.016) 81.8%, hsl(32 100% 54% / 0.003) 90.9%, hsl(32 100% 54% / 0.000) 100.0%),
+    radial-gradient(circle 40vmax at 96% 4%, hsl(32 100% 62% / 0.900) 0.0%, hsl(32 100% 62% / 0.716) 9.1%, hsl(32 100% 62% / 0.556) 18.2%, hsl(32 100% 62% / 0.419) 27.3%, hsl(32 100% 62% / 0.304) 36.4%, hsl(32 100% 62% / 0.210) 45.5%, hsl(32 100% 62% / 0.136) 54.5%, hsl(32 100% 62% / 0.079) 63.6%, hsl(32 100% 62% / 0.040) 72.7%, hsl(32 100% 62% / 0.015) 81.8%, hsl(32 100% 62% / 0.003) 90.9%, hsl(32 100% 62% / 0.000) 100.0%),
+    radial-gradient(circle 34vmax at 88% 100%, hsl(32 70% 26% / 0.800) 0.0%, hsl(32 70% 26% / 0.636) 9.1%, hsl(32 70% 26% / 0.494) 18.2%, hsl(32 70% 26% / 0.373) 27.3%, hsl(32 70% 26% / 0.270) 36.4%, hsl(32 70% 26% / 0.187) 45.5%, hsl(32 70% 26% / 0.121) 54.5%, hsl(32 70% 26% / 0.071) 63.6%, hsl(32 70% 26% / 0.035) 72.7%, hsl(32 70% 26% / 0.013) 81.8%, hsl(32 70% 26% / 0.003) 90.9%, hsl(32 70% 26% / 0.000) 100.0%),
+    radial-gradient(circle 30vmax at 0% 0%, hsl(32 90% 78% / 0.850) 0.0%, hsl(32 90% 78% / 0.676) 9.1%, hsl(32 90% 78% / 0.525) 18.2%, hsl(32 90% 78% / 0.396) 27.3%, hsl(32 90% 78% / 0.287) 36.4%, hsl(32 90% 78% / 0.198) 45.5%, hsl(32 90% 78% / 0.128) 54.5%, hsl(32 90% 78% / 0.075) 63.6%, hsl(32 90% 78% / 0.038) 72.7%, hsl(32 90% 78% / 0.014) 81.8%, hsl(32 90% 78% / 0.003) 90.9%, hsl(32 90% 78% / 0.000) 100.0%);
   background-attachment: fixed;
 }
 html.dark body .admin-root {
@@ -134,14 +144,30 @@ html.dark body .admin-root .recharts-cartesian-axis-tick-value { fill: hsl(var(-
 
 /* ── Sign-in card (the reference "Liquid Glass Login Form") ─────────────────── */
 .glass-login {
-  background: var(--gl-sheen), linear-gradient(180deg, hsl(0 0% 100% / 0.58), hsl(0 0% 100% / 0.42));
-  -webkit-backdrop-filter: blur(28px) saturate(170%);
-  backdrop-filter: blur(28px) saturate(170%);
-  border: 1px solid hsl(0 0% 100% / 0.75);
+  background: var(--gl-sheen), linear-gradient(135deg, hsl(0 0% 100% / 0.46), hsl(0 0% 100% / 0.22));
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  backdrop-filter: blur(26px) saturate(190%);
+  border: 1px solid hsl(0 0% 100% / 0.85);
   box-shadow:
-    inset 0 1px 0 hsl(0 0% 100% / 0.95),
-    0 1px 2px hsl(var(--gl-h) 40% 25% / 0.10),
-    0 40px 90px -24px hsl(var(--gl-h) 55% 24% / 0.45);
+    inset 0 1px 0 hsl(0 0% 100% / 1),
+    inset 0 -1px 0 hsl(0 0% 100% / 0.35),
+    inset 1px 0 0 hsl(0 0% 100% / 0.5),
+    0 2px 4px hsl(var(--gl-h) 40% 25% / 0.10),
+    0 40px 90px -24px hsl(var(--gl-h) 70% 22% / 0.55);
+}
+/* Fields and role buttons on the sign-in card are small glass pieces too (they stay clearly bordered). */
+.glass-login input:not([type="checkbox"]):not([type="radio"]) {
+  background: hsl(0 0% 100% / 0.55) !important;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-color: hsl(0 0% 100% / 0.9) !important;
+  box-shadow: inset 0 1px 2px hsl(var(--gl-h) 40% 25% / 0.08);
+}
+.glass-login label.bg-white {
+  background: hsl(0 0% 100% / 0.5);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-color: hsl(0 0% 100% / 0.9);
 }
 .glass-login-side {
   background: linear-gradient(180deg, hsl(var(--gl-h) 14% 10% / 0.82), hsl(var(--gl-h) 14% 7% / 0.90));

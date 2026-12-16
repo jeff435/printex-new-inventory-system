@@ -294,7 +294,7 @@ function AddPartModal({
 
     return (
         <div className="fixed inset-0 z-[999] flex items-start sm:items-center justify-center bg-black/40 p-3 sm:p-6">
-            <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl flex flex-col max-h-[85vh] mt-10 sm:mt-0">
+            <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl flex flex-col max-h-[calc(100dvh-4rem)] mt-10 sm:mt-0">
                 <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 flex-shrink-0">
                     <h3 className="font-semibold text-gray-900">Add a part to this invoice</h3>
                     <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100">
@@ -648,7 +648,7 @@ function PendingPaymentModal({
 
     return (
         <div className="fixed inset-0 z-[999] flex items-start sm:items-center justify-center bg-black/40 p-3 sm:p-6">
-            <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col max-h-[90vh] mt-10 sm:mt-0">
+            <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col max-h-[calc(100dvh-4rem)] mt-10 sm:mt-0">
                 <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 flex-shrink-0">
                     <h3 className="font-semibold text-gray-900">Pending payment — {inv.pi_number}</h3>
                     <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100"><X size={18} /></button>
@@ -1232,7 +1232,7 @@ export default function ProformaInvoicesPage() {
     const saving = createMutation.isPending || updateMutation.isPending;
 
     return (
-        <div className="max-w-[1500px]">
+        <div className="max-w-[1500px] overflow-x-hidden pb-20 sm:pb-0">
           <div className="space-y-4">
             <div className="flex items-center justify-between flex-wrap gap-3">
                 <div className="min-w-0 flex-1 basis-72">
@@ -1623,7 +1623,7 @@ export default function ProformaInvoicesPage() {
                                                 <p>VAT (16%): {kes(inv.tax_kes)}</p>
                                                 <p className="font-semibold text-gray-900">Total: {kes(inv.total_kes)}</p>
                                             </div>
-                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                            <div className="flex w-full items-center gap-1.5 flex-wrap pb-14 sm:w-auto sm:pb-0 [&_button]:touch-manipulation max-sm:[&_button:not([class*='h-10'])]:min-h-10 max-sm:[&_button:not([class*='h-10'])]:min-w-10 max-sm:[&_select]:min-h-10">
                                                 {canEdit && (
                                                     <button onClick={() => startEdit(inv)} title="Edit draft"
                                                         className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">
@@ -1662,8 +1662,11 @@ export default function ProformaInvoicesPage() {
                                                 </select>
                                                 {inv.status === "draft" && (
                                                     <button
-                                                        onClick={() => deleteMutation.mutate(inv.id)}
-                                                        className="p-2 text-gray-400 hover:text-red-500"
+                                                        type="button"
+                                                        onClick={() => { if (window.confirm(`Delete draft ${inv.pi_number}? This cannot be undone.`)) deleteMutation.mutate(inv.id); }}
+                                                        disabled={deleteMutation.isPending}
+                                                        aria-label={`Delete draft ${inv.pi_number}`}
+                                                        className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 disabled:opacity-40 sm:h-auto sm:w-auto sm:bg-transparent sm:p-2 sm:text-gray-400 sm:hover:text-red-500"
                                                         title="Delete draft"
                                                     >
                                                         <Trash2 size={14} />

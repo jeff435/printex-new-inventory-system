@@ -79,6 +79,14 @@ function Rich({ text, onNavigate }: { text: string; onNavigate: () => void }) {
 // which re-checks the same roles server-side via require_staff.
 export default function AdminAIWidget() {
     const [isOpen, setIsOpen] = useState(false);
+    // Is this a phone / tablet (Android, iOS, iPadOS) or a laptop / desktop? Decided once on the device.
+    const [device, setDevice] = useState<"desktop" | "phone">("desktop");
+    useEffect(() => {
+        const ua = navigator.userAgent || "";
+        const iPadOS = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+        const touchOnly = typeof window.matchMedia === "function" && window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+        setDevice(/Android|iPhone|iPad|iPod|Mobile/i.test(ua) || iPadOS || touchOnly ? "phone" : "desktop");
+    }, []);
     const [messages, setMessages] = useState<Msg[]>([]);
     const [input, setInput] = useState("");
     const [sessionId, setSessionId] = useState<string | null>(null);
@@ -160,10 +168,11 @@ export default function AdminAIWidget() {
 
     return (
         // Bottom-right; on a phone the open panel nearly fills the screen above the browser chrome.
-        <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-3 sm:bottom-5 sm:right-5">
+        // pointer-events-none on the wrapper so the empty space around the bot never blocks the buttons underneath.
+        <div data-device={device} className="pointer-events-none fixed bottom-3 right-3 z-40 flex flex-col items-end gap-3 sm:bottom-5 sm:right-5">
             {isOpen && (
                 <div
-                    className="flex h-[min(660px,calc(100dvh-6rem))] w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[30px] border border-white/70 shadow-[0_24px_60px_-12px_rgba(20,21,26,.35)]"
+                    className="pointer-events-auto flex h-[min(660px,calc(100dvh-6rem))] w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[30px] border border-white/70 shadow-[0_24px_60px_-12px_rgba(20,21,26,.35)]"
                     style={{ background: "linear-gradient(160deg,#dcdaf7 0%,#eef0fb 38%,#fbefe8 100%)" }}
                 >
                     {/* header */}
@@ -289,11 +298,19 @@ export default function AdminAIWidget() {
 
             <button
                 onClick={() => setIsOpen((v) => !v)}
-                aria-label={isOpen ? "Close assistant" : "Open assistant"}
-                className="flex items-center gap-2 rounded-full bg-[#14151a] px-4 py-3 text-white shadow-xl hover:bg-[#23252c]"
+                aria-label={isOpen ? "Close AI assistant" : "AI assistant"}
+                title="AI assistant"
+                className={`group pointer-events-auto flex touch-manipulation items-center justify-center rounded-full bg-[#14151a] text-white shadow-lg hover:bg-[#23252c] ${
+                    device === "phone" ? "h-11 w-11 opacity-90" : "h-11 min-w-11 px-3"
+                }`}
             >
-                <Bot size={18} />
-                {!isOpen && <span className="text-sm font-semibold">Assistant</span>}
+                <Bot size={device === "phone" ? 18 : 19} />
+                {/* Desktop only: the words appear while the pointer is over the bot. */}
+                {device === "desktop" && !isOpen && (
+                    <span className="max-w-0 overflow-hidden whitespace-nowrap text-sm font-semibold opacity-0 transition-all duration-200 group-hover:ml-2 group-hover:max-w-[8rem] group-hover:opacity-100 group-focus-visible:ml-2 group-focus-visible:max-w-[8rem] group-focus-visible:opacity-100">
+                        AI assistant
+                    </span>
+                )}
             </button>
         </div>
     );

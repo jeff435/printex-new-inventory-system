@@ -602,7 +602,8 @@ function MarkPaidModal({
                             : "No catalogue parts on this invoice, so stock is not affected."}
                     </p>
                 </div>
-                <div className="px-5 py-3 border-t border-gray-100 flex items-center justify-end gap-2">
+                <div className="px-5 py-3 border-t border-gray-100 flex flex-wrap items-center justify-end gap-2">
+                    {!busy && !paidOn && <p className="mr-auto text-xs text-gray-500" role="status">Choose the date the customer paid to continue.</p>}
                     <button onClick={onClose} className="text-sm text-gray-500 hover:text-gray-700 px-3 py-2">Cancel</button>
                     <button disabled={busy || !paidOn}
                         onClick={() => onConfirm({ paid_on: paidOn, payment_method: method, payment_reference: reference.trim() || null })}
@@ -713,7 +714,14 @@ function PendingPaymentModal({
                         off the shelf once the invoice is paid in full. Until then the balance stays on the Debts page under {inv.customer_name}.
                     </p>
                 </div>
-                <div className="px-5 py-3 border-t border-gray-100 flex items-center justify-end gap-2 flex-shrink-0">
+                <div className="px-5 py-3 border-t border-gray-100 flex flex-wrap items-center justify-end gap-2 flex-shrink-0">
+                    {!busy && (cents <= 0 || over || !paidOn) && (
+                        <p className="mr-auto text-xs text-gray-500" role="status">
+                            {!paidOn ? "Choose the date the money was paid to continue."
+                                : over ? "Lower the amount to the balance still owed, or less, to continue."
+                                : "Type the amount received to continue."}
+                        </p>
+                    )}
                     <button onClick={onClose} className="text-sm text-gray-500 hover:text-gray-700 px-3 py-2">Cancel</button>
                     <button disabled={busy || cents <= 0 || over || !paidOn}
                         onClick={() => onConfirm({ amount_kes: cents, paid_on: paidOn, method, reference: reference.trim() || null, note: note.trim() || null })}
@@ -966,7 +974,7 @@ export default function ProformaInvoicesPage() {
             setShowForm(false);
             resetForm();
         },
-        onError: (err: any) => toast.error(err.response?.data?.message || "Failed to create proforma invoice"),
+        onError: (err: any) => toast.error(err.response?.data?.message || err.response?.data?.detail || "The invoice wasn't created. Check your connection, then press Create again. Your entries are still on the screen."),
     });
 
     const updateMutation = useMutation({
@@ -979,7 +987,7 @@ export default function ProformaInvoicesPage() {
             setShowForm(false);
             resetForm();
         },
-        onError: (err: any) => toast.error(err.response?.data?.message || "Failed to update proforma invoice"),
+        onError: (err: any) => toast.error(err.response?.data?.message || err.response?.data?.detail || "The changes weren't saved. Check your connection, then press Save changes again."),
     });
 
     const statusMutation = useMutation({
@@ -994,7 +1002,7 @@ export default function ProformaInvoicesPage() {
             setPayInv(null);
             toast.success(vars.status === "paid" ? "Marked as paid — parts taken off the shelf" : "Status updated");
         },
-        onError: (err: any) => toast.error(err.response?.data?.message || "Failed to update status"),
+        onError: (err: any) => toast.error(err.response?.data?.message || err.response?.data?.detail || "The status didn't change. Refresh the page and try again."),
     });
 
     const paymentMutation = useMutation({
@@ -1021,7 +1029,7 @@ export default function ProformaInvoicesPage() {
             queryClient.invalidateQueries({ queryKey: ["debts"] });
             toast.success("Draft deleted");
         },
-        onError: (err: any) => toast.error(err.response?.data?.message || "Failed to delete"),
+        onError: (err: any) => toast.error(err.response?.data?.message || err.response?.data?.detail || "The draft wasn't deleted. Refresh the page and try again."),
     });
 
     const updateItem = (idx: number, field: keyof Item, value: string | null) => {
@@ -1144,11 +1152,21 @@ export default function ProformaInvoicesPage() {
         };
     };
 
+    // Why the invoice can't be saved yet, in plain words (also shown above the button).
+    const emailBad = form.customer_email.trim() !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.customer_email.trim());
+    const hasLine = items.some((it: any) => String(it.description ?? "").trim() !== "" || String(it.part_number ?? "").trim() !== "");
+    const saveBlocker = !form.pi_number.trim() ? "Type the PI No. at the top to continue."
+        : !form.customer_name.trim() ? "Type the customer's name to continue."
+        : emailBad ? "Fix the email (like name@company.com) or clear it to continue."
+        : !hasLine ? "Add at least one part or service below to continue."
+        : "";
+
     const handleSave = () => {
-        if (!form.pi_number.trim()) { toast.error("Type the proforma invoice number (PI No.)"); return; }
-        if (!form.customer_name.trim()) { toast.error("Customer name is required"); return; }
+        if (!form.pi_number.trim()) { toast.error("Type the proforma invoice number (PI No.) next to the date, for example 1045."); return; }
+        if (!form.customer_name.trim()) { toast.error("Type the customer's name, for example Modern Printers Ltd."); return; }
+        if (emailBad) { toast.error("Enter the email like name@company.com, or clear the email box."); return; }
         const payload = buildPayload();
-        if ((payload.items as unknown[]).length === 0) { toast.error("Add at least one line item"); return; }
+        if ((payload.items as unknown[]).length === 0) { toast.error("Add at least one part or service with Add from Inventory, Add Manually or Add Service."); return; }
         if (editingId) updateMutation.mutate({ id: editingId, payload });
         else createMutation.mutate(payload);
     };
@@ -1299,14 +1317,28 @@ export default function ProformaInvoicesPage() {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <input placeholder="Customer name *" value={form.customer_name}
-                            onChange={(e) => setForm({ ...form, customer_name: e.target.value })} className={inp} />
-                        <input placeholder="Address (business name, location)" value={form.customer_address}
-                            onChange={(e) => setForm({ ...form, customer_address: e.target.value })} className={inp} />
-                        <input placeholder="Phone" value={form.customer_phone}
-                            onChange={(e) => setForm({ ...form, customer_phone: e.target.value })} className={inp} />
-                        <input placeholder="Email" value={form.customer_email}
-                            onChange={(e) => setForm({ ...form, customer_email: e.target.value })} className={inp} />
+                        <div>
+                            <label htmlFor="pi-customer" className="mb-1 block text-xs font-medium text-gray-600">Customer name (required)</label>
+                            <input id="pi-customer" placeholder="e.g. Modern Printers Ltd" value={form.customer_name}
+                                onChange={(e) => setForm({ ...form, customer_name: e.target.value })} className={inp} />
+                        </div>
+                        <div>
+                            <label htmlFor="pi-address" className="mb-1 block text-xs font-medium text-gray-600">Address</label>
+                            <input id="pi-address" placeholder="e.g. Business name, location" value={form.customer_address}
+                                onChange={(e) => setForm({ ...form, customer_address: e.target.value })} className={inp} />
+                        </div>
+                        <div>
+                            <label htmlFor="pi-phone" className="mb-1 block text-xs font-medium text-gray-600">Phone</label>
+                            <input id="pi-phone" type="tel" inputMode="tel" placeholder="e.g. 0712 345 678" value={form.customer_phone}
+                                onChange={(e) => setForm({ ...form, customer_phone: e.target.value })} className={inp} />
+                        </div>
+                        <div>
+                            <label htmlFor="pi-email" className="mb-1 block text-xs font-medium text-gray-600">Email</label>
+                            <input id="pi-email" type="email" inputMode="email" placeholder="e.g. accounts@company.com" value={form.customer_email}
+                                aria-invalid={emailBad} aria-describedby={emailBad ? "pi-email-help" : undefined}
+                                onChange={(e) => setForm({ ...form, customer_email: e.target.value })} className={`${inp} ${emailBad ? "!border-red-400" : ""}`} />
+                            {emailBad && <p id="pi-email-help" className="mt-1 text-xs text-red-600">Enter the email like name@company.com, or leave it empty.</p>}
+                        </div>
                     </div>
 
                     <div>
@@ -1328,7 +1360,9 @@ export default function ProformaInvoicesPage() {
 
                                 return (
                                     <div key={idx} className="space-y-1">
-                                        <div className="flex gap-2 items-start">
+                                        <div className="flex flex-wrap items-end gap-2">
+                                          <div className="shrink-0">
+                                            <span className="mb-1 block text-[11px] font-medium text-gray-500">Type</span>
                                             <select aria-label="Line type" value={it.kind}
                                                 onChange={(e) => {
                                                     const k = e.target.value as "PART" | "SERVICE";
@@ -1340,13 +1374,19 @@ export default function ProformaInvoicesPage() {
                                                 <option value="PART">Part</option>
                                                 <option value="SERVICE">Service</option>
                                             </select>
+                                          </div>
                                             {it.kind === "SERVICE" ? (
-                                                <div className="relative flex-1 min-w-0">
-                                                    <Wrench size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-orange-500" />
-                                                    <input placeholder="Describe the service (e.g. SM74 repairs, 8 hrs)" value={it.description}
-                                                        onChange={(e) => updateItem(idx, "description", e.target.value)} className={`${inp} pl-7`} />
+                                                <div className="min-w-0 flex-1 basis-full sm:basis-56">
+                                                    <span className="mb-1 block text-[11px] font-medium text-gray-500">Service description</span>
+                                                    <div className="relative">
+                                                        <Wrench size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-orange-500" />
+                                                        <input placeholder="e.g. SM74 repairs, 8 hrs" value={it.description} aria-label="Service description"
+                                                            onChange={(e) => updateItem(idx, "description", e.target.value)} className={`${inp} pl-7`} />
+                                                    </div>
                                                 </div>
                                             ) : (
+                                            <div className="min-w-0 flex-1 basis-full sm:basis-56">
+                                            <span className="mb-1 block text-[11px] font-medium text-gray-500">Part (search by name or number)</span>
                                             <ProductSearchBox
                                                 item={it}
                                                 onDescriptionChange={(value) => {
@@ -1368,28 +1408,40 @@ export default function ProformaInvoicesPage() {
                                                     if (idx === items.length - 1) addItem();
                                                 }}
                                             />
+                                            </div>
                                             )}
                                             {it.kind === "PART" && (
+                                            <div className="w-32 shrink-0">
+                                            <span className="mb-1 block text-[11px] font-medium text-gray-500">Part No.</span>
                                             <input
                                                 type="text"
-                                                placeholder="Part No."
+                                                placeholder="e.g. CE305A"
+                                                aria-label="Part number"
                                                 value={it.part_number ?? ""}
                                                 onChange={(e) => updateItem(idx, "part_number", e.target.value || null)}
-                                                className={`${inp} !w-32 shrink-0 font-mono`}
+                                                className={`${inp} font-mono`}
                                                 title="Printed in its own column on the PDF. Filled in automatically when you link a catalogue part; type it by hand for a manual line."
                                             />
-                                            )}
-                                            <input type="number" min="0" step="0.01" placeholder="Qty" value={it.quantity}
-                                                onChange={(e) => updateItem(idx, "quantity", e.target.value)}
-                                                className={`${inp} !w-20 shrink-0`} />
-                                            <div className="relative w-36 shrink-0">
-                                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">KSh</span>
-                                                <input type="number" min="0" step="0.01" placeholder="Unit price" value={it.unit_price_kes}
-                                                    onChange={(e) => updateItem(idx, "unit_price_kes", e.target.value)}
-                                                    className={`${inp} pl-9`} title="Kenya Shillings — editable even after linking to inventory" />
                                             </div>
-                                            <button onClick={() => removeItem(idx)} disabled={items.length === 1}
-                                                className="p-2 text-gray-400 hover:text-red-500 disabled:opacity-30 mt-0.5">
+                                            )}
+                                            <div className="w-20 shrink-0">
+                                                <span className="mb-1 block text-[11px] font-medium text-gray-500">Qty</span>
+                                                <input type="number" min="0" step="0.01" placeholder="1" value={it.quantity} aria-label="Quantity"
+                                                    onChange={(e) => updateItem(idx, "quantity", e.target.value)}
+                                                    className={inp} />
+                                            </div>
+                                            <div className="w-36 shrink-0">
+                                                <span className="mb-1 block text-[11px] font-medium text-gray-500">Unit price</span>
+                                                <div className="relative">
+                                                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">KSh</span>
+                                                    <input type="number" min="0" step="0.01" placeholder="0.00" value={it.unit_price_kes} aria-label="Unit price in Kenya Shillings"
+                                                        onChange={(e) => updateItem(idx, "unit_price_kes", e.target.value)}
+                                                        className={`${inp} pl-9`} title="Kenya Shillings — editable even after linking to inventory" />
+                                                </div>
+                                            </div>
+                                            <button type="button" onClick={() => removeItem(idx)} disabled={items.length === 1}
+                                                aria-label="Remove this line" title={items.length === 1 ? "An invoice needs at least one line" : "Remove this line"}
+                                                className="ml-auto mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-500 disabled:opacity-30 sm:ml-2 sm:h-9 sm:w-9">
                                                 <Trash2 size={15} />
                                             </button>
                                         </div>
@@ -1437,15 +1489,23 @@ export default function ProformaInvoicesPage() {
                                 Add Manually
                             </button>
                         </div>
-                        <p className="text-xs text-gray-400">
-                            An invoice can quote parts, services, or both — each line is marked Part or Service and is printed under its own quotation. "Add from Inventory" pulls a part's price from the catalogue, "Add Manually" is for a part not in the system, and "Add Service" is for labour or repairs. Stock only comes off the shelf when the invoice is marked paid. VAT (16%) is applied the same way to everything.
-                        </p>
+                        <ul className="max-w-prose list-disc space-y-1 pl-4 text-xs text-gray-500">
+                            <li>An invoice can quote parts, services, or both. Each is printed under its own quotation.</li>
+                            <li><b>Add from Inventory</b> fills in the price from the catalogue.</li>
+                            <li><b>Add Manually</b> is for a part that is not in the system.</li>
+                            <li><b>Add Service</b> is for labour or repairs.</li>
+                            <li>Stock only comes off the shelf when the invoice is marked paid.</li>
+                            <li>VAT (16%) is added to everything.</li>
+                        </ul>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-3">
-                            <textarea placeholder="Notes" value={form.notes}
-                                onChange={(e) => setForm({ ...form, notes: e.target.value })} className={`${inp} h-20`} />
+                            <div>
+                                <label htmlFor="pi-notes" className="mb-1 block text-xs text-gray-500">Notes (printed on the invoice)</label>
+                                <textarea id="pi-notes" placeholder="e.g. Delivery within 7 days" value={form.notes}
+                                    onChange={(e) => setForm({ ...form, notes: e.target.value })} className={`${inp} h-20`} />
+                            </div>
                             <div>
                                 <label className="text-xs text-gray-500 mb-1 block">Valid until</label>
                                 <input type="date" value={form.valid_until}
@@ -1474,7 +1534,8 @@ export default function ProformaInvoicesPage() {
                         </div>
                     </div>
 
-                    <button onClick={handleSave} disabled={saving} className="glass-btn text-sm w-full disabled:opacity-50">
+                    {!saving && saveBlocker && <p className="text-xs text-gray-600" role="status">{saveBlocker}</p>}
+                    <button onClick={handleSave} disabled={saving || !!saveBlocker} className="glass-btn text-sm w-full disabled:opacity-50">
                         {saving ? "Saving..." : editingId ? "Save changes" : "Create Proforma Invoice"}
                     </button>
                 </div>
@@ -1505,7 +1566,15 @@ export default function ProformaInvoicesPage() {
             ) : invoices.length === 0 ? (
                 <div className="admin-card p-8 text-center text-gray-400">
                     <FileText size={28} className="mx-auto mb-2 opacity-40" />
-                    <p className="text-sm">{dayFilter ? `No proforma invoices on ${niceDate(dayFilter)}.` : "No proforma invoices yet."}</p>
+                    <p className="text-sm font-semibold text-gray-600">{dayFilter ? `No proforma invoices on ${niceDate(dayFilter)}.` : "No proforma invoices yet."}</p>
+                    <p className="mx-auto mt-1 max-w-sm text-xs text-gray-500">
+                        {dayFilter
+                            ? "Choose another day on the calendar, or press Show all to see every invoice."
+                            : "Press New proforma invoice above, add the customer and the parts or services, then create it. It appears here and, once sent, on the Debts page."}
+                    </p>
+                    {dayFilter && (
+                        <button type="button" onClick={() => setDayFilter(null)} className="glass-btn mt-3 text-sm">Show all invoices</button>
+                    )}
                 </div>
             ) : (
                 <div className="space-y-2">

@@ -122,8 +122,8 @@ export default function PersonPanel({ row, locked, canEdit, position, onClose, o
                                     {[false, true].map((v) => (
                                         <button key={String(v)} type="button" aria-pressed={onLeave === v}
                                             onClick={() => { setOnLeave(v); if (!v) set("leave_days", ""); }}
-                                            className={`rounded-full px-4 py-1.5 ${onLeave === v ? "bg-white text-black" : "text-white/70"}`}>
-                                            {v ? "Yes" : "No"}
+                                            className={`rounded-full border-2 px-4 py-1.5 ${onLeave === v ? "border-[#4ee6b0] bg-white text-black" : "border-transparent text-white/70"}`}>
+                                            {onLeave === v ? "✓ " : ""}{v ? "Yes" : "No"}
                                         </button>
                                     ))}
                                 </div>

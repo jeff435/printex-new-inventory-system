@@ -679,8 +679,9 @@ export default function DebtsPage() {
                         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Overdue at each term">
                             {termPreview.map((t) => (
                                 <button key={t.days} type="button" onClick={() => setTerm(String(t.days))}
-                                    className={`rounded-2xl px-3 py-2 text-left transition ${termDays === t.days ? "bg-[#ff3d00] text-white" : "bg-gray-500/10 text-[#14151a] hover:bg-gray-500/20"}`}>
-                                    <p className="text-[11px] opacity-80">After {t.days} days</p>
+                                    aria-pressed={termDays === t.days}
+                                    className={`rounded-2xl border-2 px-3 py-2 text-left transition ${termDays === t.days ? "border-[#14151a] bg-[#ff3d00] text-white" : "border-transparent bg-gray-500/10 text-[#14151a] hover:bg-gray-500/20"}`}>
+                                    <p className="text-[11px] opacity-80">{termDays === t.days ? "✓ " : ""}After {t.days} days</p>
                                     <p className="text-sm font-bold">{t.count} overdue</p>
                                     <p className="text-[11px] opacity-80">{kes(t.amount)}</p>
                                 </button>
@@ -695,7 +696,10 @@ export default function DebtsPage() {
                         <Card className="py-14 text-center">
                             <BadgeCheck size={30} className="mx-auto mb-2 text-green-600" />
                             <p className="text-sm font-semibold text-[#14151a]">No company has an unpaid balance.</p>
-                            <p className="mt-1 text-xs text-[#6b7078]">Sent or accepted proforma invoices that are not fully paid will appear here.</p>
+                            <p className="mx-auto mt-1 max-w-sm text-xs text-[#6b7078]">
+                                A company appears here once you send it a proforma invoice and it has not paid in full. To start, open Proforma invoices, create one, and change its status to Sent.
+                            </p>
+                            <a href="/admin/proforma-invoices" className="glass-btn mt-3 inline-block text-sm">Go to Proforma invoices</a>
                         </Card>
                     ) : (
                         <>
@@ -979,7 +983,9 @@ export default function DebtsPage() {
                         </div>
                         <h4 className="mb-1 mt-4 text-sm font-semibold text-green-600">Fully paid invoices</h4>
                         {paidFull.length === 0 ? (
-                            <p className="py-4 text-center text-xs text-[#6b7078]">No invoice has been paid in full{month ? " in this month" : ""} yet.</p>
+                            <p className="mx-auto max-w-sm py-4 text-center text-xs text-[#6b7078]">
+                                No invoice has been paid in full{month ? " in this month" : ""} yet. Press Record payment on an invoice above; once the payments cover its total, it moves here.
+                            </p>
                         ) : (
                             <div className="overflow-x-auto">
                                 <table className="w-full min-w-[620px] text-xs">

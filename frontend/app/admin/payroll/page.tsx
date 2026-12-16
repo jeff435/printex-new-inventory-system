@@ -233,7 +233,7 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
                 <span className="flex gap-1 rounded-full bg-white/[.06] p-1 text-xs font-semibold">
                     {([["payroll", "Pay sheet"], ["timesheet", "Timesheet"]] as const).map(([key, label]) => (
                         <button key={key} type="button" onClick={() => setCopy(key)} aria-pressed={copy === key}
-                            className={`rounded-full px-3 py-1 ${copy === key ? "bg-white text-black" : "text-white/70"}`}>{label}</button>
+                            className={`rounded-full border-2 px-3 py-1 ${copy === key ? "border-[#4ee6b0] bg-white text-black" : "border-transparent text-white/70"}`}>{copy === key ? "✓ " : ""}{label}</button>
                     ))}
                 </span>
                 <button type="button" onClick={() => file("pdf")} disabled={!!busy} className={pill}>{spin("pdf", <FileText size={13} />)} PDF</button>
@@ -262,7 +262,7 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
                 <div className="flex gap-1 rounded-full bg-white/[.06] p-1 text-sm font-semibold">
                     {([["people", "People", Users], ["timesheet", "Timesheet", CalendarCheck2], ["statistics", "Statistics", BarChart3], ["preview", "Preview", Eye]] as const).map(([v, label, Icon]) => (
                         <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
-                            className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs sm:px-4 sm:text-sm ${view === v ? "bg-white text-black" : "text-white/70"}`}><Icon size={14} className="hidden sm:block" /> {label}</button>
+                            className={`flex items-center gap-1.5 rounded-full border-2 px-2.5 py-1.5 text-xs sm:px-4 sm:text-sm ${view === v ? "border-[#4ee6b0] bg-white text-black" : "border-transparent text-white/70"}`}><Icon size={14} className="hidden sm:block" /> {view === v && <span aria-hidden="true">✓</span>}{label}</button>
                     ))}
                 </div>
                 {canEdit && (
@@ -274,7 +274,7 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
                                 <button type="button" onClick={() => setDialog("move")} className={pill}><CalendarDays size={13} /> Change month</button>
                             </>
                         )}
-                        <button type="button" onClick={onDelete} className={`${pill} !text-[#ff7a6b]`}><Trash2 size={13} /> Delete payroll</button>
+                        <button type="button" onClick={onDelete} className={`${pill} !border-[#ff7a6b]/40 !text-[#ff7a6b] sm:ml-6`}><Trash2 size={13} /> Delete payroll</button>
                     </div>
                 )}
             </div>

@@ -51,7 +51,8 @@ function Seg({ value, options, onChange }: { value: string; options: { id: strin
         <div className="inline-flex rounded-xl bg-gray-100 p-0.5 text-xs font-semibold">
             {options.map((o) => (
                 <button key={o.id} onClick={() => onChange(o.id)} aria-pressed={value === o.id}
-                    className={`rounded-[10px] px-3 py-1.5 transition ${value === o.id ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-800"}`}>
+                    className={`flex items-center gap-1 rounded-[10px] border px-3 py-1.5 transition ${value === o.id ? "border-gray-900 bg-white text-gray-900 shadow-sm" : "border-transparent text-gray-500 hover:text-gray-800"}`}>
+                    {value === o.id && <span aria-hidden="true">✓</span>}
                     {o.label}
                 </button>
             ))}

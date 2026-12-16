@@ -344,6 +344,7 @@ def render_demand_pdf(data: dict, meta: dict) -> bytes:
     blue = colors.HexColor("#2563eb")
     tint = colors.HexColor("#ffe3d9")
     btint = colors.HexColor("#e3ecfe")
+    tint2 = colors.HexColor("#fff3ee")
     grey = colors.HexColor("#f5f6f8")
     line = colors.HexColor("#e6e8eb")
 

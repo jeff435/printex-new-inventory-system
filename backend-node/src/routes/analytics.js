@@ -391,7 +391,8 @@ async function demand(q, top = 15) {
   if (q.start) where.add(`${day} >= ?`, q.start.slice(0, 10));
   if (q.end) where.add(`${day} <= ?`, q.end.slice(0, 10));
   const rows = await db.q(`SELECT pi.id AS invoice_id, pi.customer_name, ${day} AS day, i.kind, i.description,
-      coalesce(i.part_number, p.part_number) AS part_number, i.quantity, i.line_total_kes
+      coalesce(i.part_number, p.part_number) AS part_number, i.quantity, i.line_total_kes,
+      pi.pi_number, pi.status
     FROM proforma_invoices pi
     JOIN proforma_invoice_items i ON i.proforma_invoice_id = pi.id
     LEFT OUTER JOIN products p ON i.product_id = p.id ${where}`, where.params);

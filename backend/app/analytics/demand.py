@@ -112,8 +112,55 @@ def _num(x) -> float:
     return float(x or 0)
 
 
+def _iso(d) -> Optional[str]:
+    return d.isoformat() if isinstance(d, date) else None
+
+
+def _later(a, b):
+    """The later of two optional dates."""
+    return b if a is None or (b is not None and b > a) else a
+
+
+def _item_key(desc: str, pn: str) -> str:
+    return pn or ("DESC:" + (clean_name(desc) + "|" + re.sub(r"\s+", " ", (desc or "").lower().strip())))
+
+
+def _service_key(desc: str) -> str:
+    return clean_name(desc) or (desc or "").strip().lower() or "service"
+
+
+def summarise_lines(lines: Iterable) -> dict:
+    """One company's lines -> what it buys most / least and the services it has had.
+    lines: (kind, description, part_number, quantity, line_total_kes)
+    Parts are ranked by units bought (value breaks a tie)."""
+    parts: dict[str, dict] = {}
+    services: dict[str, dict] = {}
+    for kind, desc, pn, qty, total in lines:
+        qty, total = _num(qty), int(total or 0)
+        if (kind or "PART").upper() == "SERVICE":
+            s = services.setdefault(_service_key(desc), {"label": (desc or "").strip() or "Service", "hours": 0.0, "value": 0})
+            s["hours"] += qty
+            s["value"] += total
+            continue
+        pnorm = (pn or "").strip().upper()
+        p = parts.setdefault(_item_key(desc, pnorm), {"label": (desc or "").strip() or (pnorm or "Part"),
+                                                      "part_number": pnorm or None, "units": 0.0, "value": 0})
+        p["units"] += qty
+        p["value"] += total
+    ranked = sorted(parts.values(), key=lambda p: (-p["units"], -p["value"], p["label"]))
+    shape = lambda p: {"label": p["label"], "part_number": p["part_number"], "units": round(p["units"], 2), "value": _kes(p["value"])}
+    return {
+        "parts": len(ranked),
+        "most": shape(ranked[0]) if ranked else None,
+        "least": shape(ranked[-1]) if len(ranked) > 1 else None,
+        "services": [{"label": s["label"], "hours": round(s["hours"], 2), "value": _kes(s["value"])}
+                     for s in sorted(services.values(), key=lambda s: (-s["value"], s["label"]))],
+    }
+
+
 def build_demand(rows: Iterable, top: int = 15) -> dict:
-    """rows: (invoice_id, customer_name, invoice_day, kind, description, part_number, quantity, line_total_kes)"""
+    """rows: (invoice_id, customer_name, invoice_day, kind, description, part_number, quantity, line_total_kes
+    [, pi_number, status])"""
     parts: dict[str, dict] = {}
     families: dict[str, dict] = {}
     machines: dict[str, dict] = {}
@@ -121,7 +168,12 @@ def build_demand(rows: Iterable, top: int = 15) -> dict:
     months: dict[str, dict] = defaultdict(lambda: {"parts_kes": 0, "services_kes": 0, "invoices": set()})
     invoices_all: set = set()
 
-    for inv_id, cust, day, kind, desc, pn, qty, total in rows:
+    for row in rows:
+        inv_id, cust, day, kind, desc, pn, qty, total = row[:8]
+        pi_number = row[8] if len(row) > 8 else None
+        status = row[9] if len(row) > 9 else None
+        if hasattr(status, "value"):
+            status = status.value
         ck = customer_key(cust)
         qty = _num(qty)
         total = int(total or 0)
@@ -129,8 +181,10 @@ def build_demand(rows: Iterable, top: int = 15) -> dict:
         c = customers.setdefault(ck, {
             "customer": ck, "invoices": set(), "units": 0.0, "parts_kes": 0, "services_kes": 0,
             "service_hours": 0.0, "families": Counter(), "family_units": Counter(), "last": None,
+            "pmap": {}, "smap": {}, "inv_info": {},
         })
         c["invoices"].add(inv_id)
+        c["inv_info"].setdefault(inv_id, {"pi_number": pi_number, "date": day, "status": str(status or "").lower() or None})
         if day and (c["last"] is None or day > c["last"]):
             c["last"] = day
         mkey = day.strftime("%Y-%m") if isinstance(day, date) else "unknown"
@@ -141,6 +195,12 @@ def build_demand(rows: Iterable, top: int = 15) -> dict:
             c["services_kes"] += total
             c["service_hours"] += qty
             m["services_kes"] += total
+            sv = c["smap"].setdefault(_service_key(desc), {
+                "label": (desc or "").strip() or "Service", "hours": 0.0, "value": 0, "invoices": set(), "last": None})
+            sv["hours"] += qty
+            sv["value"] += total
+            sv["invoices"].add(inv_id)
+            sv["last"] = _later(sv["last"], day if isinstance(day, date) else None)
             continue
 
         c["parts_kes"] += total
@@ -148,7 +208,15 @@ def build_demand(rows: Iterable, top: int = 15) -> dict:
         m["parts_kes"] += total
 
         pnorm = (pn or "").strip().upper()
-        pkey = pnorm or ("DESC:" + (clean_name(desc) + "|" + re.sub(r"\s+", " ", (desc or "").lower().strip())))
+        pkey = _item_key(desc, pnorm)
+        cp = c["pmap"].setdefault(pkey, {
+            "part_number": pnorm or None, "labels": Counter(), "family": family_of(desc), "machine": machine_of(desc),
+            "units": 0.0, "value": 0, "invoices": set(), "last": None})
+        cp["labels"][(desc or "").strip()] += 1
+        cp["units"] += qty
+        cp["value"] += total
+        cp["invoices"].add(inv_id)
+        cp["last"] = _later(cp["last"], day if isinstance(day, date) else None)
         p = parts.setdefault(pkey, {
             "part_number": pnorm or None, "descriptions": Counter(), "family": family_of(desc),
             "machine": machine_of(desc), "units": 0.0, "value": 0, "customers": set(), "invoices": set(),
@@ -205,6 +273,31 @@ def build_demand(rows: Iterable, top: int = 15) -> dict:
             "last_invoice": c["last"].isoformat() if c["last"] else None,
             "top_families": [{"family": n, "value": _kes(v), "units": round(c["family_units"][n], 2)} for n, v in fams],
             "could_offer": [] if is_unnamed(c["customer"]) else [n for n, _, _ in popular if n not in c["families"]][:3],
+        })
+
+    # Company by company: every part and service each one has bought, most -> least.
+    company_buying = []
+    for row in cust_rows:
+        c = customers[row["customer"]]
+        plist = sorted((
+            {"label": p["labels"].most_common(1)[0][0] or (p["part_number"] or "Part"), "part_number": p["part_number"],
+             "family": p["family"], "machine": p["machine"], "units": round(p["units"], 2), "value": _kes(p["value"]),
+             "times": len(p["invoices"]), "last": _iso(p["last"])}
+            for p in c["pmap"].values()), key=lambda r: (-r["units"], -r["value"], r["label"]))
+        slist = sorted((
+            {"label": s["label"], "hours": round(s["hours"], 2), "value": _kes(s["value"]),
+             "times": len(s["invoices"]), "last": _iso(s["last"])}
+            for s in c["smap"].values()), key=lambda r: (-r["value"], r["label"]))
+        inv_list = sorted(({"pi_number": i["pi_number"], "date": _iso(i["date"]), "status": i["status"]}
+                           for i in c["inv_info"].values()), key=lambda r: (r["date"] or "", r["pi_number"] or ""))
+        dates = [i["date"] for i in inv_list if i["date"]]
+        company_buying.append({
+            "customer": row["customer"], "unnamed": row["unnamed"], "invoices": len(inv_list),
+            "first_date": dates[0] if dates else None, "last_date": dates[-1] if dates else None,
+            "parts_value": row["parts_value"], "services_value": row["services_value"], "total_value": row["total_value"],
+            "parts": plist, "services": slist, "invoice_list": inv_list,
+            "most_bought": plist[0] if plist else None,
+            "least_bought": plist[-1] if len(plist) > 1 else None,
         })
 
     part_rows = []
@@ -297,5 +390,6 @@ def build_demand(rows: Iterable, top: int = 15) -> dict:
         "machines": mach_rows[:10],
         "monthly": month_rows,
         "insights": insights,
+        "company_buying": company_buying,
         "all": {"parts": all_parts, "customers": cust_rows, "families": fam_rows, "grid": full_grid},
     }

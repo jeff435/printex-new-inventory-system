@@ -8,6 +8,7 @@ const { workbook, save, solid, font } = require('../lib/xlsx');
 const { createPdf, mm, INK } = require('../lib/pdf');
 const c = require('./common');
 const service = require('./service');
+const { summariseLines } = require('../analytics/demand');
 
 const money = (cents) => (cents || 0) / 100;
 const dateOnly = (d) => (d ? String(d).slice(0, 10) : null);
@@ -32,8 +33,14 @@ async function buildDebts() {
   const payments = [];
   const settled = []; // invoices already paid in full, for payment-reliability figures
 
+  const linesByCompany = new Map();
   for (const inv of invoices) {
     const [paid, balance] = service.paidAndBalance(inv);
+    if (!['draft', 'void', 'expired'].includes(inv.status)) {
+      const k = companyKey(inv.customer_name);
+      if (!linesByCompany.has(k)) linesByCompany.set(k, []);
+      linesByCompany.get(k).push(...inv.items);
+    }
     if (inv.status === 'paid' || inv.status === 'converted') {
       const d0 = dateOnly(inv.invoice_date || inv.created_at);
       const lastPayment = inv.payments.map((p) => dateOnly(p.paid_on)).sort().pop();
@@ -87,6 +94,8 @@ async function buildDebts() {
     });
   }
 
+  // What each company buys: most and least bought part, and the services it has had.
+  for (const [key, co] of companies) co.buys = summariseLines(linesByCompany.get(key) || []);
   const rows = [...companies.values()].sort((a, b) => b.outstanding_kes - a.outstanding_kes);
   for (const co of rows) {
     co.invoices.sort((a, b) => `${a.date || ''}${a.pi_number}`.localeCompare(`${b.date || ''}${b.pi_number}`));
@@ -109,6 +118,16 @@ async function buildDebts() {
 
 const shown = (iso) => (iso ? c.longDate(iso) : '-');
 
+// One line: what the company buys most and least, and the services it has had.
+function buysText(co) {
+  const b = co.buys || {};
+  const bits = [];
+  if (b.most) bits.push(`Buys most: ${b.most.label} (${Math.round(b.most.units).toLocaleString('en-US')} units)`);
+  if (b.least) bits.push(`Buys least: ${b.least.label} (${Math.round(b.least.units).toLocaleString('en-US')} units)`);
+  if (b.services && b.services.length) bits.push(`Services: ${b.services.slice(0, 5).map((s) => `${s.label} (${s.hours} h)`).join(', ')}`);
+  return bits.join(' · ');
+}
+
 async function renderExcel(data) {
   const wb = workbook();
   const ws = wb.addWorksheet('Debts');
@@ -128,6 +147,10 @@ async function renderExcel(data) {
     for (let i = 1; i <= 8; i += 1) ws.getCell(r, i).fill = solid('FEE2E2');
     put(r, 1, co.customer_name, bold);
     r += 1;
+    if (buysText(co)) {
+      put(r, 1, buysText(co), { font: font({ italic: true, color: '6B7078' }) });
+      r += 1;
+    }
     for (const inv of co.invoices) {
       [inv.pi_number, shown(inv.date), money(inv.parts_kes), money(inv.services_kes), money(inv.total_kes),
         money(inv.paid_kes), money(inv.balance_kes), inv.days_outstanding].forEach((value, i) => put(r, i + 1, value));
@@ -163,12 +186,18 @@ async function renderPdf(data) {
   const rows = [[head('Company / Invoice no.'), head('Invoice date'), head('Parts', 'right'), head('Services', 'right'),
     head('Invoice total', 'right'), head('Paid so far', 'right'), head('Not paid', 'right')]];
   const fills = [{ from: [0, 0], to: [-1, 0], color: INK }];
+  const spans = [];
   for (const co of data.companies) {
     fills.push({ from: [0, rows.length], to: [-1, rows.length], color: '#FEE2E2' });
     rows.push([{ text: co.customer_name, bold: true }, '', '', '', '', '', '']);
     for (const inv of co.invoices) {
       rows.push([inv.pi_number, shown(inv.date), num(inv.parts_kes), num(inv.services_kes), num(inv.total_kes),
         num(inv.paid_kes), num(inv.balance_kes)]);
+    }
+    if (buysText(co)) {
+      fills.push({ from: [0, rows.length], to: [-1, rows.length], color: '#fff7f3' });
+      spans.push({ from: [0, rows.length], to: [-1, rows.length] });
+      rows.push([buysText(co), '', '', '', '', '', '']);
     }
     fills.push({ from: [0, rows.length], to: [-1, rows.length], color: '#f5f6f8' });
     rows.push([{ text: `Total not paid by ${co.customer_name}`, bold: true }, '', '', '', num(co.billed_kes, { bold: true }),
@@ -177,7 +206,7 @@ async function renderPdf(data) {
   if (rows.length === 1) rows.push(['No company has an unpaid balance.', '', '', '', '', '', '']);
   const widths = [58, 34, 24, 24, 30, 30, 30];
   const scale = pdf.width / widths.reduce((a, b) => a + b, 0);
-  pdf.table({ widths: widths.map((w) => w * scale), rows, header: 1, style: small, grid: '#e6e8eb', gridWidth: 0.5, valign: 'top', fills });
+  pdf.table({ widths: widths.map((w) => w * scale), rows, header: 1, style: small, grid: '#e6e8eb', gridWidth: 0.5, valign: 'top', fills, spans });
   pdf.spacer(8);
   pdf.paragraph(`GRAND TOTAL NOT PAID: KES ${c.kes(data.totals.outstanding_kes)}`, { ...small, bold: true, align: 'right' });
   return pdf.end();

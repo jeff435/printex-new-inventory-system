@@ -871,6 +871,17 @@ export default function DebtsPage() {
                                                     {co.invoice_count} unpaid invoice{co.invoice_count === 1 ? "" : "s"}
                                                     {co.oldest_date ? ` · oldest ${niceDate(co.oldest_date)}` : ""}{co.customer_phone ? ` · ${co.customer_phone}` : ""}
                                                 </p>
+                                                {(() => {
+                                                    const b = data?.companies?.find((x: any) => nameKey(x.customer_name) === nameKey(co.customer_name))?.buys;
+                                                    if (!b || (!b.most && !(b.services?.length))) return null;
+                                                    return (
+                                                        <p className="mt-1 text-[11px] leading-relaxed text-[#6b7078]">
+                                                            {b.most && <><b className="text-orange-600">Buys most:</b> {b.most.label} ({Math.round(b.most.units)} units)</>}
+                                                            {b.least && <> · <b className="text-sky-600">Buys least:</b> {b.least.label} ({Math.round(b.least.units)} units)</>}
+                                                            {b.services?.length > 0 && <> · <b className="text-blue-600">Services:</b> {b.services.slice(0, 4).map((s: any) => s.label).join(", ")}{b.services.length > 4 ? ` +${b.services.length - 4} more` : ""}</>}
+                                                        </p>
+                                                    );
+                                                })()}
                                             </div>
                                             <p className="text-right text-sm text-[#6b7078]">Not paid<br /><b className="text-lg text-red-500">{kes(co.outstanding_kes)}</b></p>
                                         </div>

@@ -3,6 +3,7 @@
 const { workbook, save, solid, font, thin, letter, formula } = require('../lib/xlsx');
 const { addCharts, series } = require('../lib/xlsxCharts');
 const py = require('../lib/py');
+const { title } = require('./demand');
 
 const INK = '14151A';
 const ORANGE = 'FF3D00';
@@ -211,6 +212,56 @@ async function render(data, meta) {
     });
   }
   ws.views = [{ state: 'frozen', xSplit: 1, ySplit: 5 }];
+
+  // ── 5b. Company by company: every part and service each one bought
+  const buying = data.company_buying || [];
+  ws = addSheet('Company by company');
+  heading(ws, 'What each company buys — most to least', meta, 10);
+  headRow(ws, 5, ['Company', 'Type', 'Item', 'Part number', 'Part family', 'Units / hours', 'Value (KSh)',
+    'Times quoted', 'Last quoted', 'Buys'], [30, 10, 46, 16, 28, 12, 15, 11, 13, 14]);
+  let row = 6;
+  for (const co of buying) {
+    put(ws, row, 1, title(co.customer) + (co.unnamed ? '  (no company name on the invoice)' : ''));
+    put(ws, row, 3, `${co.invoices} invoice(s), ${co.first_date || '-'} to ${co.last_date || '-'}`);
+    put(ws, row, 7, co.total_value, KES);
+    paint(ws, row, 10, TINT, true);
+    row += 1;
+    const n = co.parts.length;
+    co.parts.forEach((p, k) => {
+      const tag = n > 1 && k === 0 ? 'MOST' : n > 1 && k === n - 1 ? 'LEAST' : '';
+      [title(co.customer), 'Part', p.label, p.part_number || '', p.family, p.units, p.value, p.times, p.last || '', tag]
+        .forEach((v, c) => put(ws, row, c + 1, v));
+      ws.getCell(row, 6).numFmt = UNITS;
+      ws.getCell(row, 7).numFmt = KES;
+      paint(ws, row, 10, tag === 'MOST' ? 'FFF3EE' : tag === 'LEAST' ? BLUE_TINT : null, !!tag);
+      row += 1;
+    });
+    for (const s of co.services) {
+      [title(co.customer), 'Service', s.label, '', '', s.hours, s.value, s.times, s.last || '', '']
+        .forEach((v, c) => put(ws, row, c + 1, v));
+      ws.getCell(row, 6).numFmt = UNITS;
+      ws.getCell(row, 7).numFmt = KES;
+      paint(ws, row, 10, GREY);
+      row += 1;
+    }
+  }
+  ws.views = [{ state: 'frozen', ySplit: 5 }];
+  ws.autoFilter = `A5:J${Math.max(row - 1, 6)}`;
+
+  ws = addSheet('Invoices by company');
+  heading(ws, 'Proforma invoices and dates, by company', meta, 5);
+  headRow(ws, 5, ['Company', 'Invoice no.', 'Date', 'Status', 'Invoices (company)'], [34, 18, 14, 14, 18]);
+  row = 6;
+  for (const co of buying) {
+    for (const inv of co.invoice_list) {
+      [title(co.customer), inv.pi_number || '', inv.date || '', title(inv.status || ''), co.invoices]
+        .forEach((v, c) => put(ws, row, c + 1, v));
+      paint(ws, row, 5, stripe(row));
+      row += 1;
+    }
+  }
+  ws.views = [{ state: 'frozen', ySplit: 5 }];
+  ws.autoFilter = `A5:E${Math.max(row - 1, 6)}`;
 
   // ── 6. By month
   ws = addSheet('By month');

@@ -288,6 +288,48 @@ async function render(data, meta) {
       ...rows,
     ], shades);
   }
+  // Company by company: what each buys most and least, services, and the invoices with their dates.
+  const buying = data.company_buying || [];
+  if (buying.length) {
+    pdf.pageBreak();
+    h2('Company by company — what each one buys most and least', 0);
+    pdf.paragraph('Parts are ranked by units bought. Orange: bought the most · blue: bought the least. '
+      + 'Services and the proforma invoices (with dates) are listed under each company.', muted);
+    pdf.spacer(4);
+    for (const co of buying) {
+      const top = co.most_bought;
+      const low = co.least_bought;
+      let summary = top ? `Buys most: ${flat(top.label)} (${grouped(top.units)} units)` : 'Parts: none, services only';
+      if (low) summary += `  ·  Buys least: ${flat(low.label)} (${grouped(low.units)} units)`;
+      pdf.keep(14 + 14 + 16 + 3 * 16);
+      pdf.spacer(6).paragraph(`${flat(title(co.customer))}${co.unnamed ? ' (no company name on the invoice)' : ''}  —  KSh ${grouped(co.total_value)}`,
+        { size: 10.5, leading: 14, bold: true, color: INK });
+      pdf.paragraph(`${co.invoices} invoice(s) · ${co.first_date || '-'} to ${co.last_date || '-'}  ·  ${summary}`, { size: 8, leading: 11, color: '#6b7078' });
+      const fillsC = [];
+      const n = co.parts.length;
+      const rows = co.parts.map((p, k) => {
+        const tag = n > 1 && k === 0 ? 'MOST' : n > 1 && k === n - 1 ? 'LEAST' : '';
+        if (tag) fillsC.push(rowFill(k + 1, tag === 'MOST' ? TINT : BLUE_TINT));
+        const strong = tag ? bold : (x) => x;
+        return [strong(flat(p.label)), flat(p.part_number || '—'), flat(p.family), num(grouped(p.units)), num(grouped(p.value)),
+          num(String(p.times)), flat(p.last || '—'), strong(tag)];
+      });
+      for (const s of co.services) {
+        fillsC.push(rowFill(rows.length + 1, GREY));
+        rows.push([`${flat(s.label)} (service)`, '—', 'Service', num(`${py.grouped(s.hours, 1)} h`), num(grouped(s.value)),
+          num(String(s.times)), flat(s.last || '—'), '']);
+      }
+      if (rows.length) {
+        table(pdf, [76, 30, 46, 16, 26, 14, 24].map((w) => w * mm).concat(W - 232 * mm), [
+          [head('Item bought'), head('Part number'), head('Family'), head('Units', 'right'), head('Value (KSh)', 'right'),
+            head('Times', 'right'), head('Last quoted'), head('')],
+          ...rows,
+        ], fillsC);
+      }
+      pdf.paragraph(`Invoices: ${co.invoice_list.map((i) => `${i.pi_number || '?'} (${i.date || 'no date'})`).join(', ')}`,
+        { size: 7, leading: 10, color: '#6b7078' });
+    }
+  }
   return pdf.end();
 }
 

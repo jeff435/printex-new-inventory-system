@@ -105,7 +105,7 @@ def render_demand_excel(data: dict, meta: dict) -> bytes:
         ws.merge_cells(start_row=j, start_column=1, end_row=j, end_column=4)
         ws.row_dimensions[j].height = 30
     note = r + len(data.get("insights", [])) + 2
-    ws.cell(row=note, column=1, value="Sheets: Part families · All parts (full list) · Companies · Company × family · By month · Machines").font = Font(italic=True, color="6B7078", size=9)
+    ws.cell(row=note, column=1, value="Sheets: Part families · All parts (full list) · Companies · Company × family · Company by company · Invoices by company · By month · Machines").font = Font(italic=True, color="6B7078", size=9)
     ws.merge_cells(start_row=note, start_column=1, end_row=note, end_column=4)
 
     # ── 2. Part families ─────────────────────────────────────────────────────
@@ -231,6 +231,55 @@ def render_demand_excel(data: dict, meta: dict) -> bytes:
         ws.conditional_formatting.add(rng, ColorScaleRule(start_type="num", start_value=0, start_color="FFFFFF",
                                                           end_type="max", end_color="FF3D00"))
     ws.freeze_panes = "B6"
+
+    # ── 5b. Company by company: every part and service each one bought ───────
+    buying = data.get("company_buying", [])
+    ws = wb.create_sheet("Company by company")
+    _title(ws, "What each company buys — most to least", meta, 10)
+    _header(ws, 5, ["Company", "Type", "Item", "Part number", "Part family", "Units / hours", "Value (KSh)",
+                    "Times quoted", "Last quoted", "Buys"], [30, 10, 46, 16, 28, 12, 15, 11, 13, 14])
+    r = 6
+    for co in buying:
+        name = co["customer"].title() + ("  (no company name on the invoice)" if co["unnamed"] else "")
+        ws.cell(row=r, column=1, value=name)
+        ws.cell(row=r, column=3, value=f"{co['invoices']} invoice(s), {co['first_date'] or '-'} to {co['last_date'] or '-'}")
+        ws.cell(row=r, column=7, value=co["total_value"]).number_format = KES
+        _fill_row(ws, r, 10, TINT, bold=True)
+        r += 1
+        n = len(co["parts"])
+        for i, p in enumerate(co["parts"]):
+            tag = "MOST" if i == 0 and n > 1 else ("LEAST" if i == n - 1 and n > 1 else "")
+            vals = [co["customer"].title(), "Part", p["label"], p["part_number"] or "", p["family"], p["units"], p["value"],
+                    p["times"], p["last"] or "", tag]
+            for c, v in enumerate(vals, 1):
+                ws.cell(row=r, column=c, value=v)
+            ws.cell(row=r, column=6).number_format = '#,##0.##'
+            ws.cell(row=r, column=7).number_format = KES
+            _fill_row(ws, r, 10, TINT2 if tag == "MOST" else (BLUE_TINT if tag == "LEAST" else None), bold=bool(tag))
+            r += 1
+        for s in co["services"]:
+            vals = [co["customer"].title(), "Service", s["label"], "", "", s["hours"], s["value"], s["times"], s["last"] or "", ""]
+            for c, v in enumerate(vals, 1):
+                ws.cell(row=r, column=c, value=v)
+            ws.cell(row=r, column=6).number_format = '#,##0.##'
+            ws.cell(row=r, column=7).number_format = KES
+            _fill_row(ws, r, 10, GREY)
+            r += 1
+    ws.freeze_panes = "A6"
+    ws.auto_filter.ref = f"A5:J{max(r - 1, 6)}"
+
+    ws = wb.create_sheet("Invoices by company")
+    _title(ws, "Proforma invoices and dates, by company", meta, 5)
+    _header(ws, 5, ["Company", "Invoice no.", "Date", "Status", "Invoices (company)"], [34, 18, 14, 14, 18])
+    r = 6
+    for co in buying:
+        for inv in co["invoice_list"]:
+            for c, v in enumerate([co["customer"].title(), inv["pi_number"] or "", inv["date"] or "", (inv["status"] or "").title(), co["invoices"]], 1):
+                ws.cell(row=r, column=c, value=v)
+            _fill_row(ws, r, 5, GREY if r % 2 == 0 else None)
+            r += 1
+    ws.freeze_panes = "A6"
+    ws.auto_filter.ref = f"A5:E{max(r - 1, 6)}"
 
     # ── 6. By month ──────────────────────────────────────────────────────────
     ws = wb.create_sheet("By month")
@@ -490,6 +539,51 @@ def render_demand_pdf(data: dict, meta: dict) -> bytes:
         n = len(g["families"])
         first = 40 * mm
         story.append(table(rows, [first] + [(W - first) / max(n, 1)] * n, extra=extra))
+
+    # company by company: what each buys most and least, services, and the invoices with their dates
+    buying = data.get("company_buying", [])
+    if buying:
+        story.append(PageBreak())
+        story.append(Paragraph("Company by company — what each one buys most and least", h2))
+        story.append(Paragraph("Parts are ranked by units bought. Orange: bought the most · blue: bought the least. "
+                               "Services and the proforma invoices (with dates) are listed under each company.", muted))
+        story.append(Spacer(1, 4))
+        for co in buying:
+            name = co["customer"].title() + (" (no company name on the invoice)" if co["unnamed"] else "")
+            top, low = co["most_bought"], co["least_bought"]
+            summary = (f"<b>Buys most:</b> {_esc(top['label'])} ({top['units']:,.0f} units)" if top else "<b>Parts:</b> none, services only")
+            if low:
+                summary += f" &nbsp;·&nbsp; <b>Buys least:</b> {_esc(low['label'])} ({low['units']:,.0f} units)"
+            head = Table([[Paragraph(f"<b>{_esc(name)}</b><br/><font size=7 color='#6b7078'>{co['invoices']} invoice(s) · "
+                                     f"{co['first_date'] or '-'} to {co['last_date'] or '-'}</font>", cell),
+                           Paragraph(summary, cell),
+                           Paragraph(f"<b>KSh {co['total_value']:,.0f}</b>", num)]],
+                         colWidths=[70 * mm, W - 110 * mm, 40 * mm])
+            head.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), tint), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                      ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+            rows = [[Paragraph("Item bought", hdr), Paragraph("Part number", hdr), Paragraph("Family", hdr), Paragraph("Units", numh),
+                     Paragraph("Value (KSh)", numh), Paragraph("Times", numh), Paragraph("Last quoted", hdr), Paragraph("", hdr)]]
+            extra = []
+            n = len(co["parts"])
+            for i, p in enumerate(co["parts"], 1):
+                tag = "MOST" if i == 1 and n > 1 else ("LEAST" if i == n and n > 1 else "")
+                rows.append([Paragraph(_esc(p["label"]), bold if tag else cell), Paragraph(_esc(p["part_number"] or "—"), cell),
+                             Paragraph(_esc(p["family"]), cell), Paragraph(f"{p['units']:,.0f}", num), Paragraph(f"{p['value']:,.0f}", num),
+                             Paragraph(str(p["times"]), num), Paragraph(p["last"] or "—", cell), Paragraph(tag, bold)])
+                if tag:
+                    extra.append(("BACKGROUND", (0, i), (-1, i), tint2 if tag == "MOST" else btint))
+            for s in co["services"]:
+                rows.append([Paragraph(_esc(s["label"]) + " <font size=6.5 color='#6b7078'>(service)</font>", cell), Paragraph("—", cell),
+                             Paragraph("Service", cell), Paragraph(f"{s['hours']:,.1f} h", num), Paragraph(f"{s['value']:,.0f}", num),
+                             Paragraph(str(s["times"]), num), Paragraph(s["last"] or "—", cell), Paragraph("", cell)])
+                extra.append(("BACKGROUND", (0, len(rows) - 1), (-1, len(rows) - 1), grey))
+            invs = ", ".join(f"{_esc(i['pi_number'] or '?')} ({i['date'] or 'no date'})" for i in co["invoice_list"])
+            block = [head]
+            if len(rows) > 1:
+                block.append(table(rows, [76 * mm, 30 * mm, 46 * mm, 16 * mm, 26 * mm, 14 * mm, 24 * mm, W - 232 * mm], extra=extra))
+            block.append(Paragraph(f"<font size=7 color='#6b7078'>Invoices: {invs}</font>", cell))
+            block.append(Spacer(1, 8))
+            story += block
 
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
     return buf.getvalue()

@@ -1105,6 +1105,7 @@ async def _demand_data(db: AsyncSession, paid_only: bool, start, end, top: int =
             ProformaInvoiceItem.kind, ProformaInvoiceItem.description,
             func.coalesce(ProformaInvoiceItem.part_number, Product.part_number),
             ProformaInvoiceItem.quantity, ProformaInvoiceItem.line_total_kes,
+            ProformaInvoice.pi_number, ProformaInvoice.status,
         )
         .join(ProformaInvoiceItem, ProformaInvoiceItem.proforma_invoice_id == ProformaInvoice.id)
         .outerjoin(Product, ProformaInvoiceItem.product_id == Product.id)

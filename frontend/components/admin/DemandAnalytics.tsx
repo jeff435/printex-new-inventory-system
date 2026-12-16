@@ -86,6 +86,120 @@ function ChartTip({ active, payload, label, money = true, unitLabel }: any) {
     );
 }
 
+const niceDay = (iso?: string | null) => {
+    if (!iso) return "—";
+    const d = new Date(`${iso}T00:00:00`);
+    return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+};
+
+/** Company by company: the part each one buys most and least, every other part and service, and the invoices with dates. */
+function CompanyBuying({ companies }: { companies: any[] }) {
+    const [q, setQ] = useState("");
+    const [open, setOpen] = useState<string | null>(null);
+    const [all, setAll] = useState(false);
+    const needle = q.trim().toLowerCase();
+    const list = companies.filter((c) => !needle || c.customer.toLowerCase().includes(needle)
+        || c.parts.some((p: any) => `${p.label} ${p.part_number ?? ""}`.toLowerCase().includes(needle))
+        || c.services.some((s: any) => s.label.toLowerCase().includes(needle)));
+    const shown = all ? list : list.slice(0, 12);
+
+    return (
+        <Card>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h3 className="text-sm font-bold text-gray-900">Company by company — what each one buys</h3>
+                    <p className="text-xs text-gray-500">The part each company buys most and least, every other part and service it has had, and its invoices with dates. Included in the PDF, print, Excel and share.</p>
+                </div>
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a company, part or service" aria-label="Search companies"
+                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-orange-300 sm:w-64" />
+            </div>
+            {list.length === 0 && <p className="py-8 text-center text-xs text-gray-400">{companies.length ? "Nothing matches that search." : "No quoted invoices yet."}</p>}
+            <ul className="mt-3 space-y-2">
+                {shown.map((c: any) => {
+                    const isOpen = open === c.customer;
+                    return (
+                        <li key={c.customer} className="overflow-hidden rounded-2xl border border-gray-100">
+                            <button type="button" onClick={() => setOpen(isOpen ? null : c.customer)} aria-expanded={isOpen}
+                                className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 bg-gray-50 px-4 py-3 text-left hover:bg-gray-100">
+                                <span className="min-w-0 flex-1 basis-48">
+                                    <span className="block text-sm font-bold text-gray-900">{titleCase(c.customer)}{c.unnamed && <span className="ml-1 text-[10px] font-medium text-gray-400">(no company name)</span>}</span>
+                                    <span className="block text-[11px] text-gray-500">{c.invoices} invoice{c.invoices === 1 ? "" : "s"} · {niceDay(c.first_date)} to {niceDay(c.last_date)}</span>
+                                </span>
+                                <span className="min-w-0 flex-1 basis-60 text-[11px] leading-relaxed">
+                                    {c.most_bought
+                                        ? <span className="block"><b className="text-orange-700">Buys most:</b> {c.most_bought.label} <span className="text-gray-500">({nf.format(c.most_bought.units)} units)</span></span>
+                                        : <span className="block text-gray-500">Services only</span>}
+                                    {c.least_bought && <span className="block"><b className="text-sky-700">Buys least:</b> {c.least_bought.label} <span className="text-gray-500">({nf.format(c.least_bought.units)} units)</span></span>}
+                                </span>
+                                <span className="text-right text-sm font-extrabold tabular-nums text-gray-900">{kesFull(c.total_value)}</span>
+                            </button>
+                            {isOpen && (
+                                <div className="space-y-3 px-4 py-3">
+                                    {c.parts.length > 0 && (
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full min-w-[620px] text-xs">
+                                                <thead><tr className="border-b border-gray-100 text-left text-gray-400">
+                                                    <th className="pb-1.5 font-medium">Part bought</th><th className="pb-1.5 font-medium">Part no.</th>
+                                                    <th className="pb-1.5 text-right font-medium">Units</th><th className="pb-1.5 text-right font-medium">Value (KSh)</th>
+                                                    <th className="pb-1.5 text-right font-medium">Times</th><th className="pb-1.5 pl-3 font-medium">Last quoted</th><th />
+                                                </tr></thead>
+                                                <tbody>
+                                                    {c.parts.map((p: any, i: number) => {
+                                                        const tag = c.parts.length > 1 ? (i === 0 ? "Most" : i === c.parts.length - 1 ? "Least" : "") : "";
+                                                        return (
+                                                            <tr key={`${p.part_number ?? p.label}-${i}`} className={`border-b border-gray-50 last:border-0 ${tag === "Most" ? "bg-orange-50" : tag === "Least" ? "bg-sky-50" : ""}`}>
+                                                                <td className="py-1.5 pr-2">{p.label}<span className="block text-[10px] text-gray-400">{p.family}{p.machine ? ` · ${p.machine}` : ""}</span></td>
+                                                                <td className="py-1.5 font-mono">{p.part_number ?? "—"}</td>
+                                                                <td className="py-1.5 text-right tabular-nums">{nf.format(p.units)}</td>
+                                                                <td className="py-1.5 text-right tabular-nums">{nf.format(Math.round(p.value))}</td>
+                                                                <td className="py-1.5 text-right tabular-nums">{p.times}</td>
+                                                                <td className="py-1.5 pl-3">{niceDay(p.last)}</td>
+                                                                <td className="py-1.5 pl-2 text-right">{tag && <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${tag === "Most" ? "bg-orange-200 text-orange-800" : "bg-sky-200 text-sky-800"}`}>{tag === "Most" ? "Buys most" : "Buys least"}</span>}</td>
+                                                            </tr>
+                                                        );
+                                                    })}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    )}
+                                    {c.services.length > 0 && (
+                                        <div>
+                                            <p className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-blue-700"><Wrench size={11} /> Services</p>
+                                            <ul className="divide-y divide-gray-50 text-xs">
+                                                {c.services.map((s: any, i: number) => (
+                                                    <li key={`${s.label}-${i}`} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                                                        <span>{s.label} <span className="text-gray-400">· {nf.format(s.hours)} h · {s.times}× · last {niceDay(s.last)}</span></span>
+                                                        <b className="tabular-nums">{kesFull(s.value)}</b>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    )}
+                                    <div>
+                                        <p className="mb-1 text-[11px] font-bold uppercase tracking-wide text-gray-500">Proforma invoices</p>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {c.invoice_list.map((i: any, n: number) => (
+                                                <span key={`${i.pi_number}-${n}`} className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] text-gray-700">
+                                                    <b className="font-mono">{i.pi_number ?? "?"}</b> · {niceDay(i.date)}{i.status ? ` · ${i.status}` : ""}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </li>
+                    );
+                })}
+            </ul>
+            {list.length > 12 && (
+                <button type="button" onClick={() => setAll((v) => !v)} className="mt-3 w-full rounded-xl bg-gray-100 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-200">
+                    {all ? "Show fewer companies" : `Show all ${list.length} companies`}
+                </button>
+            )}
+        </Card>
+    );
+}
+
 export default function DemandAnalytics() {
     const [scope, setScope] = useState<"all" | "paid">("all");
     const [period, setPeriod] = useState("all");
@@ -440,6 +554,8 @@ export default function DemandAnalytics() {
                             </table>
                         </div>
                     </Card>
+
+                    <CompanyBuying companies={data.company_buying ?? []} />
 
                     {data.widely_bought?.length > 0 && (
                         <Card>

@@ -75,7 +75,43 @@ const bump = (map, key, by) => map.set(key, (map.get(key) || 0) + by);
 // Counter.most_common(n): biggest first, ties in the order first seen.
 const mostCommon = (map, n) => [...map].sort((a, b) => b[1] - a[1]).slice(0, n);
 
-// rows: { invoice_id, customer_name, day, kind, description, part_number, quantity, line_total_kes }
+const itemKey = (desc, number) => number || `DESC:${cleanName(desc)}|${(desc || '').toLowerCase().trim().replace(/\s+/g, ' ')}`;
+const serviceKey = (desc) => cleanName(desc) || (desc || '').trim().toLowerCase() || 'service';
+const laterDay = (a, b) => (!a || (b && b > a) ? b || a : a);
+
+// One company's lines -> what it buys most / least, and the services it has had.
+// lines: { kind, description, part_number, quantity, line_total_kes }. Parts rank by units (value breaks a tie).
+function summariseLines(lines) {
+  const parts = new Map();
+  const services = new Map();
+  for (const l of lines) {
+    const qty = Number(l.quantity || 0);
+    const total = Math.trunc(Number(l.line_total_kes || 0));
+    if ((l.kind || 'PART').toUpperCase() === 'SERVICE') {
+      const s = get(services, serviceKey(l.description), () => ({ label: (l.description || '').trim() || 'Service', hours: 0, value: 0 }));
+      s.hours += qty;
+      s.value += total;
+      continue;
+    }
+    const number = (l.part_number || '').trim().toUpperCase();
+    const p = get(parts, itemKey(l.description, number), () => ({
+      label: (l.description || '').trim() || number || 'Part', part_number: number || null, units: 0, value: 0,
+    }));
+    p.units += qty;
+    p.value += total;
+  }
+  const ranked = [...parts.values()].sort((a, b) => b.units - a.units || b.value - a.value || compare(a.label, b.label));
+  const shape = (p) => ({ label: p.label, part_number: p.part_number, units: round2(p.units), value: kes(p.value) });
+  return {
+    parts: ranked.length,
+    most: ranked.length ? shape(ranked[0]) : null,
+    least: ranked.length > 1 ? shape(ranked[ranked.length - 1]) : null,
+    services: [...services.values()].sort((a, b) => b.value - a.value || compare(a.label, b.label))
+      .map((s) => ({ label: s.label, hours: round2(s.hours), value: kes(s.value) })),
+  };
+}
+
+// rows: { invoice_id, customer_name, day, kind, description, part_number, quantity, line_total_kes, pi_number?, status? }
 function buildDemand(rows, top = 15) {
   const parts = new Map();
   const families = new Map();
@@ -92,9 +128,10 @@ function buildDemand(rows, top = 15) {
     invoices.add(id);
     const c = get(customers, ck, () => ({
       customer: ck, invoices: new Set(), units: 0, parts_kes: 0, services_kes: 0, service_hours: 0,
-      families: new Map(), family_units: new Map(), last: null,
+      families: new Map(), family_units: new Map(), last: null, pmap: new Map(), smap: new Map(), inv_info: new Map(),
     }));
     c.invoices.add(id);
+    if (!c.inv_info.has(id)) c.inv_info.set(id, { pi_number: row.pi_number || null, date: day || null, status: String(row.status || '').toLowerCase() || null });
     if (day && (c.last === null || day > c.last)) c.last = day;
     const month = get(months, day ? day.slice(0, 7) : 'unknown', () => ({ parts_kes: 0, services_kes: 0, invoices: new Set() }));
     month.invoices.add(id);
@@ -103,6 +140,11 @@ function buildDemand(rows, top = 15) {
       c.services_kes += total;
       c.service_hours += qty;
       month.services_kes += total;
+      const sv = get(c.smap, serviceKey(desc), () => ({ label: (desc || '').trim() || 'Service', hours: 0, value: 0, invoices: new Set(), last: null }));
+      sv.hours += qty;
+      sv.value += total;
+      sv.invoices.add(id);
+      sv.last = laterDay(sv.last, day || null);
       continue;
     }
     c.parts_kes += total;
@@ -110,7 +152,16 @@ function buildDemand(rows, top = 15) {
     month.parts_kes += total;
 
     const number = (pn || '').trim().toUpperCase();
-    const key = number || `DESC:${cleanName(desc)}|${(desc || '').toLowerCase().trim().replace(/\s+/g, ' ')}`;
+    const key = itemKey(desc, number);
+    const cp = get(c.pmap, key, () => ({
+      part_number: number || null, labels: new Map(), family: familyOf(desc), machine: machineOf(desc),
+      units: 0, value: 0, invoices: new Set(), last: null,
+    }));
+    bump(cp.labels, (desc || '').trim(), 1);
+    cp.units += qty;
+    cp.value += total;
+    cp.invoices.add(id);
+    cp.last = laterDay(cp.last, day || null);
     const part = get(parts, key, () => ({
       part_number: number || null, descriptions: new Map(), family: familyOf(desc), machine: machineOf(desc),
       units: 0, value: 0, customers: new Set(), invoices: new Set(),
@@ -174,6 +225,28 @@ function buildDemand(rows, top = 15) {
         could_offer: unnamed(c.customer) ? [] : popular.filter((n) => !c.families.has(n)).slice(0, 3),
       };
     });
+
+  // Company by company: every part and service each one has bought, most -> least.
+  const companyBuying = customerRows.map((row) => {
+    const c = customers.get(row.customer);
+    const plist = [...c.pmap.values()].map((p) => ({
+      label: mostCommon(p.labels, 1)[0][0] || p.part_number || 'Part', part_number: p.part_number, family: p.family,
+      machine: p.machine, units: round2(p.units), value: kes(p.value), times: p.invoices.size, last: p.last,
+    })).sort((a, b) => b.units - a.units || b.value - a.value || compare(a.label, b.label));
+    const slist = [...c.smap.values()].map((s) => ({
+      label: s.label, hours: round2(s.hours), value: kes(s.value), times: s.invoices.size, last: s.last,
+    })).sort((a, b) => b.value - a.value || compare(a.label, b.label));
+    const invList = [...c.inv_info.values()].map((i) => ({ pi_number: i.pi_number, date: i.date, status: i.status }))
+      .sort((a, b) => compare(a.date || '', b.date || '') || compare(a.pi_number || '', b.pi_number || ''));
+    const dates = invList.filter((i) => i.date).map((i) => i.date);
+    return {
+      customer: row.customer, unnamed: row.unnamed, invoices: invList.length,
+      first_date: dates[0] || null, last_date: dates[dates.length - 1] || null,
+      parts_value: row.parts_value, services_value: row.services_value, total_value: row.total_value,
+      parts: plist, services: slist, invoice_list: invList,
+      most_bought: plist[0] || null, least_bought: plist.length > 1 ? plist[plist.length - 1] : null,
+    };
+  });
 
   const partRows = [...parts.values()].map((p) => ({
     part_number: p.part_number,
@@ -272,6 +345,7 @@ function buildDemand(rows, top = 15) {
     machines: machineRows.slice(0, 10),
     monthly: monthRows,
     insights,
+    company_buying: companyBuying,
     all: {
       parts: partRows.slice().sort(byValueOrder),
       customers: customerRows,
@@ -284,4 +358,4 @@ function buildDemand(rows, top = 15) {
 // Python writes the share as a float ("12.0"), or "0" when nothing was quoted.
 const shareText = (share, totalValue = true) => (totalValue ? py.floatStr(share) : '0');
 
-module.exports = { buildDemand, shareText, title };
+module.exports = { buildDemand, summariseLines, shareText, title };

@@ -33,6 +33,7 @@ from app.auth.models import User
 from app.core.deps import require_secretary
 from app.database import get_db
 from app.proforma.models import ProformaInvoice, ProformaStatus
+from app.analytics.demand import summarise_lines
 from app.core.exceptions import ForbiddenError, NotFoundError, ValidationError
 from app.proforma.router import _FULL_VISIBILITY_ROLES, _restore_stock_for_pi, paid_and_balance
 
@@ -82,10 +83,14 @@ async def build_debts(db: AsyncSession) -> dict:
     companies: dict[str, dict] = {}
     payments: list[dict] = []
     settled: list[dict] = []   # invoices already paid in full, for payment-reliability figures
+    lines_by_company: dict[str, list] = {}
     for inv in invoices:
         status = inv.status.value if hasattr(inv.status, "value") else str(inv.status)
         status = status.lower()
         paid, balance = paid_and_balance(inv)
+        if status not in ("draft", "void", "expired"):
+            lines_by_company.setdefault(_company_key(inv.customer_name), []).extend(
+                (i.kind, i.description, getattr(i, "part_number", None), i.quantity, i.line_total_kes) for i in inv.items)
 
         if status in ("paid", "converted"):
             d0 = _inv_date(inv)
@@ -138,6 +143,9 @@ async def build_debts(db: AsyncSession) -> dict:
             "days_overdue": max((today - due).days, 0) if due else 0,
         })
 
+    for key, c in companies.items():
+        # What this company buys: most and least bought part, and the services it has had.
+        c["buys"] = summarise_lines(lines_by_company.get(key, []))
     rows = sorted(companies.values(), key=lambda c: -c["outstanding_kes"])
     for c in rows:
         c["invoices"].sort(key=lambda i: (i["date"] or "", i["pi_number"]))
@@ -219,6 +227,19 @@ def _fmt_date(iso: Optional[str]) -> str:
     return datetime.strptime(iso, "%Y-%m-%d").strftime("%a %d %b %Y") if iso else "-"
 
 
+def buys_text(co: dict) -> str:
+    """One line: what the company buys most and least, and the services it has had."""
+    b = co.get("buys") or {}
+    bits = []
+    if b.get("most"):
+        bits.append(f"Buys most: {b['most']['label']} ({b['most']['units']:,.0f} units)")
+    if b.get("least"):
+        bits.append(f"Buys least: {b['least']['label']} ({b['least']['units']:,.0f} units)")
+    if b.get("services"):
+        bits.append("Services: " + ", ".join(f"{s['label']} ({s['hours']:,.1f} h)" for s in b["services"][:5]))
+    return " · ".join(bits)
+
+
 def render_debts_excel(data: dict) -> bytes:
     wb = Workbook()
     ws = wb.active
@@ -237,6 +258,9 @@ def render_debts_excel(data: dict) -> bytes:
             ws.cell(row=r, column=i).fill = PatternFill("solid", fgColor="FEE2E2")
         ws.cell(row=r, column=1, value=co["customer_name"]).font = Font(bold=True)
         r += 1
+        if buys_text(co):
+            ws.cell(row=r, column=1, value=buys_text(co)).font = Font(italic=True, color="6B7078")
+            r += 1
         for inv in co["invoices"]:
             for i, v in enumerate([inv["pi_number"], _fmt_date(inv["date"]), _kes(inv["parts_kes"]), _kes(inv["services_kes"]),
                                    _kes(inv["total_kes"]), _kes(inv["paid_kes"]), _kes(inv["balance_kes"]), inv["days_outstanding"]], start=1):
@@ -294,6 +318,10 @@ def render_debts_pdf(data: dict) -> bytes:
                               Paragraph(money(inv["parts_kes"]), num), Paragraph(money(inv["services_kes"]), num),
                               Paragraph(money(inv["total_kes"]), num), Paragraph(money(inv["paid_kes"]), num),
                               Paragraph(money(inv["balance_kes"]), num)])
+        if buys_text(co):
+            n = len(data_rows)
+            data_rows.append([Paragraph(esc(buys_text(co)), small), "", "", "", "", "", ""])
+            styles += [("SPAN", (0, n), (-1, n)), ("BACKGROUND", (0, n), (-1, n), colors.HexColor("#fff7f3"))]
         n = len(data_rows)
         data_rows.append([Paragraph(f"Total not paid by {esc(co['customer_name'])}", bold), "", "", "",
                           Paragraph(money(co["billed_kes"]), numb), Paragraph(money(co["paid_kes"]), numb),

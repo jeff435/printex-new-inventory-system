@@ -263,6 +263,11 @@ export const analyticsApi = {
     api.get("/analytics/demand/excel", { params, responseType: "blob" }),
   demandPdfBlob: (params?: Record<string, unknown>) =>
     api.get("/analytics/demand/pdf", { params, responseType: "blob" }),
+  // One company on its own: what it buys most and least. params carry `company` plus the demand filters.
+  demandCompanyExcelBlob: (params: Record<string, unknown>) =>
+    api.get("/analytics/demand/company/excel", { params, responseType: "blob" }),
+  demandCompanyPdfBlob: (params: Record<string, unknown>) =>
+    api.get("/analytics/demand/company/pdf", { params, responseType: "blob" }),
   customerPurchases: (params?: Record<string, unknown>) =>
     api.get("/analytics/customer-purchases", { params }),
   topParts: (params?: Record<string, unknown>) =>

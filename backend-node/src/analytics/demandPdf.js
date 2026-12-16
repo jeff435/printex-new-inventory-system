@@ -333,4 +333,65 @@ async function render(data, meta) {
   return pdf.end();
 }
 
-module.exports = { render };
+// One company on its own (render_company_pdf in analytics/demand_reports.py).
+async function renderCompany(co, meta) {
+  const name = flat(title(co.customer));
+  const pdf = createPdf({
+    landscape: true,
+    margins: { top: 14 * mm, bottom: 14 * mm, left: 13 * mm, right: 13 * mm },
+    title: `${name} - what it buys`,
+    onPage: (p) => {
+      const y = p.pageHeight - 8 * mm;
+      text(p.doc, `Printex Engineers · ${name} · ${meta.scope_label} · ${meta.period_label}`, 13 * mm, y, { size: 7.5, color: '#8b8f97' });
+      text(p.doc, `Page ${p.pageNumber}`, p.pageWidth - 13 * mm, y, { size: 7.5, color: '#8b8f97', align: 'right' });
+    },
+  });
+  const W = pdf.width;
+  const muted = { size: 8.5, leading: 12, color: '#6b7078' };
+  const h2 = (value) => pdf.spacer(10).paragraph(value, { size: 12, leading: 18, bold: true, color: INK, spaceAfter: 3 });
+  const tag = (k, n) => (n > 1 && k === 0 ? 'MOST' : n > 1 && k === n - 1 ? 'LEAST' : '');
+
+  pdf.paragraph('PRINTEX ENGINEERS', { size: 17, leading: 22, bold: true, color: INK });
+  pdf.paragraph(`${name} — what it buys, most to least`, { size: 12, leading: 14, color: ORANGE, spaceAfter: 2 });
+  pdf.paragraph(`${meta.scope_label} · ${meta.period_label} · ${co.invoices} invoice(s), ${co.first_date || '-'} to ${co.last_date || '-'} · `
+    + `total KSh ${grouped(co.total_value)} (parts ${grouped(co.parts_value)}, services ${grouped(co.services_value)})`, muted);
+  pdf.spacer(6);
+  const top = co.most_bought;
+  const low = co.least_bought;
+  let summary = top ? `Buys most: ${flat(top.label)} (${grouped(top.units)} units)` : 'No parts bought, services only.';
+  if (top && low) summary += `  ·  Buys least: ${flat(low.label)} (${grouped(low.units)} units)`;
+  pdf.paragraph(summary, { size: 10, leading: 14, bold: true, color: INK });
+
+  const n = co.parts.length;
+  if (n) {
+    h2('Parts bought, most to least (by units)');
+    const fills = [];
+    const rows = co.parts.map((p, k) => {
+      const t = tag(k, n);
+      if (t) fills.push(rowFill(k + 1, t === 'MOST' ? TINT : BLUE_TINT));
+      const strong = t ? bold : (x) => x;
+      return [String(k + 1), strong(flat(p.label)), flat(p.part_number || '—'), flat(p.family), num(grouped(p.units)),
+        num(grouped(p.value)), num(String(p.times)), flat(p.last || '—'), strong(t)];
+    });
+    table(pdf, [8, 80, 32, 48, 18, 28, 14, 24].map((w) => w * mm).concat(W - 252 * mm), [
+      [head('#'), head('Part bought'), head('Part number'), head('Family'), head('Units', 'right'), head('Value (KSh)', 'right'),
+        head('Times', 'right'), head('Last quoted'), head('')],
+      ...rows,
+    ], fills);
+  }
+  if (co.services.length) {
+    h2('Services');
+    table(pdf, [110, 22, 32, 16].map((w) => w * mm).concat(W - 180 * mm), [
+      [head('Service'), head('Hours', 'right'), head('Value (KSh)', 'right'), head('Times', 'right'), head('Last')],
+      ...co.services.map((s) => [flat(s.label), num(py.grouped(s.hours, 1)), num(grouped(s.value)), num(String(s.times)), flat(s.last || '—')]),
+    ], co.services.map((_, k) => rowFill(k + 1, GREY)));
+  }
+  h2('Proforma invoices');
+  table(pdf, [50, 40, 40].map((w) => w * mm), [
+    [head('Invoice no.'), head('Date'), head('Status')],
+    ...co.invoice_list.map((i) => [flat(i.pi_number || '?'), flat(i.date || '—'), flat(title(i.status || ''))]),
+  ]);
+  return pdf.end();
+}
+
+module.exports = { render, renderCompany };

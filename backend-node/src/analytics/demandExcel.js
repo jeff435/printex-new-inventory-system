@@ -302,4 +302,59 @@ async function render(data, meta) {
   return addCharts(await save(wb), charts);
 }
 
-module.exports = { render };
+// One company on its own (render_company_excel in analytics/demand_reports.py).
+async function renderCompany(co, meta) {
+  const wb = workbook();
+  const name = title(co.customer);
+  let ws = wb.addWorksheet('Parts bought');
+  heading(ws, `${name} — what it buys, most to least`, meta, 8);
+  const top = co.most_bought;
+  const low = co.least_bought;
+  let summary = top ? `Buys most: ${top.label} (${py.grouped(top.units, 0)} units)` : 'Services only';
+  if (low) summary += `   ·   Buys least: ${low.label} (${py.grouped(low.units, 0)} units)`;
+  put(ws, 4, 1, summary).font = font({ bold: true, color: INK });
+  ws.mergeCells(4, 1, 4, 8);
+  headRow(ws, 5, ['Rank', 'Part bought', 'Part number', 'Part family', 'Units', 'Value (KSh)', 'Times quoted', 'Last quoted', 'Buys'],
+    [7, 46, 16, 28, 10, 15, 12, 14, 12]);
+  const n = co.parts.length;
+  co.parts.forEach((p, k) => {
+    const i = 6 + k;
+    const tag = n > 1 && k === 0 ? 'MOST' : n > 1 && k === n - 1 ? 'LEAST' : '';
+    [k + 1, p.label, p.part_number || '', p.family, p.units, p.value, p.times, p.last || '', tag].forEach((v, c) => put(ws, i, c + 1, v));
+    ws.getCell(i, 5).numFmt = UNITS;
+    ws.getCell(i, 6).numFmt = KES;
+    paint(ws, i, 9, tag === 'MOST' ? 'FFF3EE' : tag === 'LEAST' ? BLUE_TINT : null, !!tag);
+  });
+  if (n) {
+    const end = 5 + n;
+    put(ws, end + 1, 2, 'Total').font = font({ bold: true });
+    put(ws, end + 1, 5, formula(`=SUM(E6:E${end})`), UNITS);
+    put(ws, end + 1, 6, formula(`=SUM(F6:F${end})`), KES);
+    ws.autoFilter = `A5:I${end}`;
+  }
+  ws.views = [{ state: 'frozen', ySplit: 5 }];
+
+  ws = wb.addWorksheet('Services');
+  heading(ws, `${name} — services`, meta, 6);
+  headRow(ws, 5, ['Service', 'Hours', 'Value (KSh)', 'Times', 'Last'], [46, 10, 15, 10, 14]);
+  co.services.forEach((s, k) => {
+    const i = 6 + k;
+    [s.label, s.hours, s.value, s.times, s.last || ''].forEach((v, c) => put(ws, i, c + 1, v));
+    ws.getCell(i, 3).numFmt = KES;
+    paint(ws, i, 5, stripe(i));
+  });
+
+  ws = wb.addWorksheet('Invoices');
+  heading(ws, `${name} — proforma invoices`, meta, 3);
+  headRow(ws, 5, ['Invoice no.', 'Date', 'Status'], [18, 14, 14]);
+  co.invoice_list.forEach((inv, k) => {
+    const i = 6 + k;
+    [inv.pi_number || '', inv.date || '', title(inv.status || '')].forEach((v, c) => put(ws, i, c + 1, v));
+    paint(ws, i, 3, stripe(i));
+  });
+
+  for (const sheet of wb.worksheets) sheet.views = [{ ...(sheet.views[0] || {}), showGridLines: false }];
+  return save(wb);
+}
+
+module.exports = { render, renderCompany };

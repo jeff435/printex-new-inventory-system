@@ -1143,6 +1143,61 @@ async def get_customer_demand(
     return data
 
 
+async def _company_data(db: AsyncSession, company: str, paid_only: bool, start, end) -> dict:
+    from app.analytics.demand import customer_key
+
+    data = await _demand_data(db, paid_only, start, end)
+    key = customer_key(company)
+    co = next((c for c in data["company_buying"] if c["customer"] == key), None)
+    if not co:
+        raise HTTPException(status_code=404, detail="That company has no quoted invoices in this period.")
+    return co
+
+
+def _file_slug(name: str) -> str:
+    import re as _re
+    return _re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-").lower() or "company"
+
+
+@router.get("/demand/company/excel")
+async def export_company_excel(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_director),
+    company: str = Query(..., min_length=1, max_length=200),
+    paid_only: bool = Query(False),
+    start: Optional[datetime] = Query(None),
+    end: Optional[datetime] = Query(None),
+):
+    from app.analytics.demand_reports import render_company_excel
+    co = await _company_data(db, company, paid_only, start, end)
+    xlsx = render_company_excel(co, _demand_meta(paid_only, start))
+    filename = f"printex-{_file_slug(co['customer'])}-purchases-{datetime.now(timezone.utc).date()}.xlsx"
+    return Response(
+        content=xlsx,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/demand/company/pdf")
+async def export_company_pdf(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_director),
+    company: str = Query(..., min_length=1, max_length=200),
+    paid_only: bool = Query(False),
+    start: Optional[datetime] = Query(None),
+    end: Optional[datetime] = Query(None),
+):
+    from app.analytics.demand_reports import render_company_pdf
+    co = await _company_data(db, company, paid_only, start, end)
+    pdf = render_company_pdf(co, _demand_meta(paid_only, start))
+    filename = f"printex-{_file_slug(co['customer'])}-purchases-{datetime.now(timezone.utc).date()}.pdf"
+    return Response(
+        content=pdf, media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
+
+
 @router.get("/demand/excel")
 async def export_demand_excel(
     db: AsyncSession = Depends(get_db),

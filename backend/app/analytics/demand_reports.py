@@ -322,6 +322,155 @@ def render_demand_excel(data: dict, meta: dict) -> bytes:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# One company: what it buys most and least (Excel + PDF)
+# ─────────────────────────────────────────────────────────────────────────────
+def _tag(i: int, n: int) -> str:
+    return "MOST" if n > 1 and i == 0 else ("LEAST" if n > 1 and i == n - 1 else "")
+
+
+def render_company_excel(co: dict, meta: dict) -> bytes:
+    wb = Workbook()
+    name = co["customer"].title()
+    ws = wb.active
+    ws.title = "Parts bought"
+    _title(ws, f"{name} — what it buys, most to least", meta, 8)
+    top, low = co["most_bought"], co["least_bought"]
+    ws["A4"] = (f"Buys most: {top['label']} ({top['units']:,.0f} units)" if top else "Services only")
+    if low:
+        ws["A4"] = ws["A4"].value + f"   ·   Buys least: {low['label']} ({low['units']:,.0f} units)"
+    ws["A4"].font = Font(bold=True, color=INK)
+    ws.merge_cells(start_row=4, start_column=1, end_row=4, end_column=8)
+    _header(ws, 5, ["Rank", "Part bought", "Part number", "Part family", "Units", "Value (KSh)", "Times quoted", "Last quoted", "Buys"],
+            [7, 46, 16, 28, 10, 15, 12, 14, 12])
+    n = len(co["parts"])
+    for i, p in enumerate(co["parts"]):
+        tag = _tag(i, n)
+        for c, v in enumerate([i + 1, p["label"], p["part_number"] or "", p["family"], p["units"], p["value"], p["times"], p["last"] or "", tag], 1):
+            ws.cell(row=6 + i, column=c, value=v)
+        ws.cell(row=6 + i, column=5).number_format = '#,##0.##'
+        ws.cell(row=6 + i, column=6).number_format = KES
+        _fill_row(ws, 6 + i, 9, TINT2 if tag == "MOST" else (BLUE_TINT if tag == "LEAST" else None), bold=bool(tag))
+    if n:
+        end = 5 + n
+        ws.cell(row=end + 1, column=2, value="Total").font = Font(bold=True)
+        ws.cell(row=end + 1, column=5, value=f"=SUM(E6:E{end})").number_format = '#,##0.##'
+        ws.cell(row=end + 1, column=6, value=f"=SUM(F6:F{end})").number_format = KES
+        ws.auto_filter.ref = f"A5:I{end}"
+    ws.freeze_panes = "A6"
+
+    ws = wb.create_sheet("Services")
+    _title(ws, f"{name} — services", meta, 6)
+    _header(ws, 5, ["Service", "Hours", "Value (KSh)", "Times", "Last"], [46, 10, 15, 10, 14])
+    for i, s in enumerate(co["services"]):
+        for c, v in enumerate([s["label"], s["hours"], s["value"], s["times"], s["last"] or ""], 1):
+            ws.cell(row=6 + i, column=c, value=v)
+        ws.cell(row=6 + i, column=3).number_format = KES
+        _fill_row(ws, 6 + i, 5, GREY if i % 2 == 0 else None)
+
+    ws = wb.create_sheet("Invoices")
+    _title(ws, f"{name} — proforma invoices", meta, 3)
+    _header(ws, 5, ["Invoice no.", "Date", "Status"], [18, 14, 14])
+    for i, inv in enumerate(co["invoice_list"]):
+        for c, v in enumerate([inv["pi_number"] or "", inv["date"] or "", (inv["status"] or "").title()], 1):
+            ws.cell(row=6 + i, column=c, value=v)
+        _fill_row(ws, 6 + i, 3, GREY if i % 2 == 0 else None)
+
+    for sheet in wb.worksheets:
+        sheet.sheet_view.showGridLines = False
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()
+
+
+def render_company_pdf(co: dict, meta: dict) -> bytes:
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_RIGHT
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from app.analytics.pdf import _esc
+
+    ink, orange = colors.HexColor("#14151a"), colors.HexColor("#ff3d00")
+    tint, btint, grey = colors.HexColor("#ffe3d9"), colors.HexColor("#e3ecfe"), colors.HexColor("#f5f6f8")
+    line = colors.HexColor("#e6e8eb")
+    styles = getSampleStyleSheet()
+    cell = ParagraphStyle("c", parent=styles["Normal"], fontSize=8, leading=10.5, textColor=ink, wordWrap="CJK")
+    bold = ParagraphStyle("cb", parent=cell, fontName="Helvetica-Bold")
+    hdr = ParagraphStyle("h", parent=cell, fontName="Helvetica-Bold", textColor=colors.white)
+    num = ParagraphStyle("n", parent=cell, alignment=TA_RIGHT)
+    numh = ParagraphStyle("nh", parent=hdr, alignment=TA_RIGHT)
+    h2 = ParagraphStyle("h2", parent=styles["Heading2"], fontSize=12, textColor=ink, spaceBefore=10, spaceAfter=3)
+    muted = ParagraphStyle("m", parent=styles["Normal"], fontSize=8.5, textColor=colors.HexColor("#6b7078"))
+
+    buf = io.BytesIO()
+    name = co["customer"].title()
+    doc = SimpleDocTemplate(buf, pagesize=landscape(A4), topMargin=14 * mm, bottomMargin=14 * mm,
+                            leftMargin=13 * mm, rightMargin=13 * mm, title=f"{name} - what it buys")
+    W = landscape(A4)[0] - 26 * mm
+
+    def footer(canvas, d):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 7.5)
+        canvas.setFillColor(colors.HexColor("#8b8f97"))
+        canvas.drawString(13 * mm, 8 * mm, f"Printex Engineers · {name} · {meta['scope_label']} · {meta['period_label']}")
+        canvas.drawRightString(landscape(A4)[0] - 13 * mm, 8 * mm, f"Page {d.page}")
+        canvas.restoreState()
+
+    def table(rows, widths, extra=None):
+        t = Table(rows, colWidths=widths, repeatRows=1)
+        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), ink), ("GRID", (0, 0), (-1, -1), 0.4, line),
+                               ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 3),
+                               ("BOTTOMPADDING", (0, 0), (-1, -1), 3)] + (extra or [])))
+        return t
+
+    top, low = co["most_bought"], co["least_bought"]
+    story = [Paragraph("PRINTEX ENGINEERS", ParagraphStyle("t", parent=styles["Heading1"], fontSize=17, textColor=ink, spaceAfter=0)),
+             Paragraph(f"{_esc(name)} — what it buys, most to least",
+                       ParagraphStyle("s", parent=styles["Normal"], fontSize=12, textColor=orange, spaceAfter=2)),
+             Paragraph(f"{_esc(meta['scope_label'])} · {_esc(meta['period_label'])} · {co['invoices']} invoice(s), "
+                       f"{co['first_date'] or '-'} to {co['last_date'] or '-'} · total KSh {co['total_value']:,.0f} "
+                       f"(parts {co['parts_value']:,.0f}, services {co['services_value']:,.0f})", muted),
+             Spacer(1, 5), HRFlowable(width="100%", thickness=1.2, color=orange), Spacer(1, 6)]
+    if top:
+        text = f"<b>Buys most:</b> {_esc(top['label'])} ({top['units']:,.0f} units)"
+        if low:
+            text += f" &nbsp;·&nbsp; <b>Buys least:</b> {_esc(low['label'])} ({low['units']:,.0f} units)"
+    else:
+        text = "No parts bought, services only."
+    story.append(Paragraph(text, ParagraphStyle("k", parent=cell, fontSize=10, leading=14)))
+
+    n = len(co["parts"])
+    if n:
+        story.append(Paragraph("Parts bought, most to least (by units)", h2))
+        rows = [[Paragraph(h, hdr) for h in ("#", "Part bought", "Part number", "Family")] +
+                [Paragraph(h, numh) for h in ("Units", "Value (KSh)", "Times")] + [Paragraph("Last quoted", hdr), Paragraph("", hdr)]]
+        extra = []
+        for i, p in enumerate(co["parts"]):
+            tag = _tag(i, n)
+            rows.append([Paragraph(str(i + 1), cell), Paragraph(_esc(p["label"]), bold if tag else cell), Paragraph(_esc(p["part_number"] or "—"), cell),
+                         Paragraph(_esc(p["family"]), cell), Paragraph(f"{p['units']:,.0f}", num), Paragraph(f"{p['value']:,.0f}", num),
+                         Paragraph(str(p["times"]), num), Paragraph(p["last"] or "—", cell), Paragraph(tag, bold)])
+            if tag:
+                extra.append(("BACKGROUND", (0, i + 1), (-1, i + 1), tint if tag == "MOST" else btint))
+        story.append(table(rows, [8 * mm, 80 * mm, 32 * mm, 48 * mm, 18 * mm, 28 * mm, 14 * mm, 24 * mm, W - 252 * mm], extra))
+    if co["services"]:
+        story.append(Paragraph("Services", h2))
+        rows = [[Paragraph("Service", hdr), Paragraph("Hours", numh), Paragraph("Value (KSh)", numh), Paragraph("Times", numh), Paragraph("Last", hdr)]]
+        for s in co["services"]:
+            rows.append([Paragraph(_esc(s["label"]), cell), Paragraph(f"{s['hours']:,.1f}", num), Paragraph(f"{s['value']:,.0f}", num),
+                         Paragraph(str(s["times"]), num), Paragraph(s["last"] or "—", cell)])
+        story.append(table(rows, [110 * mm, 22 * mm, 32 * mm, 16 * mm, W - 180 * mm], [("BACKGROUND", (0, 1), (-1, -1), grey)]))
+    story.append(Paragraph("Proforma invoices", h2))
+    rows = [[Paragraph("Invoice no.", hdr), Paragraph("Date", hdr), Paragraph("Status", hdr)]]
+    for inv in co["invoice_list"]:
+        rows.append([Paragraph(_esc(inv["pi_number"] or "?"), cell), Paragraph(inv["date"] or "—", cell), Paragraph((inv["status"] or "").title(), cell)])
+    story.append(table(rows, [50 * mm, 40 * mm, 40 * mm]))
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    return buf.getvalue()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # PDF
 # ─────────────────────────────────────────────────────────────────────────────
 def render_demand_pdf(data: dict, meta: dict) -> bytes:

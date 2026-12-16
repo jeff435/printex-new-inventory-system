@@ -16,7 +16,7 @@ const stock = require('../analytics/stockReport');
 const insights = require('../analytics/insights');
 const reports = require('../analytics/reports');
 const excel = require('../analytics/excel');
-const { buildDemand } = require('../analytics/demand');
+const { buildDemand, customerKey } = require('../analytics/demand');
 const demandExcel = require('../analytics/demandExcel');
 const demandPdf = require('../analytics/demandPdf');
 
@@ -570,6 +570,29 @@ module.exports = (r) => {
     const data = await demand(q, q.top);
     delete data.all; // the full lists are for the downloads
     return data;
+  });
+
+  // One company on its own: what it buys most and least, its services and invoices.
+  const COMPANY = { ...DEMAND, company: v.str({ minLength: 1, maxLength: 200 }) };
+  const companyOf = async (q) => {
+    const data = await demand(q);
+    const key = customerKey(q.company);
+    const co = data.company_buying.find((c) => c.customer === key);
+    if (!co) throw new HttpError(404, 'That company has no quoted invoices in this period.');
+    return co;
+  };
+  const slug = (name) => name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'company';
+
+  r.get('/analytics/demand/company/excel', 'director', async (req, res) => {
+    const q = v.query(req, COMPANY);
+    const co = await companyOf(q);
+    file(res, await demandExcel.renderCompany(co, demandMeta(q)), XLSX_TYPE, `printex-${slug(co.customer)}-purchases-${todayUtc()}.xlsx`);
+  });
+
+  r.get('/analytics/demand/company/pdf', 'director', async (req, res) => {
+    const q = v.query(req, COMPANY);
+    const co = await companyOf(q);
+    file(res, await demandPdf.renderCompany(co, demandMeta(q)), PDF, `printex-${slug(co.customer)}-purchases-${todayUtc()}.pdf`, 'inline');
   });
 
   r.get('/analytics/demand/excel', 'director', async (req, res) => {

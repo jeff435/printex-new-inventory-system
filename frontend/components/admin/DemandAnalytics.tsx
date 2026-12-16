@@ -93,7 +93,38 @@ const niceDay = (iso?: string | null) => {
 };
 
 /** Company by company: the part each one buys most and least, every other part and service, and the invoices with dates. */
-function CompanyBuying({ companies }: { companies: any[] }) {
+function CompanyButtons({ company, params }: { company: string; params: Record<string, unknown> }) {
+    const [busy, setBusy] = useState<null | "pdf" | "print" | "excel">(null);
+    const p = useMemo(() => ({ ...params, company }), [params, company]);
+    const slug = company.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "company";
+    const stamp = new Date().toISOString().slice(0, 10);
+    const run = async (kind: "pdf" | "print" | "excel") => {
+        setBusy(kind);
+        try {
+            if (kind === "excel") { downloadBlob(await analyticsApi.demandCompanyExcelBlob(p), `printex-${slug}-purchases-${stamp}.xlsx`); toast.success("Excel downloaded"); }
+            else if (kind === "pdf") { downloadBlob(await analyticsApi.demandCompanyPdfBlob(p), `printex-${slug}-purchases-${stamp}.pdf`); toast.success("PDF downloaded"); }
+            else printPdfBlob(await analyticsApi.demandCompanyPdfBlob(p));
+        } catch (err: any) {
+            let msg = "Couldn't create the report";
+            const body = err?.response?.data;
+            if (body instanceof Blob) { try { msg = JSON.parse(await body.text())?.detail || msg; } catch { /* keep generic */ } }
+            toast.error(msg);
+        } finally { setBusy(null); }
+    };
+    const btn = "flex items-center gap-1.5 rounded-full bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-200 disabled:opacity-50";
+    const spin = (k: string, icon: React.ReactNode) => (busy === k ? <Loader2 size={13} className="animate-spin" /> : icon);
+    return (
+        <div className="flex flex-wrap items-center gap-2" data-testid="company-buttons">
+            <button type="button" className={btn} disabled={busy !== null} onClick={() => run("pdf")}>{spin("pdf", <FileText size={13} />)} Save PDF</button>
+            <button type="button" className={btn} disabled={busy !== null} onClick={() => run("print")}>{spin("print", <Printer size={13} />)} Print</button>
+            <button type="button" className={btn} disabled={busy !== null} onClick={() => run("excel")}>{spin("excel", <FileSpreadsheet size={13} />)} Excel</button>
+            <SharePdfButton getPdf={() => analyticsApi.demandCompanyPdfBlob(p)} filename={`printex-${slug}-purchases-${stamp}.pdf`}
+                title={`${titleCase(company)} - what it buys - Printex Engineers`} />
+        </div>
+    );
+}
+
+function CompanyBuying({ companies, params }: { companies: any[]; params: Record<string, unknown> }) {
     const [q, setQ] = useState("");
     const [open, setOpen] = useState<string | null>(null);
     const [all, setAll] = useState(false);
@@ -133,6 +164,10 @@ function CompanyBuying({ companies }: { companies: any[] }) {
                                 </span>
                                 <span className="text-right text-sm font-extrabold tabular-nums text-gray-900">{kesFull(c.total_value)}</span>
                             </button>
+                            <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 bg-gray-50 px-4 py-2">
+                                <span className="text-[11px] font-semibold text-gray-500">{titleCase(c.customer)}:</span>
+                                <CompanyButtons company={c.customer} params={params} />
+                            </div>
                             {isOpen && (
                                 <div className="space-y-3 px-4 py-3">
                                     {c.parts.length > 0 && (
@@ -555,7 +590,7 @@ export default function DemandAnalytics() {
                         </div>
                     </Card>
 
-                    <CompanyBuying companies={data.company_buying ?? []} />
+                    <CompanyBuying companies={data.company_buying ?? []} params={params} />
 
                     {data.widely_bought?.length > 0 && (
                         <Card>

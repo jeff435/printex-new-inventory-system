@@ -358,4 +358,4 @@ function buildDemand(rows, top = 15) {
 // Python writes the share as a float ("12.0"), or "0" when nothing was quoted.
 const shareText = (share, totalValue = true) => (totalValue ? py.floatStr(share) : '0');
 
-module.exports = { buildDemand, summariseLines, shareText, title };
+module.exports = { buildDemand, summariseLines, customerKey, shareText, title };

@@ -595,6 +595,19 @@ export default function DebtsPage() {
             company: p.customer_name, firstId: p.id,
         });
     };
+    // The pencil beside a Paid amount. The Debts data lists each invoice's payments; if it does not (the server
+    // is still on an older version), the payments are read from the invoice itself.
+    const openEditor = async (inv: any, company: string) => {
+        if (inv.payments?.length) { setEditing({ inv, company, firstId: null }); return; }
+        try {
+            const res = await proformaApi.get(inv.id);
+            const payments = (res.data?.payments ?? []).map((p: any) => ({
+                id: p.id, amount_kes: p.amount_kes, paid_on: String(p.paid_on).slice(0, 10), method: p.method, reference: p.reference, note: p.note,
+            }));
+            if (!payments.length) { toast.error("No payment is recorded on this invoice yet, so there is nothing to correct."); return; }
+            setEditing({ inv: { ...inv, payments }, company, firstId: null });
+        } catch { toast.error("Couldn't load the payments on this invoice. Please try again."); }
+    };
     const [askPay, setAskPay] = useState<any | null>(null);
     const removePay = useMutation({
         mutationFn: (p: any) => proformaApi.removePayment(p.invoice_id, p.id),
@@ -1315,8 +1328,8 @@ export default function DebtsPage() {
                                                             <td className="py-2 text-right text-green-600">
                                                                 <span className="inline-flex items-center justify-end gap-1">
                                                                     {inv.paid_kes ? kes(inv.paid_kes) : "—"}
-                                                                    {(inv.payments?.length ?? 0) > 0 && (
-                                                                        <button type="button" onClick={() => setEditing({ inv, company: co.customer_name, firstId: null })}
+                                                                    {(inv.paid_kes - (inv.cheque_kes ?? 0)) > 0 && (
+                                                                        <button type="button" onClick={() => openEditor(inv, co.customer_name)}
                                                                             aria-label={`Correct a payment on ${inv.pi_number}`} title="Wrong amount? Correct a payment on this invoice" data-testid="edit-paid"
                                                                             className="rounded-md p-1 text-[#6b7078] hover:bg-gray-500/15 hover:text-[#14151a]"><Pencil size={12} /></button>
                                                                     )}

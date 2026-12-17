@@ -37,7 +37,8 @@ const asView = (v: string | null): View => ((SHOW_TIMESHEET && v === "timesheet"
 
 export default function PayrollPage() {
     const { user } = useAuthStore();
-    const canEdit = user?.role === "super_admin" || user?.role === "director";
+    const role = String(user?.role ?? "").toLowerCase();
+    const canEdit = role === "super_admin" || role === "director";
     const queryClient = useQueryClient();
     const [open, setOpen] = useState<string | null>(null);
     const [startView, setStartView] = useState<View>("people");
@@ -110,6 +111,9 @@ function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
                 </div>
                 {canEdit && <button type="button" onClick={() => onNew("")} className={mint}><Plus size={16} /> New payroll</button>}
             </header>
+            {!canEdit && <p className="rounded-2xl bg-[#ffb648]/15 px-4 py-2.5 text-xs text-[#ffcf80]" role="status">
+                This account can only view payrolls. Only a director or the administrator can create, change or delete one - sign in as one of them to make a new payroll.
+            </p>}
 
             {!payrolls.length && <ol className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 {steps.map((s, i) => (
@@ -171,6 +175,7 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
     onDelete: () => void; refresh: () => Promise<unknown>; onNew: () => void;
 }) {
     const month = saved.period;
+    const { user } = useAuthStore();
     const { rows, totals } = data;
     const locked = saved.status === "final";
     const editable = canEdit && !locked;
@@ -222,8 +227,21 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
         <>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <button type="button" onClick={onBack} className="flex items-center gap-1.5 text-sm font-semibold text-white/60 hover:text-white"><ArrowLeft size={15} /> All payrolls</button>
-                {canEdit && <button type="button" onClick={onNew} className={pill} data-testid="new-payroll-next"><Plus size={13} /> New payroll for another month</button>}
+                {canEdit && <button type="button" onClick={onNew} className={mint} data-testid="new-payroll-next"><Plus size={15} /> New payroll</button>}
             </div>
+            {/* Every month at a glance: tap one to switch, or add the next */}
+            <nav aria-label="Payroll months" className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" data-testid="payroll-months">
+                {[...data.payrolls].sort((a, b) => (a.period < b.period ? 1 : -1)).map((p) => (
+                    <button key={p.period} type="button" onClick={() => onMoved(p.period)} aria-current={p.period === month ? "true" : undefined}
+                        className={`shrink-0 rounded-full border-2 px-3.5 py-1.5 text-xs font-semibold ${p.period === month ? "border-[#4ee6b0] bg-white text-black" : "border-white/10 text-white/70 hover:bg-white/[.06]"}`}>
+                        {p.period === month ? "✓ " : ""}{monthName(p.period)}{p.status === "final" ? " 🔒" : ""}
+                    </button>
+                ))}
+                {canEdit && <button type="button" onClick={onNew} className="shrink-0 rounded-full border-2 border-dashed border-[#4ee6b0]/60 px-3.5 py-1.5 text-xs font-semibold text-[#4ee6b0]"><Plus size={12} className="mr-1 inline" />Add a month</button>}
+            </nav>
+            {!canEdit && <p className="rounded-2xl bg-[#ffb648]/15 px-4 py-2.5 text-xs text-[#ffcf80]" role="status">
+                You are signed in as {String(user?.role ?? "a viewer").replace(/_/g, " ")}. Only a director or the administrator can create, change or delete a payroll, so this is view only. Sign in as one of them to make changes.
+            </p>}
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold sm:text-[28px]">{monthName(month)} <StatusChip status={saved.status} /></h1>

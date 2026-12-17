@@ -35,8 +35,8 @@ function parseMonth(text) {
 }
 
 const userFor = async (userId) => (userId ? db.get('users', userId) : null);
-const canEdit = (user) => Boolean(user && (user.role === 'super_admin' || user.role === 'director'));
-const NOT_ALLOWED = { error: 'Only a director or the administrator can create or change a payroll.' };
+const canEdit = (user) => Boolean(user && (['super_admin', 'director', 'secretary'].includes(user.role)));
+const NOT_ALLOWED = { error: 'Only a secretary, director or the administrator can create or change a payroll.' };
 const link = (period) => `/admin/payroll?month=${period}`;
 const brief = (r) => ({
   name: r.name, days_worked: r.days_worked, sundays: r.sundays, leave_days: r.leave_days,

@@ -187,7 +187,7 @@ module.exports = (r) => {
   });
 
   // A new draft with everyone on the staff list.
-  r.post('/payroll/periods', 'director', async (req) => {
+  r.post('/payroll/periods', 'secretary', async (req) => {
     const { period } = v.body(req, { period: periodField });
     const exists = () => new HttpError(409, 'That month already has a payroll. Open it from the list.');
     if (await getRun(db, period)) throw exists();
@@ -204,7 +204,7 @@ module.exports = (r) => {
   }, { status: 201 });
 
   // File a draft under a different month.
-  r.patch('/payroll/periods/:period', 'director', async (req) => {
+  r.patch('/payroll/periods/:period', 'secretary', async (req) => {
     const { period: next } = v.body(req, { period: periodField });
     const { period } = req.params;
     await db.tx(async (t) => {
@@ -216,7 +216,7 @@ module.exports = (r) => {
     return { period: next };
   });
 
-  r.delete('/payroll/periods/:period', 'director', async (req) => {
+  r.delete('/payroll/periods/:period', 'secretary', async (req) => {
     const { period } = req.params;
     await db.tx(async (t) => {
       await requireRun(t, period);
@@ -226,7 +226,7 @@ module.exports = (r) => {
   });
 
   // Start a draft again: what was typed for the month is thrown away.
-  r.post('/payroll/periods/:period/reset', 'director', async (req) => {
+  r.post('/payroll/periods/:period/reset', 'secretary', async (req) => {
     const { period } = req.params;
     const people = await db.tx(async (t) => {
       await requireDraft(t, period);
@@ -236,7 +236,7 @@ module.exports = (r) => {
     return { period, people };
   });
 
-  r.post('/payroll/periods/:period/finalise', 'director', async (req) => {
+  r.post('/payroll/periods/:period/finalise', 'secretary', async (req) => {
     const { period } = req.params;
     await db.tx(async (t) => {
       await requireDraft(t, period);
@@ -246,14 +246,14 @@ module.exports = (r) => {
     return { period, status: 'final' };
   });
 
-  r.post('/payroll/periods/:period/reopen', 'director', async (req) => {
+  r.post('/payroll/periods/:period/reopen', 'secretary', async (req) => {
     const { period } = req.params;
     const run = await requireRun(db, period);
     await db.update('payroll_runs', run, { status: 'draft', finalised_at: null, finalised_by: null });
     return { period, status: 'draft' };
   });
 
-  r.post('/payroll/periods/:period/paid', 'director', async (req) => {
+  r.post('/payroll/periods/:period/paid', 'secretary', async (req) => {
     const { period } = req.params;
     const run = await requireRun(db, period);
     if (run.status !== 'final') throw new HttpError(409, 'Finalise the payroll before marking people as paid.');
@@ -262,7 +262,7 @@ module.exports = (r) => {
     return { marked: ids.length };
   });
 
-  r.patch('/payroll/periods/:period/timesheet', 'director', async (req) => {
+  r.patch('/payroll/periods/:period/timesheet', 'secretary', async (req) => {
     const { period } = req.params;
     const body = v.body(req, {
       changes: v.list(v.object({
@@ -292,7 +292,7 @@ module.exports = (r) => {
   });
 
   // Wipe the timesheet (everyone's, or one person's) so it can be redone. The pay is not touched.
-  r.delete('/payroll/periods/:period/timesheet', 'director', async (req) => {
+  r.delete('/payroll/periods/:period/timesheet', 'secretary', async (req) => {
     const { period } = req.params;
     const only = req.query.entry_id ? String(req.query.entry_id).slice(0, 40) : null;
     return db.tx(async (t) => {
@@ -311,7 +311,7 @@ module.exports = (r) => {
     });
   });
 
-  r.patch('/payroll/periods/:period/timesheet/rules', 'director', async (req) => {
+  r.patch('/payroll/periods/:period/timesheet/rules', 'secretary', async (req) => {
     const body = v.body(req, { day_hours: v.float({ ge: 1, le: 24 }), break_hours: v.float({ ge: 0, le: 5 }) });
     await db.tx(async (t) => {
       const run = await requireDraft(t, req.params.period);
@@ -321,7 +321,7 @@ module.exports = (r) => {
   });
 
   // Work out the pay from the timesheet for everyone who has anything marked.
-  r.post('/payroll/periods/:period/timesheet/apply', 'director', async (req) => {
+  r.post('/payroll/periods/:period/timesheet/apply', 'secretary', async (req) => {
     const { period } = req.params;
     return db.tx(async (t) => {
       const run = await requireDraft(t, period);
@@ -350,7 +350,7 @@ module.exports = (r) => {
   r.get('/payroll/timesheet/pdf', 'secretary', (req, res) => timesheetFile(req, res, 'pdf'));
   r.get('/payroll/timesheet/excel', 'secretary', (req, res) => timesheetFile(req, res, 'excel'));
 
-  r.patch('/payroll/entries/:entryId', 'director', async (req) => {
+  r.patch('/payroll/entries/:entryId', 'secretary', async (req) => {
     const data = v.body(req, {
       ...FIGURES, paid: v.opt(v.bool()), note: v.opt(v.str({ maxLength: 300 })),
       name: v.opt(v.str({ minLength: 1, maxLength: 120 })), phone: v.opt(v.str({ maxLength: 30 })),
@@ -386,7 +386,7 @@ module.exports = (r) => {
   });
 
   // Add someone to a draft, reusing a name already on the staff list.
-  r.post('/payroll/employees', 'director', async (req) => {
+  r.post('/payroll/employees', 'secretary', async (req) => {
     const body = v.body(req, { ...FIGURES, period: periodField, name: v.str({ minLength: 1, maxLength: 120 }), phone: v.opt(v.str({ maxLength: 30 })) });
     return db.tx(async (t) => {
       await requireDraft(t, body.period);
@@ -415,7 +415,7 @@ module.exports = (r) => {
   }, { status: 201 });
 
   // Take one person off a draft. leaver=true: they have also left the company.
-  r.delete('/payroll/entries/:entryId', 'director', async (req) => {
+  r.delete('/payroll/entries/:entryId', 'secretary', async (req) => {
     const { leaver } = v.query(req, { leaver: v.def(v.bool(), false) });
     await db.tx(async (t) => {
       const e = await entryOr404(t, req.params.entryId);

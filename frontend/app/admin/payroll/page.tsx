@@ -38,7 +38,7 @@ const asView = (v: string | null): View => ((SHOW_TIMESHEET && v === "timesheet"
 export default function PayrollPage() {
     const { user } = useAuthStore();
     const role = String(user?.role ?? "").toLowerCase();
-    const canEdit = role === "super_admin" || role === "director";
+    const canEdit = role === "super_admin" || role === "director" || role === "secretary";
     const queryClient = useQueryClient();
     const [open, setOpen] = useState<string | null>(null);
     const [startView, setStartView] = useState<View>("people");
@@ -112,7 +112,7 @@ function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
                 {canEdit && <button type="button" onClick={() => onNew("")} className={mint}><Plus size={16} /> New payroll</button>}
             </header>
             {!canEdit && <p className="rounded-2xl bg-[#ffb648]/15 px-4 py-2.5 text-xs text-[#ffcf80]" role="status">
-                This account can only view payrolls. Only a director or the administrator can create, change or delete one - sign in as one of them to make a new payroll.
+                This account can only view payrolls. Only a secretary, director or the administrator can create, change or delete one.
             </p>}
 
             {!payrolls.length && <ol className="grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -240,7 +240,7 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
                 {canEdit && <button type="button" onClick={onNew} className="shrink-0 rounded-full border-2 border-dashed border-[#4ee6b0]/60 px-3.5 py-1.5 text-xs font-semibold text-[#4ee6b0]"><Plus size={12} className="mr-1 inline" />Add a month</button>}
             </nav>
             {!canEdit && <p className="rounded-2xl bg-[#ffb648]/15 px-4 py-2.5 text-xs text-[#ffcf80]" role="status">
-                You are signed in as {String(user?.role ?? "a viewer").replace(/_/g, " ")}. Only a director or the administrator can create, change or delete a payroll, so this is view only. Sign in as one of them to make changes.
+                You are signed in as {String(user?.role ?? "a viewer").replace(/_/g, " ")}. Only a secretary, director or the administrator can create, change or delete a payroll, so this is view only.
             </p>}
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>

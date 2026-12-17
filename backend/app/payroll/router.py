@@ -14,7 +14,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
-from app.core.deps import require_director, require_secretary
+from app.core.deps import require_secretary
 from app.database import get_db
 from app.payroll import exports, timesheet
 from app.payroll.models import (FARE_RATE, HOUR_RATE, MONEY_FIELDS, QUANTITIES, RATES, PayrollEmployee,
@@ -155,7 +155,7 @@ async def _fill(db: AsyncSession, period: str) -> int:
 
 
 @router.post("/periods", status_code=201)
-async def create_period(body: PeriodIn, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+async def create_period(body: PeriodIn, db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
     """A new draft with everyone on the staff list. Rates, loan repayment,
     savings and statutory basic carry over; days and advance start empty."""
     if await db.get(PayrollRun, body.period):
@@ -167,7 +167,7 @@ async def create_period(body: PeriodIn, db: AsyncSession = Depends(get_db), _: U
 
 
 @router.patch("/periods/{period}")
-async def move_period(period: str, body: PeriodIn, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+async def move_period(period: str, body: PeriodIn, db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
     """File a draft under a different month."""
     run = await _draft(db, period)
     if await db.get(PayrollRun, body.period):
@@ -179,7 +179,7 @@ async def move_period(period: str, body: PeriodIn, db: AsyncSession = Depends(ge
 
 
 @router.delete("/periods/{period}", status_code=204)
-async def delete_period(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+async def delete_period(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
     """Deletes the month's payroll. The staff list is not touched."""
     run = await _run(db, period)
     await db.execute(delete(PayrollEntry).where(PayrollEntry.period == period))
@@ -189,7 +189,7 @@ async def delete_period(period: str, db: AsyncSession = Depends(get_db), _: User
 
 
 @router.post("/periods/{period}/reset")
-async def reset_period(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+async def reset_period(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
     """Start a draft again: what was typed for the month is thrown away."""
     await _draft(db, period)
     await db.execute(delete(PayrollEntry).where(PayrollEntry.period == period))
@@ -199,7 +199,7 @@ async def reset_period(period: str, db: AsyncSession = Depends(get_db), _: User 
 
 
 @router.post("/periods/{period}/finalise")
-async def finalise(period: str, db: AsyncSession = Depends(get_db), user: User = Depends(require_director)):
+async def finalise(period: str, db: AsyncSession = Depends(get_db), user: User = Depends(require_secretary)):
     run = await _draft(db, period)
     run.status, run.finalised_at, run.finalised_by = "final", datetime.now(timezone.utc), user.full_name
     await db.commit()
@@ -207,7 +207,7 @@ async def finalise(period: str, db: AsyncSession = Depends(get_db), user: User =
 
 
 @router.post("/periods/{period}/reopen")
-async def reopen(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+async def reopen(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
     run = await _run(db, period)
     run.status, run.finalised_at, run.finalised_by = "draft", None, None
     await db.commit()
@@ -215,7 +215,7 @@ async def reopen(period: str, db: AsyncSession = Depends(get_db), _: User = Depe
 
 
 @router.post("/periods/{period}/paid")
-async def mark_all_paid(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+async def mark_all_paid(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
     run = await _run(db, period)
     if run.status != "final":
         raise HTTPException(status_code=409, detail="Finalise the payroll before marking people as paid.")
@@ -256,7 +256,7 @@ def _cell(c: DayMark) -> dict:
 
 @router.patch("/periods/{period}/timesheet")
 async def mark_timesheet(period: str, body: TimesheetIn, db: AsyncSession = Depends(get_db),
-                         _: User = Depends(require_director)):
+                         _: User = Depends(require_secretary)):
     await _draft(db, period)
     last = len(timesheet.days_in(period))
     # Locked while merging, so two quick saves can't overwrite each other.
@@ -283,7 +283,7 @@ async def mark_timesheet(period: str, body: TimesheetIn, db: AsyncSession = Depe
 
 @router.delete("/periods/{period}/timesheet")
 async def clear_timesheet(period: str, entry_id: Optional[str] = Query(None, max_length=40),
-                          db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+                          db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
     """Wipes the timesheet (everyone's, or one person's when entry_id is given) so it
     can be filled in again. The pay itself - days, rates, deductions - is not touched."""
     await _draft(db, period)
@@ -309,7 +309,7 @@ class HoursRule(BaseModel):
 
 @router.patch("/periods/{period}/timesheet/rules")
 async def set_hours_rule(period: str, body: HoursRule, db: AsyncSession = Depends(get_db),
-                         _: User = Depends(require_director)):
+                         _: User = Depends(require_secretary)):
     run = await _draft(db, period)
     run.day_hours, run.break_hours = body.day_hours, body.break_hours
     await db.commit()
@@ -317,7 +317,7 @@ async def set_hours_rule(period: str, body: HoursRule, db: AsyncSession = Depend
 
 
 @router.post("/periods/{period}/timesheet/apply")
-async def apply_timesheet(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+async def apply_timesheet(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
     """Works out the pay from the timesheet: days, Sundays, extra hours and leave
     are taken from it for everyone who has anything marked."""
     run = await _draft(db, period)
@@ -398,7 +398,7 @@ class EntryUpdate(Figures):
 
 
 @router.patch("/entries/{entry_id}")
-async def update_entry(entry_id: str, body: EntryUpdate, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+async def update_entry(entry_id: str, body: EntryUpdate, db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
     e = await _entry_or_404(db, entry_id)
     sent = body.model_dump(exclude_unset=True)
     # A finalised payroll is locked; recording that someone was paid is not a change to it.
@@ -434,7 +434,7 @@ class NewPerson(Figures):
 
 
 @router.post("/employees", status_code=201)
-async def add_person(body: NewPerson, db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+async def add_person(body: NewPerson, db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
     """Adds someone to a draft. A name already on the staff list is reused, so
     putting a removed person back doesn't create a second one."""
     await _draft(db, body.period)
@@ -470,7 +470,7 @@ async def add_person(body: NewPerson, db: AsyncSession = Depends(get_db), _: Use
 
 @router.delete("/entries/{entry_id}", status_code=204)
 async def remove_from_month(entry_id: str, leaver: bool = Query(False), db: AsyncSession = Depends(get_db),
-                            _: User = Depends(require_director)):
+                            _: User = Depends(require_secretary)):
     """Takes one person off a draft. With leaver=true they have also left the
     company, so later payrolls don't include them. Their history stays."""
     e = await _entry_or_404(db, entry_id)

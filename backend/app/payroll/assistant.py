@@ -49,10 +49,10 @@ async def _user(db: AsyncSession, user_id: Optional[str]) -> Optional[User]:
 
 
 def _can_edit(user: Optional[User]) -> bool:
-    return bool(user and user.role in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR))
+    return bool(user and user.role in (UserRole.SUPER_ADMIN, UserRole.DIRECTOR, UserRole.SECRETARY))
 
 
-NOT_ALLOWED = {"error": "Only a director or the administrator can create or change a payroll."}
+NOT_ALLOWED = {"error": "Only a secretary, director or the administrator can create or change a payroll."}
 
 
 def _link(period: str) -> str:
@@ -204,7 +204,7 @@ SCHEMAS = [
     _tool("get_payroll", "One month's payroll: each person's days, leave days, deductions and take-home pay.",
           {"month": _MONTH}),
     _tool("create_payroll", "Create (produce / prepare / make) a new draft payroll for a month with everyone on the "
-          "staff list. Directors and the administrator only. Do it as soon as the user asks.",
+          "staff list. Secretaries, directors and the administrator. Do it as soon as the user asks.",
           {"month": {"type": "string", "description": "Month to create. Omit for the current month."}}),
     _tool("set_payroll_person", "Fill in or change one person's line on a draft payroll. Amounts are whole KSh. "
           "Pass EVERY figure the user gave, and nothing they didn't. Example: '22 days, 1 Sunday, 4 hours, "

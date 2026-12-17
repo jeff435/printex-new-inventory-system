@@ -74,7 +74,7 @@ export default function PayrollPage() {
         <div className="payroll-dark mx-auto max-w-[1200px] space-y-3 rounded-[28px] bg-[#0b0b0c] p-3 text-white sm:p-6" data-testid="payroll">
             {current ? (
                 <OpenPayroll key={current.period} saved={current} data={data} canEdit={canEdit} startView={startView} onBack={() => show(null)} onMoved={show}
-                    onDelete={() => askDelete(current)} refresh={refresh} />
+                    onDelete={() => askDelete(current)} refresh={refresh} onNew={() => setCreating(nextFreeMonth(current.period, data.payrolls.map((p) => p.period)))} />
             ) : (
                 <SavedList payrolls={data.payrolls} canEdit={canEdit} onOpen={show} onDelete={askDelete} onNew={setCreating} />
             )}
@@ -82,6 +82,14 @@ export default function PayrollPage() {
                 onDone={(p) => { setCreating(null); refresh(); show(p); }} />}
         </div>
     );
+}
+
+/** The first month after `from` that has no payroll yet, as YYYY-MM. */
+function nextFreeMonth(from: string, taken: string[]): string {
+    const [y, m] = from.split("-").map(Number);
+    const d = new Date(y, m - 1, 1);
+    do { d.setMonth(d.getMonth() + 1); } while (taken.includes(monthKey(d)));
+    return monthKey(d);
 }
 
 function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
@@ -129,7 +137,7 @@ function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
                                 <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                                     <button type="button" onClick={() => onOpen(s.period)} className={mint}>Open <ChevronRight size={15} /></button>
                                     <button type="button" onClick={() => onOpen(s.period, "timesheet")} aria-label={`${monthName(s.period)} timesheet`} className={pill}><CalendarCheck2 size={14} /> Timesheet</button>
-                                    {canEdit && <button type="button" onClick={() => onDelete(s)} aria-label={`Delete ${monthName(s.period)} payroll`} className={pill}><Trash2 size={14} /></button>}
+                                    {canEdit && <button type="button" onClick={() => onDelete(s)} aria-label={`Delete ${monthName(s.period)} payroll`} className={`${pill} !border-[#ff7a6b]/40 !text-[#ff7a6b]`}><Trash2 size={14} /> Delete</button>}
                                 </div>
                             </li>
                         ))}
@@ -153,9 +161,9 @@ const summary = (r: Row) => {
     return parts.join(" · ");
 };
 
-function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelete, refresh }: {
+function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelete, refresh, onNew }: {
     saved: Saved; data: Payroll; canEdit: boolean; startView: View; onBack: () => void; onMoved: (p: string) => void;
-    onDelete: () => void; refresh: () => Promise<unknown>;
+    onDelete: () => void; refresh: () => Promise<unknown>; onNew: () => void;
 }) {
     const month = saved.period;
     const { rows, totals } = data;
@@ -207,7 +215,10 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
 
     return (
         <>
-            <button type="button" onClick={onBack} className="flex items-center gap-1.5 text-sm font-semibold text-white/60 hover:text-white"><ArrowLeft size={15} /> All payrolls</button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <button type="button" onClick={onBack} className="flex items-center gap-1.5 text-sm font-semibold text-white/60 hover:text-white"><ArrowLeft size={15} /> All payrolls</button>
+                {canEdit && <button type="button" onClick={onNew} className={pill} data-testid="new-payroll-next"><Plus size={13} /> New payroll for another month</button>}
+            </div>
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold sm:text-[28px]">{monthName(month)} <StatusChip status={saved.status} /></h1>
@@ -368,11 +379,45 @@ function NewPayroll({ month, taken, onClose, onDone }: { month: string; taken: s
         onSuccess: () => { toast.success(`${monthName(value)} payroll saved as a draft`); onDone(value); },
         onError: (e) => toast.error(errorText(e)),
     });
+    // Month and year are picked from lists (a month box does not work in every browser).
+    const [year, mon] = value.split("-");
+    const thisYear = new Date().getFullYear();
+    const years = Array.from(new Set([...Array.from({ length: 6 }, (_, i) => thisYear - 1 + i), Number(year) || thisYear])).sort();
+    const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const setPart = (y: string, m: string) => setValue(`${y}-${m}`);
+    // The next twelve months, to pick in one tap.
+    const upcoming = Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + i); return monthKey(d); });
     return (
         <Sheet title="New payroll" onClose={onClose}>
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (value && !exists) create.mutate(); }}>
-                <Field label="Which month is it for?"><input type="month" value={value} onChange={(e) => setValue(e.target.value)} required className={field} /></Field>
-                <p className="text-sm text-white/60">It is saved straight away as a draft with everyone on your staff list. Nothing is final until you press Finalise.</p>
+                <div className="grid grid-cols-2 gap-3">
+                    <Field label="Month">
+                        <select value={mon} onChange={(e) => setPart(year, e.target.value)} className={field}>
+                            {MONTHS.map((m, i) => <option key={m} value={String(i + 1).padStart(2, "0")}>{m}{taken.includes(`${year}-${String(i + 1).padStart(2, "0")}`) ? " (created)" : ""}</option>)}
+                        </select>
+                    </Field>
+                    <Field label="Year">
+                        <select value={year} onChange={(e) => setPart(e.target.value, mon)} className={field}>
+                            {years.map((y) => <option key={y} value={String(y)}>{y}</option>)}
+                        </select>
+                    </Field>
+                </div>
+                <div>
+                    <p className="mb-1.5 text-[11px] text-white/55">Or tap a month</p>
+                    <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+                        {upcoming.map((p) => {
+                            const done = taken.includes(p);
+                            const on = p === value;
+                            return (
+                                <button key={p} type="button" onClick={() => setValue(p)} aria-pressed={on}
+                                    className={`min-h-[40px] rounded-xl border-2 px-1.5 py-1 text-[11px] font-semibold ${on ? "border-[#4ee6b0] bg-[#4ee6b0]/10" : "border-white/10 text-white/70"} ${done ? "opacity-60" : ""}`}>
+                                    {on ? "✓ " : ""}{monthName(p)}{done ? " (made)" : ""}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+                <p className="text-sm text-white/60">Create as many months as you need - December, then January, February and on. Each is saved straight away as its own draft with everyone on your staff list. Rates carry over from the month before. Nothing is final until you press Finalise.</p>
                 {exists && <p className="text-sm text-[#ffd479]">{monthName(value)} already has a payroll. Close this and open it from the list.</p>}
                 <button type="submit" disabled={create.isPending || !value || exists} className={`${mint} w-full`}>
                     {create.isPending && <Loader2 size={14} className="animate-spin" />} Create payroll

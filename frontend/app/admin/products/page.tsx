@@ -12,6 +12,9 @@ import {
 import Link from "next/link";
 import PartThumb, { imageItems, imageLabel } from "@/components/admin/PartThumb";
 import { kshFromUsd, useUsdRate } from "@/lib/usdRate";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
+import SelectionBanner from "@/components/admin/SelectionBanner";
+import { useLongPress } from "@/lib/useLongPress";
 
 const INK = "#14151a";
 const ACCENT = "#ff3d00";
@@ -264,6 +267,15 @@ function ProductsInner() {
     const [selected, setSelected] = useState<Record<string, any>>({});
     const [reviewOpen, setReviewOpen] = useState(false);
     const selectedList = Object.values(selected);
+    // Selection mode: switched on by a long press on a phone or tablet, by the
+    // "Select several parts" button, or by Ctrl/Shift-click on a computer. While
+    // it is on, tapping a part ticks it instead of opening it.
+    const [selectMode, setSelectMode] = useState(false);
+    const [askClear, setAskClear] = useState(false);
+    const selecting = selectMode || selectedList.length > 0;
+    const [isTouch, setIsTouch] = useState(false);
+    useEffect(() => { setIsTouch(window.matchMedia("(hover: none) and (pointer: coarse)").matches); }, []);
+    const press = useLongPress();
 
     const [search, setSearch] = useState(params.get("search") ?? "");
     const [debounced, setDebounced] = useState(search);
@@ -366,11 +378,29 @@ function ProductsInner() {
         addParts(selectedList.map((p) => ({ product_id: p.id, name: p.name, sku: p.sku, part_number: p.part_number, price_kes: p.price_kes })));
         toast.success(`${selectedList.length} part${selectedList.length === 1 ? "" : "s"} added — opening Proforma Invoice`);
         setSelected({});
+        setSelectMode(false);
         setReviewOpen(false);
         router.push("/admin/proforma-invoices?fromProducts=1");
     };
     const handleToggle = (p: any) =>
         toggleMutation.mutate({ id: p.id, status: p.status === "active" ? "inactive" : "active" });
+
+    // A long press starts selecting with that part ticked.
+    const startSelecting = (p: any) => { setSelectMode(true); if (!selected[p.id]) handleSelect(p); };
+    // A tap or click on a part: tick it while selecting, otherwise open it.
+    const tapPart = (p: any, e?: React.MouseEvent) => {
+        if (press.consumed()) return;
+        if (selecting) { handleSelect(p); return; }
+        if (e && (e.ctrlKey || e.metaKey || e.shiftKey)) { startSelecting(p); return; }
+        setOpenId(p.id);
+    };
+    const stopSelecting = () => { setSelected({}); setSelectMode(false); setAskClear(false); };
+    const rowRing = (p: any) => (selected[p.id] ? "outline outline-2 outline-green-500" : "");
+    const tick = (p: any) => (
+        <span aria-hidden className={`flex h-6 w-6 items-center justify-center rounded-md border-2 ${selected[p.id] ? "border-green-600 bg-green-600 text-white" : "border-[#c4c7cd] bg-white"}`}>
+            {selected[p.id] && <Check size={14} />}
+        </span>
+    );
 
     const filtersActive = !!(debounced || stock !== "all" || statusFilter !== "all" || categoryId);
 
@@ -443,11 +473,22 @@ function ProductsInner() {
                 )}
             </div>
 
-            <div className="flex items-center justify-between px-1 text-xs text-[#6b7078]">
+            {selecting && (
+                <SelectionBanner count={selectedList.length} touch={isTouch} onReview={() => setReviewOpen(true)}
+                    onDone={() => (selectedList.length > 0 ? setAskClear(true) : stopSelecting())} />
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#6b7078]">
                 <span>
                     {data ? `${data.total.toLocaleString()} part${data.total === 1 ? "" : "s"}` : "Loading…"}
                     {isFetching && !isLoading ? " · updating…" : ""}
+                    {!selecting && <span className="ml-2 text-[#8b8f97]">{isTouch ? "Press and hold a part to select several." : "Tick the boxes, or press Select several, to pick many parts for one invoice."}</span>}
                 </span>
+                {!selecting && canManage && products.length > 0 && (
+                    <button type="button" onClick={() => setSelectMode(true)} className="flex min-h-[36px] items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-semibold text-[#14151a] ring-1 ring-[#e6e8eb] hover:ring-[#14151a]/30">
+                        <Check size={13} /> Select several parts
+                    </button>
+                )}
                 {filtersActive && (
                     <button
                         onClick={() => { setSearch(""); setStock("all"); setStatusFilter("all"); setCategoryId(""); setPage(1); }}
@@ -476,11 +517,13 @@ function ProductsInner() {
             ) : view === "grid" ? (
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
                     {products.map((p) => (
-                        <div key={p.id} className="group relative overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-black/5 transition hover:-translate-y-0.5 hover:shadow-lg">
-                            <button onClick={() => setOpenId(p.id)} className="block w-full text-left">
+                        <div key={p.id} {...press.bind(() => startSelecting(p))}
+                            className={`group relative select-none overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-black/5 transition [-webkit-touch-callout:none] hover:-translate-y-0.5 hover:shadow-lg ${rowRing(p)}`}>
+                            <button onClick={(e) => tapPart(p, e)} className="block w-full text-left">
                                 <div className="relative">
                                     <TiltImage src={p.thumbnail_url} alt={p.name} variant={p.id} className="aspect-square w-full bg-[#f1f2f4]" />
                                     <div className="absolute left-2.5 top-2.5"><StockBadge status={p.stock_status} qty={p.quantity_on_hand} /></div>
+                                    {selecting && <div className="absolute right-2.5 top-2.5">{tick(p)}</div>}
                                     <span className="absolute bottom-2.5 left-2.5 max-w-[85%] truncate rounded-lg bg-black/70 px-2 py-1 font-mono text-[11px] font-semibold text-white backdrop-blur">
                                         {p.part_number || p.sku}
                                     </span>
@@ -514,8 +557,10 @@ function ProductsInner() {
                 <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-black/5">
                     <ul className="divide-y divide-[#eef0f2]">
                         {products.map((p) => (
-                            <li key={p.id} className="flex items-center gap-3 px-3 py-2.5 hover:bg-[#fafafa] sm:px-4">
-                                <button onClick={() => setOpenId(p.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                            <li key={p.id} {...press.bind(() => startSelecting(p))}
+                                className={`flex select-none items-center gap-3 px-3 py-2.5 [-webkit-touch-callout:none] hover:bg-[#fafafa] sm:px-4 ${selected[p.id] ? "bg-green-50" : ""}`}>
+                                {selecting && tick(p)}
+                                <button onClick={(e) => tapPart(p, e)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                                     <PartThumb src={p.thumbnail_url} alt={p.name} className="h-12 w-12 rounded-2xl" />
                                     <span className="min-w-0">
                                         <span className="block truncate text-sm font-semibold text-[#14151a]">{p.name}</span>
@@ -571,13 +616,18 @@ function ProductsInner() {
                             {selectedList.length} part{selectedList.length === 1 ? "" : "s"} selected
                             <span className="ml-1 hidden font-normal text-white/60 sm:inline">— keep choosing, or review</span>
                         </p>
-                        <button onClick={() => setSelected({})} className="rounded-full px-3 py-2 text-xs font-semibold text-white/70 hover:text-white">Clear</button>
+                        <button onClick={() => setAskClear(true)} className="rounded-full px-3 py-2 text-xs font-semibold text-white/70 hover:text-white">Clear</button>
                         <button onClick={() => setReviewOpen(true)} className="rounded-full px-4 py-2 text-sm font-semibold text-white" style={{ background: ACCENT }}>
                             Review &amp; create
                         </button>
                     </div>
                 </div>
             )}
+
+            <ConfirmDialog open={askClear} tone="danger" title="Clear your chosen parts?"
+                confirmLabel="Yes, clear them" onConfirm={stopSelecting} onCancel={() => setAskClear(false)}>
+                {selectedList.length} chosen part{selectedList.length === 1 ? "" : "s"} will be dropped and no invoice is made. You can start choosing again at any time.
+            </ConfirmDialog>
 
             {/* "Are you satisfied?" review — glass window listing every chosen part */}
             {reviewOpen && selectedList.length > 0 && (

@@ -11,8 +11,9 @@ import { kshFromUsd, useUsdRate } from "@/lib/usdRate";
 import { useTheme } from "@/lib/theme";
 import {
     Plus, X, FileText, Wrench, Package, BadgeCheck, Trash2, ChevronDown, ChevronUp,
-    Search, Download, Printer, FileSpreadsheet, Pencil, CalendarDays, Archive, ChevronLeft, ChevronRight, Wallet, Check,
+    Search, Download, Printer, FileSpreadsheet, Pencil, CalendarDays, Archive, ChevronLeft, ChevronRight, Wallet, Check, RotateCcw,
 } from "lucide-react";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, PieChart, Pie } from "recharts";
 
 const inp = "w-full px-3 py-2 text-sm bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400 text-gray-800 placeholder:text-gray-400";
@@ -924,6 +925,15 @@ export default function ProformaInvoicesPage() {
     const [addServiceOpen, setAddServiceOpen] = useState(false);
     const [payInv, setPayInv] = useState<any | null>(null); // invoice being marked paid
     const [pendingInv, setPendingInv] = useState<any | null>(null); // invoice a deposit is being recorded on
+    // Anything that is easy to press by mistake asks "are you sure?" first.
+    type Ask =
+        | { kind: "release" }
+        | { kind: "payment"; payment: any }
+        | { kind: "paid"; payment: any }
+        | { kind: "status"; inv: any; status: string }
+        | { kind: "redo"; inv: any }
+        | { kind: "delete"; inv: any };
+    const [ask, setAsk] = useState<Ask | null>(null);
 
     const [form, setForm] = useState({
         pi_number: "", customer_name: "", customer_phone: "", customer_email: "", customer_address: "",
@@ -1790,9 +1800,9 @@ export default function ProformaInvoicesPage() {
                                                 <select
                                                     value={inv.status}
                                                     onChange={(e) => {
-                                                        // Paid asks how/when the customer paid first.
+                                                        // Paid asks how/when the customer paid first; anything else asks "are you sure?".
                                                         if (e.target.value === "paid") setPayInv(inv);
-                                                        else statusMutation.mutate({ id: inv.id, status: e.target.value });
+                                                        else setAsk({ kind: "status", inv, status: e.target.value });
                                                     }}
                                                     className={`${inp} w-auto py-1.5`}
                                                 >
@@ -1802,10 +1812,17 @@ export default function ProformaInvoicesPage() {
                                                         </option>
                                                     ))}
                                                 </select>
+                                                {["sent", "accepted", "paid"].includes(inv.status) && (
+                                                    <button type="button" onClick={() => setAsk({ kind: "redo", inv })} data-testid="redo-invoice"
+                                                        title="Made a mistake? Put the parts back and turn this into a draft you can change"
+                                                        className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100">
+                                                        <RotateCcw size={13} /> Redo this invoice
+                                                    </button>
+                                                )}
                                                 {inv.status === "draft" && (
                                                     <button
                                                         type="button"
-                                                        onClick={() => { if (window.confirm(`Delete draft ${inv.pi_number}? This cannot be undone.`)) deleteMutation.mutate(inv.id); }}
+                                                        onClick={() => setAsk({ kind: "delete", inv })}
                                                         disabled={deleteMutation.isPending}
                                                         aria-label={`Delete draft ${inv.pi_number}`}
                                                         className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 disabled:opacity-40 sm:h-auto sm:w-auto sm:bg-transparent sm:p-2 sm:text-gray-400 sm:hover:text-red-500"
@@ -1840,15 +1857,57 @@ export default function ProformaInvoicesPage() {
                 inv={pendingInv}
                 busy={paymentMutation.isPending || releaseMutation.isPending}
                 onClose={() => setPendingInv(null)}
-                onConfirm={(payment) => paymentMutation.mutate({ id: pendingInv.id, payment })}
-                onRelease={() => releaseMutation.mutate(pendingInv.id)}
+                onConfirm={(payment) => setAsk({ kind: "payment", payment })}
+                onRelease={() => setAsk({ kind: "release" })}
             />
             <MarkPaidModal
                 inv={payInv}
                 busy={statusMutation.isPending}
                 onClose={() => setPayInv(null)}
-                onConfirm={(payment) => statusMutation.mutate({ id: payInv.id, status: "paid", payment })}
+                onConfirm={(payment) => setAsk({ kind: "paid", payment })}
             />
+            {(() => {
+                // One "Are you sure?" window for every action that is easy to press by mistake.
+                if (!ask) return null;
+                const busy = paymentMutation.isPending || releaseMutation.isPending || statusMutation.isPending || deleteMutation.isPending;
+                const close = () => setAsk(null);
+                const stockNote = "Parts already taken off the shelf for it are put back.";
+                let title = ""; let body: React.ReactNode = null; let yes = "Yes, continue"; let danger = false; let go: () => void = close;
+                if (ask.kind === "release" && pendingInv) {
+                    title = "Release the parts with nothing paid?";
+                    body = <>The parts on {pendingInv.pi_number} come off the shelf now, and the whole {kes(pendingInv.balance_kes ?? pendingInv.total_kes)} becomes a debt for {pendingInv.customer_name}. If this was a mistake or a test, press <b>Redo this invoice</b> afterwards to put the parts back.</>;
+                    yes = "Yes, release the parts";
+                    go = () => { releaseMutation.mutate(pendingInv.id); close(); };
+                } else if (ask.kind === "payment" && pendingInv) {
+                    title = "Record this pending payment?";
+                    const left = Math.max((pendingInv.balance_kes ?? pendingInv.total_kes) - ask.payment.amount_kes, 0);
+                    body = <>{kes(ask.payment.amount_kes)} received on {pendingInv.pi_number}. The parts come off the shelf now{left > 0 ? <> and {kes(left)} stays as a debt for {pendingInv.customer_name}</> : <> and the invoice is marked fully paid</>}.</>;
+                    yes = "Yes, record it";
+                    go = () => { paymentMutation.mutate({ id: pendingInv.id, payment: ask.payment }); close(); };
+                } else if (ask.kind === "paid" && payInv) {
+                    title = `Mark ${payInv.pi_number} as fully paid?`;
+                    body = <>{payInv.customer_name} has paid {kes(payInv.balance_kes ?? payInv.total_kes)} in full. The parts come off the shelf (if they have not already) and nothing is left owing.</>;
+                    yes = "Yes, mark as paid";
+                    go = () => { statusMutation.mutate({ id: payInv.id, status: "paid", payment: ask.payment }); close(); };
+                } else if (ask.kind === "status") {
+                    const back = ["draft", "void", "expired"].includes(ask.status);
+                    title = `Change ${ask.inv.pi_number} to "${ask.status}"?`;
+                    body = <>{back ? stockNote : "Stock does not change."}</>;
+                    danger = ask.status === "void";
+                    go = () => { statusMutation.mutate({ id: ask.inv.id, status: ask.status }); close(); };
+                } else if (ask.kind === "redo") {
+                    title = `Redo ${ask.inv.pi_number}?`;
+                    body = <>It goes back to a draft you can change. {stockNote} Payments already recorded stay on file, and you send it again when it is right.</>;
+                    yes = "Yes, redo it";
+                    go = () => { statusMutation.mutate({ id: ask.inv.id, status: "draft" }); close(); };
+                } else if (ask.kind === "delete") {
+                    title = `Delete draft ${ask.inv.pi_number}?`;
+                    body = <>This cannot be undone.</>;
+                    yes = "Yes, delete it"; danger = true;
+                    go = () => { deleteMutation.mutate(ask.inv.id); close(); };
+                } else return null;
+                return <ConfirmDialog open title={title} confirmLabel={yes} tone={danger ? "danger" : "default"} busy={busy} onConfirm={go} onCancel={close}>{body}</ConfirmDialog>;
+            })()}
         </div>
     );
 }

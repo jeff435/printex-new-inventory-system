@@ -3,7 +3,11 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { api, inventoryPdfBlob } from "@/lib/api";
 import SharePdfButton from "@/components/admin/SharePdfButton";
-import { useAdminBranchStore, useAuthStore } from "@/stores";
+import { useRouter } from "next/navigation";
+import { useAdminBranchStore, useAuthStore, usePendingPiStore } from "@/stores";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
+import SelectionBanner from "@/components/admin/SelectionBanner";
+import { useLongPress } from "@/lib/useLongPress";
 import toast from "react-hot-toast";
 import PartThumb from "@/components/admin/PartThumb";
 import InventoryAnalytics from "@/components/admin/InventoryAnalytics";
@@ -162,6 +166,20 @@ export default function AdminInventoryPage() {
     const showUsd = role === "super_admin" || role === "director";           // stock-value totals
     const showPartUsd = showUsd || role === "secretary";                       // each part's buying price
     const usdRate = useUsdRate(showPartUsd);
+    const router = useRouter();
+    const { addParts } = usePendingPiStore();
+    // Picking parts for a proforma invoice (same as the Parts catalogue): a long
+    // press on a phone, Ctrl/Shift-click or "Select several parts" on a computer.
+    // Chosen parts are collected, then added to a new invoice after a yes / no.
+    const [picked, setPicked] = useState<Record<string, any>>({});
+    const [pickMode, setPickMode] = useState(false);
+    const [askCreate, setAskCreate] = useState(false);
+    const [askDrop, setAskDrop] = useState(false);
+    const pickedList = Object.values(picked);
+    const picking = pickMode || pickedList.length > 0;
+    const [isTouch, setIsTouch] = useState(false);
+    useEffect(() => { setIsTouch(window.matchMedia("(hover: none) and (pointer: coarse)").matches); }, []);
+    const press = useLongPress();
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState("all");
     // "" = every category, "A".."Z" = one register category, "other" = older price-list parts.
@@ -381,8 +399,42 @@ export default function AdminInventoryPage() {
         }
     };
 
+    const togglePick = (item: any) => {
+        const p = item.product;
+        if (!p) return;
+        setPicked((prev) => {
+            if (prev[p.id]) { const { [p.id]: _gone, ...rest } = prev; return rest; }
+            return { ...prev, [p.id]: { id: p.id, name: p.name, sku: p.sku, part_number: p.part_number, price_kes: p.price_kes } };
+        });
+    };
+    const startPicking = (item: any) => { setPickMode(true); if (item.product && !picked[item.product.id]) togglePick(item); };
+    const stopPicking = () => { setPicked({}); setPickMode(false); setAskDrop(false); };
+    const confirmPicked = () => {
+        if (pickedList.length === 0) return;
+        addParts(pickedList.map((p) => ({ product_id: p.id, name: p.name, sku: p.sku, part_number: p.part_number, price_kes: p.price_kes })));
+        toast.success(`${pickedList.length} part${pickedList.length === 1 ? "" : "s"} added - opening Proforma Invoice`);
+        setPicked({}); setPickMode(false); setAskCreate(false);
+        router.push("/admin/proforma-invoices?fromProducts=1");
+    };
+    const canPick = role === "super_admin" || role === "director" || role === "secretary";
+
     return (
         <div className="space-y-4">
+            {picking && (
+                <SelectionBanner count={pickedList.length} touch={isTouch} onReview={() => setAskCreate(true)}
+                    onDone={() => (pickedList.length > 0 ? setAskDrop(true) : stopPicking())} />
+            )}
+            <ConfirmDialog open={askCreate} title="Create a proforma invoice with these parts?" confirmLabel="Yes, create the invoice"
+                onConfirm={confirmPicked} onCancel={() => setAskCreate(false)}>
+                <ul className="max-h-48 list-disc space-y-0.5 overflow-y-auto pl-4">
+                    {pickedList.map((p) => <li key={p.id}>{p.name}</li>)}
+                </ul>
+                <p className="mt-2">They are added as lines on a new invoice. Nothing is saved or taken off the shelf until you save and mark it.</p>
+            </ConfirmDialog>
+            <ConfirmDialog open={askDrop} tone="danger" title="Drop your chosen parts?" confirmLabel="Yes, drop them"
+                onConfirm={stopPicking} onCancel={() => setAskDrop(false)}>
+                {pickedList.length} chosen part{pickedList.length === 1 ? "" : "s"} will be dropped and no invoice is made.
+            </ConfirmDialog>
             {/* Print-only heading */}
             <div className="hidden print:block mb-2">
                 <h1 className="text-xl font-bold text-gray-900">Printex Inventory Report</h1>
@@ -502,6 +554,15 @@ export default function AdminInventoryPage() {
                 </div>
             )}
 
+            {!picking && canPick && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-gray-500 print:hidden">
+                    <span>{isTouch ? "Press and hold a part to select several for one invoice." : "Select several parts to put on one proforma invoice."}</span>
+                    <button type="button" onClick={() => setPickMode(true)} className="flex min-h-[36px] items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-semibold text-gray-900 ring-1 ring-gray-200 hover:ring-gray-400">
+                        <Check size={13} /> Select several parts
+                    </button>
+                </div>
+            )}
+
             {/* Table */}
             {isLoading || !restored ? (
                 <div className="space-y-2">
@@ -551,9 +612,23 @@ export default function AdminInventoryPage() {
                                                 </td>
                                             </tr>
                                         )}
-                                        <tr className={`transition-colors ${!serverIds.has(item.id) ? "bg-amber-50/70" : "hover:bg-blue-50/40"}`}>
+                                        <tr {...(canPick ? press.bind(() => startPicking(item)) : {})}
+                                            onClick={(e) => {
+                                                if (!canPick) return;
+                                                // Typing a quantity or pressing + / - is not choosing the part.
+                                                if ((e.target as HTMLElement).closest("input,button,select,textarea,a")) return;
+                                                if (press.consumed()) return;
+                                                if (picking) togglePick(item);
+                                                else if (e.ctrlKey || e.metaKey || e.shiftKey) startPicking(item);
+                                            }}
+                                            className={`transition-colors [-webkit-touch-callout:none] ${picked[item.product?.id] ? "bg-green-50" : !serverIds.has(item.id) ? "bg-amber-50/70" : "hover:bg-blue-50/40"}`}>
                                             <td className="px-4 py-3">
                                                 <div className="flex items-center gap-3">
+                                                    {picking && (
+                                                        <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 ${picked[item.product?.id] ? "border-green-600 bg-green-600 text-white" : "border-gray-300 bg-white"}`}>
+                                                            {picked[item.product?.id] && <Check size={14} />}
+                                                        </span>
+                                                    )}
                                                     <PartThumb src={item.product?.thumbnail_url} alt={item.product?.name ?? "Part"} className="h-11 w-11 rounded-xl" />
                                                     <div className="min-w-0">
                                                         <p className="font-medium text-gray-900 line-clamp-1">{item.product?.name}</p>

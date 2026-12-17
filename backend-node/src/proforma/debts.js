@@ -111,6 +111,10 @@ async function buildDebts() {
     co.invoices.push({
       id: inv.id, pi_number: inv.pi_number, date, status: inv.status, total_kes: inv.total_kes, paid_kes: paid,
       balance_kes: balance,
+      // The payments actually recorded on this invoice (so a wrong amount can be corrected).
+      payments: inv.payments.map((p) => ({
+        id: p.id, amount_kes: p.amount_kes, paid_on: dateOnly(p.paid_on), method: p.method, reference: p.reference, note: p.note,
+      })),
       parts_kes: inv.items.reduce((n, it) => n + ((it.kind || 'PART') === 'PART' ? it.line_total_kes : 0), 0),
       services_kes: inv.items.reduce((n, it) => n + (it.kind === 'SERVICE' ? it.line_total_kes : 0), 0),
       days_outstanding: date ? daysBetween(date, today) : null,

@@ -194,6 +194,133 @@ function RecordPaymentModal({ inv, company, onClose }: { inv: any | null; compan
     );
 }
 
+// ── Correct a payment that was typed wrongly (e.g. 5,000 instead of 50,000) ─
+// Any staff member can. Only the payment changes: the invoice follows the new figures
+// (paid in full / part paid) and no stock moves.
+function EditPaymentModal({ inv, company, firstId, onClose }: {
+    inv: any | null; company: string; firstId: string | null; onClose: () => void;
+}) {
+    const queryClient = useQueryClient();
+    const list: any[] = inv?.payments ?? [];
+    const init = list.find((p) => p.id === (firstId ?? (list.length === 1 ? list[0].id : null))) ?? null;
+    const [pickedId, setPickedId] = useState<string | null>(init?.id ?? null);
+    const [amount, setAmount] = useState(init ? (init.amount_kes / 100).toFixed(2) : "");
+    const [paidOn, setPaidOn] = useState<string>(init?.paid_on ?? todayISO());
+    const [method, setMethod] = useState<string>(init?.method ?? "");
+    const [reference, setReference] = useState<string>(init?.reference ?? "");
+    const [note, setNote] = useState<string>(init?.note ?? "");
+
+    const save = useMutation({
+        mutationFn: (payload: Record<string, unknown>) => proformaApi.editPayment(inv.id, pickedId as string, payload),
+        onSuccess: (res) => {
+            for (const key of ["debts", "proforma-invoices", "dashboard"]) queryClient.invalidateQueries({ queryKey: [key] });
+            toast.success(res.data?.status === "paid" ? "Payment corrected — the invoice is now paid in full" : "Payment corrected");
+            onClose();
+        },
+        onError: (e: any) => toast.error(errText(e, "Couldn't change that payment. Check the amount and try again.")),
+    });
+
+    if (!inv) return null;
+    const pay = list.find((p) => p.id === pickedId) ?? null;
+    const choose = (p: any) => {
+        setPickedId(p.id); setAmount((p.amount_kes / 100).toFixed(2)); setPaidOn(p.paid_on);
+        setMethod(p.method ?? ""); setReference(p.reference ?? ""); setNote(p.note ?? "");
+    };
+    const cents = Math.round((parseFloat(amount) || 0) * 100);
+    // What the other payments add up to, when we know every payment on this invoice.
+    const others: number | null = pay && !inv.partial ? list.filter((p) => p.id !== pay.id).reduce((n, p) => n + p.amount_kes, 0) : null;
+    const max = others !== null && inv.total_kes != null ? inv.total_kes - others : null;
+    const over = max !== null && cents > max;
+    const left = max !== null ? Math.max(max - cents, 0) : null;
+    const field = "w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400";
+    const why = !pay ? "" : cents <= 0 ? "Type the correct amount to continue."
+        : over ? `Lower the amount to ${kes(max as number)} or less to continue.` : !paidOn ? "Choose the date the money was paid to continue."
+        : cents === pay.amount_kes && paidOn === pay.paid_on && (method || null) === (pay.method ?? null)
+            && reference.trim() === (pay.reference ?? "") && note.trim() === (pay.note ?? "") ? "Change something to save." : "";
+
+    return (
+        <div className="fixed inset-0 z-[999] flex items-start justify-center bg-black/40 p-3 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="Correct a payment" data-testid="edit-payment-modal">
+            <div className="mt-10 flex max-h-[90vh] w-full max-w-md flex-col rounded-2xl bg-white shadow-2xl sm:mt-0">
+                <div className="flex flex-shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4">
+                    <h3 className="flex items-center gap-2 font-semibold text-gray-900"><Pencil size={16} /> Correct a payment — {inv.pi_number}</h3>
+                    <button onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X size={18} /></button>
+                </div>
+                <div className="space-y-4 overflow-y-auto p-5">
+                    <p className="text-sm font-semibold text-gray-900">{company}</p>
+                    {list.length > 1 && (
+                        <div>
+                            <p className="mb-1.5 text-xs font-medium text-gray-500">Which payment do you want to correct?</p>
+                            <div className="space-y-1.5" role="radiogroup" aria-label="Payments on this invoice">
+                                {list.map((p) => {
+                                    const on = p.id === pickedId;
+                                    return (
+                                        <button key={p.id} type="button" role="radio" aria-checked={on} onClick={() => choose(p)}
+                                            className={`relative flex w-full items-center justify-between rounded-xl border-2 px-3 py-2 text-left text-xs ${on ? "border-blue-600 bg-blue-50" : "border-gray-200 bg-white hover:border-gray-300"}`}>
+                                            <span>{on && <Check size={13} className="mr-1 inline text-blue-600" />}{niceDate(p.paid_on)}{p.method ? ` · ${PAY_METHODS.find(([v]) => v === p.method)?.[1] ?? p.method}` : ""}</span>
+                                            <b className="text-green-700">{kes(p.amount_kes)}</b>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+                    {!pay ? (
+                        <p className="py-4 text-center text-xs text-gray-500">Choose a payment above to correct it.</p>
+                    ) : (
+                        <>
+                            <div>
+                                <label className="mb-1 block text-xs font-medium text-gray-500">Correct amount (KSh) — it was recorded as {kes(pay.amount_kes)}</label>
+                                {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
+                                <input autoFocus type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={field} />
+                                {cents > 0 && !over && left !== null && inv.total_kes != null && (
+                                    <p className="mt-1.5 text-xs text-gray-600">
+                                        {left === 0 ? <b className="text-green-700">This clears the invoice — it will be marked paid.</b>
+                                            : <>Still not paid on this invoice after the correction: <b className="text-red-700">{kes(left)}</b></>}
+                                    </p>
+                                )}
+                                {over && <p className="mt-1.5 text-xs text-red-600">That is more than the {kes(max as number)} this payment can be. Payments cannot add up to more than the invoice total.</p>}
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="mb-1 block text-xs font-medium text-gray-500">Date paid</label>
+                                    <input type="date" value={paidOn} max={todayISO()} onChange={(e) => setPaidOn(e.target.value)} className={field} />
+                                </div>
+                                <div>
+                                    <label className="mb-1 block text-xs font-medium text-gray-500">Paid by</label>
+                                    <select value={method} onChange={(e) => setMethod(e.target.value)} className={field}>
+                                        <option value="">Not stated</option>
+                                        {PAY_METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-xs font-medium text-gray-500">Reference (M-Pesa code, cheque no., bank ref) — optional</label>
+                                <input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} className={field} />
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-xs font-medium text-gray-500">Note — optional</label>
+                                <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} className={field} />
+                            </div>
+                            <p className="text-xs text-gray-500">Only this payment changes. Stock is not touched, and the proforma invoice itself stays as it is.</p>
+                        </>
+                    )}
+                </div>
+                <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-2 border-t border-gray-100 px-5 py-3">
+                    {!save.isPending && pay && why && <p className="mr-auto text-xs text-gray-500" role="status">{why}</p>}
+                    <button onClick={onClose} className="px-3 py-2 text-sm text-gray-500 hover:text-gray-700">Cancel</button>
+                    <button
+                        disabled={save.isPending || !pay || !!why}
+                        onClick={() => save.mutate({ amount_kes: cents, paid_on: paidOn, method: method || null, reference: reference.trim() || null, note: note.trim() || null })}
+                        className="glass-btn flex items-center gap-1.5 px-4 py-2 text-sm disabled:opacity-40"
+                    >
+                        <Pencil size={14} /> {save.isPending ? "Saving…" : "Save correction"}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 // ── A cheque from a company when nobody knows which invoice it is for ───────
 function ChequeModal({ company, owed, onClose }: { company: string | null; owed: number; onClose: () => void }) {
     const queryClient = useQueryClient();
@@ -297,11 +424,13 @@ function ChequeModal({ company, owed, onClose }: { company: string | null; owed:
 }
 
 // ── Calendar of payments received ───────────────────────────────────────────
-function PaymentCalendar({ payments, unpaidDays, view, onView, filtered, onToggleFilter, onRemove }: {
+function PaymentCalendar({ payments, unpaidDays, view, onView, filtered, onToggleFilter, onRemove, onEdit }: {
     payments: any[]; unpaidDays: Record<string, number>;
     view: string; onView: (yyyyMm: string) => void; filtered: boolean; onToggleFilter: () => void;
     /** Given only to people allowed to remove a recorded payment (director, administrator). */
     onRemove?: (p: any) => void;
+    /** Open the correct-this-payment window (any staff member). */
+    onEdit?: (p: any) => void;
 }) {
     const year = Number(view.slice(0, 4));
     const month = Number(view.slice(5, 7)) - 1;
@@ -388,6 +517,13 @@ function PaymentCalendar({ payments, unpaidDays, view, onView, filtered, onToggl
                                     </span>
                                     <span className="flex items-center gap-2">
                                         <b className="text-green-600">{kes(p.amount_kes)}</b>
+                                        {onEdit && p.invoice_id && (
+                                            <button type="button" onClick={() => onEdit(p)} aria-label={`Correct the ${kes(p.amount_kes)} payment on ${p.pi_number}`}
+                                                title="Correct this payment (wrong amount or date)" data-testid="edit-payment"
+                                                className="inline-flex items-center gap-1 rounded-lg bg-blue-500/15 px-2 py-1 font-semibold text-blue-600 hover:bg-blue-500/25">
+                                                <Pencil size={12} /> Edit
+                                            </button>
+                                        )}
                                         {onRemove && p.invoice_id && (
                                             <button type="button" onClick={() => onRemove(p)} aria-label={`Remove the ${kes(p.amount_kes)} payment on ${p.pi_number}`}
                                                 title="Remove this payment (entered by mistake)" data-testid="remove-payment"
@@ -447,6 +583,18 @@ export default function DebtsPage() {
         onSuccess: () => { toast.success("Cheque removed"); setAskCheque(null); syncAll(); },
         onError: (e: any) => toast.error(errText(e, "Couldn't remove that cheque")),
     });
+    const [editing, setEditing] = useState<{ inv: any; company: string; firstId: string | null } | null>(null);
+    // From the calendar: use the invoice's full list of payments when it is still owing, otherwise just that payment.
+    const editFromCalendar = (p: any) => {
+        const card = (data?.companies ?? []).flatMap((c: any) => c.invoices).find((i: any) => i.id === p.invoice_id);
+        if (card) { setEditing({ inv: card, company: p.customer_name, firstId: p.id }); return; }
+        const total = (data?.settled ?? []).find((s: any) => s.id === p.invoice_id)?.total_kes;
+        setEditing({
+            inv: { id: p.invoice_id, pi_number: p.pi_number, total_kes: total, partial: true,
+                payments: [{ id: p.id, amount_kes: p.amount_kes, paid_on: p.paid_on, method: p.method, reference: p.reference, note: p.note }] },
+            company: p.customer_name, firstId: p.id,
+        });
+    };
     const [askPay, setAskPay] = useState<any | null>(null);
     const removePay = useMutation({
         mutationFn: (p: any) => proformaApi.removePayment(p.invoice_id, p.id),
@@ -879,7 +1027,7 @@ export default function DebtsPage() {
                     </Card>
 
                     <PaymentCalendar payments={paymentsAllTime} unpaidDays={unpaidDays} view={view} onView={setView}
-                        filtered={monthFilter} onToggleFilter={() => setMonthFilter((v) => !v)} onRemove={canDelete ? setAskPay : undefined} />
+                        filtered={monthFilter} onToggleFilter={() => setMonthFilter((v) => !v)} onRemove={canDelete ? setAskPay : undefined} onEdit={editFromCalendar} />
 
                     {allCompanies.length === 0 ? (
                         <Card className="py-14 text-center">
@@ -1165,7 +1313,14 @@ export default function DebtsPage() {
                                                             <td className="py-2 text-right">{inv.services_kes ? kes(inv.services_kes) : "—"}</td>
                                                             <td className="py-2 text-right">{kes(inv.total_kes)}</td>
                                                             <td className="py-2 text-right text-green-600">
-                                                                {inv.paid_kes ? kes(inv.paid_kes) : "—"}
+                                                                <span className="inline-flex items-center justify-end gap-1">
+                                                                    {inv.paid_kes ? kes(inv.paid_kes) : "—"}
+                                                                    {(inv.payments?.length ?? 0) > 0 && (
+                                                                        <button type="button" onClick={() => setEditing({ inv, company: co.customer_name, firstId: null })}
+                                                                            aria-label={`Correct a payment on ${inv.pi_number}`} title="Wrong amount? Correct a payment on this invoice" data-testid="edit-paid"
+                                                                            className="rounded-md p-1 text-[#6b7078] hover:bg-gray-500/15 hover:text-[#14151a]"><Pencil size={12} /></button>
+                                                                    )}
+                                                                </span>
                                                                 {inv.cheque_kes > 0 && <span className="block text-[10px] text-[#8b8f97]">incl. {kes(inv.cheque_kes)} cheque</span>}
                                                             </td>
                                                             <td className="py-2 text-right font-bold text-red-500">
@@ -1274,6 +1429,7 @@ export default function DebtsPage() {
             )}
 
             <RecordPaymentModal key={paying?.inv?.id ?? "none"} inv={paying?.inv ?? null} company={paying?.company ?? ""} onClose={() => setPaying(null)} />
+            <EditPaymentModal key={`${editing?.inv?.id ?? "none"}-${editing?.firstId ?? ""}`} inv={editing?.inv ?? null} company={editing?.company ?? ""} firstId={editing?.firstId ?? null} onClose={() => setEditing(null)} />
             <ChequeModal key={cheque?.company ?? "none"} company={cheque?.company ?? null} owed={cheque?.owed ?? 0} onClose={() => setCheque(null)} />
             <ConfirmDialog
                 open={!!askPay}

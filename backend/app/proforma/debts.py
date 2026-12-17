@@ -160,6 +160,9 @@ async def build_debts(db: AsyncSession) -> dict:
         entry["invoices"].append({
             "id": inv.id, "pi_number": inv.pi_number, "date": d.isoformat() if d else None,
             "status": status, "total_kes": inv.total_kes, "paid_kes": paid, "balance_kes": balance,
+            # The payments actually recorded on this invoice (so a wrong amount can be corrected).
+            "payments": [{"id": p.id, "amount_kes": p.amount_kes, "paid_on": p.paid_on.isoformat(), "method": p.method,
+                          "reference": p.reference, "note": p.note} for p in inv.payments],
             "parts_kes": sum(i.line_total_kes for i in inv.items if (i.kind or "PART") == "PART"),
             "services_kes": sum(i.line_total_kes for i in inv.items if i.kind == "SERVICE"),
             "days_outstanding": (today - d).days if d else None,

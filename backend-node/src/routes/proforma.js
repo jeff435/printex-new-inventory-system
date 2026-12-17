@@ -274,6 +274,56 @@ module.exports = (r) => {
     return service.serialize(await service.loadOne(t, inv.id));
   }));
 
+  // Correct a payment typed wrongly (amount, date, method, reference, note). Any staff
+  // member can. The invoice follows the new figures: payments that now reach the total make
+  // it paid, and a paid invoice whose payments now fall short goes back to sent.
+  // Stock is never touched - the parts were released when the payment was first recorded.
+  r.patch(`${P}/:id/payments/:paymentId`, 'secretary', async (req) => {
+    const body = v.body(req, {
+      amount_kes: v.int({ check: (x) => { if (x <= 0) throw new v.ValueError('The payment amount must be greater than zero'); return x; } }),
+      paid_on: v.opt(v.date()),
+      method: v.opt(v.str({
+        check: (x) => {
+          if (!x.trim()) return null;
+          const method = x.trim().toUpperCase();
+          if (!METHODS.includes(method)) throw new v.ValueError('Payment method must be CASH, MPESA, BANK, CHEQUE or OTHER');
+          return method;
+        },
+      })),
+      reference: v.opt(v.str()), note: v.opt(v.str()),
+    });
+    return db.tx(async (t) => {
+      await t.q('SELECT 1 FROM proforma_invoices WHERE id = $1 FOR UPDATE', [req.params.id]);
+      const inv = await service.loadOne(t, req.params.id);
+      if (!inv) throw notFound('Proforma invoice');
+      if (!['sent', 'accepted', 'paid'].includes(inv.status)) throw invalid('Payments can only be edited on a sent, accepted or paid proforma invoice');
+      const pay = inv.payments.find((p) => p.id === req.params.paymentId);
+      if (!pay) throw notFound('Payment');
+      const paidOn = body.paid_on || String(pay.paid_on).slice(0, 10);
+      if (paidOn > localToday()) throw invalid('The payment date cannot be in the future');
+      const others = inv.payments.filter((p) => p.id !== pay.id).reduce((n, p) => n + p.amount_kes, 0);
+      if (others + body.amount_kes > inv.total_kes) {
+        throw invalid(`That would make the payments more than the invoice total. The most this payment can be is KSh ${((inv.total_kes - others) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
+      }
+      const reference = (body.reference || '').trim() || null;
+      const completes = others + body.amount_kes === inv.total_kes;
+      await t.q(
+        'UPDATE proforma_payments SET amount_kes = $1, paid_on = $2, method = $3, reference = $4, note = $5, closes_invoice = $6, updated_at = now() WHERE id = $7',
+        [body.amount_kes, paidOn, body.method || null, reference, (body.note || '').trim() || null, completes, pay.id],
+      );
+      const row = await t.get('proforma_invoices', inv.id);
+      if (completes) {
+        const latest = [...inv.payments.filter((p) => p.id !== pay.id).map((p) => String(p.paid_on).slice(0, 10)), paidOn].sort().pop();
+        await t.update('proforma_invoices', row, {
+          status: 'paid', paid_on: latest, payment_method: body.method || null, payment_reference: reference, paid_by_id: req.user.id,
+        });
+      } else if (inv.status === 'paid') {
+        await t.update('proforma_invoices', row, { status: 'sent', paid_on: null, payment_method: null, payment_reference: null, paid_by_id: null });
+      }
+      return service.serialize(await service.loadOne(t, inv.id));
+    });
+  });
+
   // Remove a payment entered by mistake - directors and the administrator only.
   // An invoice that had been marked paid goes back to sent (the balance is owed
   // again). Stock is not touched (Redo this invoice does that).

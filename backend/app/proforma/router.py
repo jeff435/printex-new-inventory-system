@@ -627,6 +627,63 @@ async def release_parts_on_credit(
     return _serialize(result.scalar_one())
 
 
+@router.patch("/{pi_id}/payments/{payment_id}", response_model=ProformaInvoiceOut)
+async def edit_proforma_payment(
+    pi_id: str,
+    payment_id: str,
+    body: ProformaPaymentCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_secretary),
+):
+    """Correct a payment that was typed wrongly (say 5,000 instead of 50,000):
+    its amount, date, method, reference or note. Any staff member can do this.
+    The invoice follows the new figures: payments that now reach the total make it
+    PAID, and a PAID invoice whose payments now fall short goes back to SENT.
+    Stock is never touched - parts were released when the payment was first recorded."""
+    result = await db.execute(_load_query().where(ProformaInvoice.id == pi_id))
+    inv = result.scalar_one_or_none()
+    if not inv:
+        raise NotFoundError("Proforma invoice")
+    if inv.status not in (ProformaStatus.SENT, ProformaStatus.ACCEPTED, ProformaStatus.PAID):
+        raise ValidationError("Payments can only be edited on a sent, accepted or paid proforma invoice")
+    pay = next((p for p in inv.payments if p.id == payment_id), None)
+    if not pay:
+        raise NotFoundError("Payment")
+    paid_on = body.paid_on or pay.paid_on
+    if paid_on > date.today():
+        raise ValidationError("The payment date cannot be in the future")
+    others = sum(p.amount_kes for p in inv.payments if p.id != payment_id)
+    if others + body.amount_kes > inv.total_kes:
+        raise ValidationError(
+            f"That would make the payments more than the invoice total. The most this payment can be is KSh {(inv.total_kes - others) / 100:,.2f}")
+
+    pay.amount_kes = body.amount_kes
+    pay.paid_on = paid_on
+    pay.method = body.method
+    pay.reference = (body.reference or "").strip() or None
+    pay.note = (body.note or "").strip() or None
+    if others + body.amount_kes == inv.total_kes:
+        pay.closes_invoice = True
+        if inv.status != ProformaStatus.PAID:
+            inv.status = ProformaStatus.PAID
+        inv.paid_on = max(p.paid_on for p in inv.payments)
+        inv.payment_method = pay.method
+        inv.payment_reference = pay.reference
+        inv.paid_by_id = current_user.id
+    else:
+        pay.closes_invoice = False
+        if inv.status == ProformaStatus.PAID:
+            inv.status = ProformaStatus.SENT
+            inv.paid_on = None
+            inv.payment_method = None
+            inv.payment_reference = None
+            inv.paid_by_id = None
+    await db.commit()
+
+    result = await db.execute(_load_query().where(ProformaInvoice.id == inv.id))
+    return _serialize(result.scalar_one())
+
+
 @router.delete("/{pi_id}/payments/{payment_id}", response_model=ProformaInvoiceOut)
 async def delete_proforma_payment(
     pi_id: str,

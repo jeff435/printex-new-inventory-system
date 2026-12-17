@@ -218,6 +218,9 @@ export const proformaApi = {
   releaseParts: (id: string) => api.post(`/proforma-invoices/${id}/release-parts`),
   addPayment: (id: string, data: Record<string, unknown>) =>
     api.post(`/proforma-invoices/${id}/payments`, data),
+  // Correct a payment typed wrongly (amount, date, method, reference, note). Any staff member.
+  editPayment: (id: string, paymentId: string, data: Record<string, unknown>) =>
+    api.patch(`/proforma-invoices/${id}/payments/${paymentId}`, data),
   removePayment: (id: string, paymentId: string) =>
     api.delete(`/proforma-invoices/${id}/payments/${paymentId}`),
   // Blobs — used for download / print / "open in new tab" buttons.

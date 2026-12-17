@@ -11,7 +11,8 @@ debts, not only the invoices they raised themselves.
 import io
 import re
 from datetime import date, datetime, timedelta
-from typing import Optional
+import uuid
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import Response
@@ -25,7 +26,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -71,7 +72,30 @@ def _due_date(inv, d: Optional[date]) -> Optional[date]:
     return d + timedelta(days=DEFAULT_TERM_DAYS) if d else None
 
 
+APPLIES_LABEL = {"PARTS": "parts", "SERVICES": "services", "UNKNOWN": "parts or services (not sure which)"}
+
+
+async def _load_cheques(db: AsyncSession) -> list[dict]:
+    """Money paid by a company that is not matched to an invoice yet (see
+    migration 030). Read BEFORE anything else so a missing table can be rolled
+    back without expiring loaded invoices; the page then simply has no cheques."""
+    try:
+        rows = (await db.execute(text(
+            "SELECT CAST(id AS text) AS id, customer_key, customer_name, amount_kes, "
+            "to_char(paid_on, 'YYYY-MM-DD') AS paid_on, method, applies_to, reference, note "
+            "FROM company_payments ORDER BY paid_on, created_at"))).mappings().all()
+    except Exception:
+        await db.rollback()
+        return []
+    return [{**dict(r), "amount_kes": int(r["amount_kes"])} for r in rows]
+
+
 async def build_debts(db: AsyncSession) -> dict:
+    cheques = await _load_cheques(db)
+    cheques_by_key: dict[str, list[dict]] = {}
+    for ch in cheques:
+        cheques_by_key.setdefault(ch["customer_key"], []).append(ch)
+    paid_all: dict[str, int] = {}   # everything each company has paid on its invoices, paid-off ones included
     result = await db.execute(
         select(ProformaInvoice)
         .options(selectinload(ProformaInvoice.items), selectinload(ProformaInvoice.payments))
@@ -91,6 +115,7 @@ async def build_debts(db: AsyncSession) -> dict:
         if status not in ("draft", "void", "expired"):
             lines_by_company.setdefault(_company_key(inv.customer_name), []).extend(
                 (i.kind, i.description, getattr(i, "part_number", None), i.quantity, i.line_total_kes) for i in inv.items)
+            paid_all[_company_key(inv.customer_name)] = paid_all.get(_company_key(inv.customer_name), 0) + paid
 
         if status in ("paid", "converted"):
             d0 = _inv_date(inv)
@@ -143,14 +168,48 @@ async def build_debts(db: AsyncSession) -> dict:
             "days_overdue": max((today - due).days, 0) if due else 0,
         })
 
+    # Cheques also show on the payments calendar: the money did come in.
+    for ch in cheques:
+        payments.append({
+            "id": f"cheque-{ch['id']}", "pi_number": f"cheque for {APPLIES_LABEL.get(ch['applies_to'], 'parts or services')}",
+            "customer_name": ch["customer_name"], "paid_on": ch["paid_on"], "amount_kes": ch["amount_kes"],
+            "method": ch["method"], "reference": ch["reference"], "note": ch["note"],
+        })
+
     for key, c in companies.items():
         # What this company buys: most and least bought part, and the services it has had.
         c["buys"] = summarise_lines(lines_by_company.get(key, []))
+        c["invoices"].sort(key=lambda i: (i["date"] or "", i["pi_number"]))
+
+        # Cheques not matched to an invoice are credit: they come off the company's
+        # OLDEST unpaid invoices first. No invoice and no stock is changed; the invoice
+        # only shows how much of it a cheque covers. Whatever is left over is "credit".
+        mine = cheques_by_key.get(key, [])
+        total = sum(x["amount_kes"] for x in mine)
+        credit = total
+        for inv in c["invoices"]:
+            used = min(credit, inv["balance_kes"])
+            inv["cheque_kes"] = used
+            inv["paid_kes"] += used
+            inv["balance_kes"] -= used
+            inv["covered"] = inv["balance_kes"] <= 0
+            credit -= used
+        c["cheques"] = mine
+        c["cheque_kes"] = total
+        c["cheque_parts_kes"] = sum(x["amount_kes"] for x in mine if x["applies_to"] == "PARTS")
+        c["cheque_services_kes"] = sum(x["amount_kes"] for x in mine if x["applies_to"] == "SERVICES")
+        c["cheque_unsure_kes"] = sum(x["amount_kes"] for x in mine if x["applies_to"] not in ("PARTS", "SERVICES"))
+        c["credit_kes"] = credit
+        c["outstanding_kes"] = sum(i["balance_kes"] for i in c["invoices"])
+        c["paid_kes"] += total - credit
+        # Everything this company has ever paid: every invoice (paid off ones too) plus every cheque.
+        c["invoice_paid_total_kes"] = paid_all.get(key, 0)
+        c["paid_total_kes"] = paid_all.get(key, 0) + total
     rows = sorted(companies.values(), key=lambda c: -c["outstanding_kes"])
     for c in rows:
-        c["invoices"].sort(key=lambda i: (i["date"] or "", i["pi_number"]))
-        c["invoice_count"] = len(c["invoices"])
-        c["oldest_date"] = next((i["date"] for i in c["invoices"] if i["date"]), None)
+        open_invoices = [i for i in c["invoices"] if not i["covered"]]
+        c["invoice_count"] = len(open_invoices)
+        c["oldest_date"] = next((i["date"] for i in open_invoices if i["date"]), None)
     payments.sort(key=lambda p: p["paid_on"])
     return {
         "as_of": today.isoformat(),
@@ -158,6 +217,9 @@ async def build_debts(db: AsyncSession) -> dict:
             "outstanding_kes": sum(c["outstanding_kes"] for c in rows),
             "billed_kes": sum(c["billed_kes"] for c in rows),
             "paid_kes": sum(c["paid_kes"] for c in rows),
+            "paid_total_kes": sum(c["paid_total_kes"] for c in rows),
+            "cheque_kes": sum(c["cheque_kes"] for c in rows),
+            "credit_kes": sum(c["credit_kes"] for c in rows),
             "companies": len(rows),
             "invoices": sum(c["invoice_count"] for c in rows),
         },
@@ -194,8 +256,80 @@ async def rename_company(body: RenameCompany, db: AsyncSession = Depends(get_db)
             changed += 1
     if not changed:
         raise NotFoundError("Company")
+    # Cheques are kept under the company's name, so they follow the rename.
+    await db.execute(text("UPDATE company_payments SET customer_name = :n, customer_key = :nk, updated_at = now() "
+                          "WHERE customer_key = :k"), {"n": new_name, "nk": _company_key(new_name), "k": key})
     await db.commit()
     return {"customer_name": new_name, "invoices": changed}
+
+
+class ChequeIn(BaseModel):
+    customer_name: str = Field(min_length=1, max_length=200)
+    amount_kes: int = Field(gt=0, le=10**12)                     # KES cents
+    applies_to: Literal["PARTS", "SERVICES", "UNKNOWN"]
+    paid_on: Optional[date] = None
+    reference: Optional[str] = Field(default=None, max_length=100)
+    note: Optional[str] = Field(default=None, max_length=300)
+
+
+@router.post("/cheques", status_code=201)
+async def record_cheque(body: ChequeIn, db: AsyncSession = Depends(get_db),
+                        current_user: User = Depends(require_secretary)):
+    """Records money a company paid (usually a cheque) when it is not known which
+    invoice it is for - only whether it was for parts or services. It counts as paid
+    by that company and comes off what they owe, oldest invoice first. No invoice and
+    no stock changes. Delete it again here if it was entered by mistake."""
+    key = _company_key(body.customer_name)
+    result = await db.execute(select(ProformaInvoice.customer_name))
+    names = [n for (n,) in result.all() if _company_key(n) == key]
+    if not names:
+        raise NotFoundError("Company")
+    paid_on = body.paid_on or date.today()
+    if paid_on > date.today():
+        raise ValidationError("The date on the cheque cannot be in the future")
+    row = (await db.execute(text(
+        "INSERT INTO company_payments (customer_key, customer_name, amount_kes, paid_on, method, applies_to, "
+        "reference, note, recorded_by_id) VALUES (:k, :n, :a, :d, 'CHEQUE', :t, :r, :note, CAST(:u AS uuid)) "
+        "RETURNING CAST(id AS text)"),
+        {"k": key, "n": names[0].strip(), "a": body.amount_kes, "d": paid_on, "t": body.applies_to,
+         "r": (body.reference or "").strip() or None, "note": (body.note or "").strip() or None,
+         "u": str(current_user.id)})).first()
+    await db.commit()
+    return {"id": row[0], "customer_name": names[0].strip(), "amount_kes": body.amount_kes,
+            "applies_to": body.applies_to, "paid_on": paid_on.isoformat()}
+
+
+@router.delete("/cheques/{cheque_id}", status_code=204)
+async def delete_cheque(cheque_id: str, db: AsyncSession = Depends(get_db),
+                        current_user: User = Depends(require_secretary)):
+    """Removes a cheque entered by mistake, or one that has since been matched to an
+    invoice with Record payment (so it is not counted twice)."""
+    try:
+        uuid.UUID(cheque_id)
+    except ValueError:
+        raise NotFoundError("Cheque")
+    res = await db.execute(text("DELETE FROM company_payments WHERE id = CAST(:i AS uuid)"), {"i": cheque_id})
+    if not res.rowcount:
+        raise NotFoundError("Cheque")
+    await db.commit()
+
+
+def only_company(data: dict, name: str) -> dict:
+    """The same report limited to one company, with its own totals."""
+    key = _company_key(name)
+    rows = [c for c in data["companies"] if _company_key(c["customer_name"]) == key]
+    if not rows:
+        raise NotFoundError("Company")
+    t = data["totals"]
+    return {
+        **data, "scope": rows[0]["customer_name"], "companies": rows,
+        "payments": [p for p in data["payments"] if _company_key(p["customer_name"]) == key],
+        "totals": {
+            **t,
+            **{k: sum(c[k] for c in rows) for k in ("outstanding_kes", "billed_kes", "paid_kes", "paid_total_kes", "cheque_kes", "credit_kes")},
+            "companies": 1, "invoices": sum(c["invoice_count"] for c in rows),
+        },
+    }
 
 
 @router.delete("/invoices/{pi_id}", status_code=204)
@@ -244,7 +378,8 @@ def render_debts_excel(data: dict) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Debts"
-    ws["A1"] = "PRINTEX ENGINEERS — OUTSTANDING DEBTS BY COMPANY"
+    ws["A1"] = (f"PRINTEX ENGINEERS — DEBT STATEMENT: {data['scope']}" if data.get("scope")
+                else "PRINTEX ENGINEERS — OUTSTANDING DEBTS BY COMPANY")
     ws["A1"].font = Font(bold=True, size=14, color="14151a")
     ws["A2"] = f"As at {datetime.now().strftime('%d/%m/%Y %H:%M')} · {data['totals']['companies']} company(ies), {data['totals']['invoices']} invoice(s)"
     for i, h in enumerate(["Company / Invoice no.", "Invoice date", "Parts (KES, before VAT)", "Services (KES, before VAT)",
@@ -270,7 +405,33 @@ def render_debts_excel(data: dict) -> bytes:
         ws.cell(row=r, column=5, value=_kes(co["billed_kes"])).font = Font(bold=True)
         ws.cell(row=r, column=6, value=_kes(co["paid_kes"])).font = Font(bold=True)
         ws.cell(row=r, column=7, value=_kes(co["outstanding_kes"])).font = Font(bold=True, color="B42318")
-        r += 2
+        r += 1
+        for ch in co.get("cheques", []):
+            ref = f" no. {ch['reference']}" if ch.get("reference") else ""
+            ws.cell(row=r, column=1, value=(
+                f"Cheque{ref}, {_fmt_date(ch['paid_on'])}, for {APPLIES_LABEL.get(ch['applies_to'], 'parts or services')}: "
+                f"KES {_kes(ch['amount_kes']):,.2f} (not matched to an invoice; taken off the oldest invoices above)"
+            )).font = Font(italic=True, color="6B7078")
+            r += 1
+        green = PatternFill("solid", fgColor="DCFCE7")
+        for i in range(1, 9):
+            ws.cell(row=r, column=i).fill = green
+        ws.cell(row=r, column=1, value=f"PAID IN TOTAL by {co['customer_name']} (all invoices + cheques)").font = Font(bold=True, color="0B6B3A")
+        ws.cell(row=r, column=7, value=_kes(co["paid_total_kes"])).font = Font(bold=True, color="0B6B3A")
+        r += 1
+        if co.get("cheque_kes"):
+            ws.cell(row=r, column=1, value=(
+                f"   of which cheques: KES {_kes(co['cheque_kes']):,.2f} "
+                f"(parts {_kes(co['cheque_parts_kes']):,.2f}, services {_kes(co['cheque_services_kes']):,.2f}, "
+                f"not sure {_kes(co['cheque_unsure_kes']):,.2f})")).font = Font(color="6B7078")
+            r += 1
+        if co.get("credit_kes"):
+            ws.cell(row=r, column=1, value=f"   Credit left over (cheques are more than is owed): KES {_kes(co['credit_kes']):,.2f}").font = Font(bold=True, color="0B6B3A")
+            r += 1
+        r += 1
+    ws.cell(row=r, column=1, value="GRAND TOTAL PAID").font = Font(bold=True, size=12, color="0B6B3A")
+    ws.cell(row=r, column=7, value=_kes(data["totals"]["paid_total_kes"])).font = Font(bold=True, size=12, color="0B6B3A")
+    r += 1
     ws.cell(row=r, column=1, value="GRAND TOTAL NOT PAID").font = Font(bold=True, size=12)
     ws.cell(row=r, column=7, value=_kes(data["totals"]["outstanding_kes"])).font = Font(bold=True, size=12, color="B42318")
     for i, w in enumerate([34, 18, 22, 24, 20, 18, 18, 16], start=1):
@@ -296,7 +457,8 @@ def render_debts_pdf(data: dict) -> bytes:
 
     t = data["totals"]
     story = [Paragraph("<b>PRINTEX ENGINEERS LIMITED</b>", st["Title"]),
-             Paragraph("<b>OUTSTANDING DEBTS BY COMPANY</b>", st["Heading2"]),
+             Paragraph(f"<b>DEBT STATEMENT - {esc(data['scope'])}</b>" if data.get("scope")
+                       else "<b>OUTSTANDING DEBTS BY COMPANY</b>", st["Heading2"]),
              Paragraph(f"As at {datetime.now().strftime('%d/%m/%Y %H:%M')} · {t['companies']} company(ies) · "
                        f"{t['invoices']} unpaid invoice(s) · amounts in KES", small),
              Spacer(1, 8)]
@@ -327,6 +489,27 @@ def render_debts_pdf(data: dict) -> bytes:
                           Paragraph(money(co["billed_kes"]), numb), Paragraph(money(co["paid_kes"]), numb),
                           Paragraph(f"<font color='#b42318'>{money(co['outstanding_kes'])}</font>", numb)])
         styles += [("SPAN", (0, n), (3, n)), ("BACKGROUND", (0, n), (-1, n), colors.HexColor("#f5f6f8"))]
+        for ch in co.get("cheques", []):
+            ref = f" no. {esc(ch['reference'])}" if ch.get("reference") else ""
+            n = len(data_rows)
+            data_rows.append([Paragraph(
+                f"Cheque{ref}, {_fmt_date(ch['paid_on'])}, for {APPLIES_LABEL.get(ch['applies_to'], 'parts or services')}: "
+                f"KES {money(ch['amount_kes'])} (not matched to an invoice yet; taken off the oldest invoices above)", small),
+                "", "", "", "", "", ""])
+            styles += [("SPAN", (0, n), (-1, n))]
+        n = len(data_rows)
+        data_rows.append([Paragraph(f"<font color='#0b6b3a'>PAID IN TOTAL by {esc(co['customer_name'])} (all invoices + cheques)</font>", bold),
+                          "", "", "", "", "",
+                          Paragraph(f"<font color='#0b6b3a'>{money(co['paid_total_kes'])}</font>", numb)])
+        styles += [("SPAN", (0, n), (5, n)), ("BACKGROUND", (0, n), (-1, n), colors.HexColor("#dcfce7"))]
+        if co.get("cheque_kes"):
+            n = len(data_rows)
+            data_rows.append([Paragraph(
+                f"of which cheques: KES {money(co['cheque_kes'])} (parts {money(co['cheque_parts_kes'])}, "
+                f"services {money(co['cheque_services_kes'])}, not sure {money(co['cheque_unsure_kes'])})"
+                + (f" - credit left over: KES {money(co['credit_kes'])}" if co.get("credit_kes") else ""), small),
+                "", "", "", "", "", ""])
+            styles += [("SPAN", (0, n), (-1, n))]
     if len(data_rows) == 1:
         data_rows.append([Paragraph("No company has an unpaid balance.", small)] + [""] * 6)
     widths = [58, 34, 24, 24, 30, 30, 30]
@@ -334,23 +517,33 @@ def render_debts_pdf(data: dict) -> bytes:
     tbl = Table(data_rows, colWidths=[w * k * mm for w in widths], repeatRows=1)
     tbl.setStyle(TableStyle(styles))
     story += [tbl, Spacer(1, 8),
+              Paragraph(f"<b><font color='#0b6b3a'>GRAND TOTAL PAID: KES {money(t['paid_total_kes'])}</font></b>", numb),
               Paragraph(f"<b>GRAND TOTAL NOT PAID: KES {money(t['outstanding_kes'])}</b>", numb)]
     doc.build(story)
     return buf.getvalue()
 
 
+async def _report_data(db: AsyncSession, company: Optional[str]) -> dict:
+    data = await build_debts(db)
+    return only_company(data, company) if company and company.strip() else data
+
+
 @router.get("/excel")
-async def debts_excel(db: AsyncSession = Depends(get_db), current_user: User = Depends(require_secretary)):
+async def debts_excel(company: Optional[str] = None, db: AsyncSession = Depends(get_db),
+                      current_user: User = Depends(require_secretary)):
+    """Every company, or just `company` (its own statement)."""
     return Response(
-        content=render_debts_excel(await build_debts(db)),
+        content=render_debts_excel(await _report_data(db, company)),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="printex_debts.xlsx"'},
     )
 
 
 @router.get("/pdf")
-async def debts_pdf(db: AsyncSession = Depends(get_db), current_user: User = Depends(require_secretary)):
+async def debts_pdf(company: Optional[str] = None, db: AsyncSession = Depends(get_db),
+                    current_user: User = Depends(require_secretary)):
+    """Every company, or just `company` (its own statement)."""
     return Response(
-        content=render_debts_pdf(await build_debts(db)), media_type="application/pdf",
+        content=render_debts_pdf(await _report_data(db, company)), media_type="application/pdf",
         headers={"Content-Disposition": 'inline; filename="printex_debts.pdf"'},
     )

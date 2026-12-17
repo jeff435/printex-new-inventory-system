@@ -26,7 +26,31 @@ function dueDate(inv, date) {
   return addDays(date, 30);
 }
 
+const APPLIES_LABEL = { PARTS: 'parts', SERVICES: 'services', UNKNOWN: 'parts or services (not sure which)' };
+const appliesLabel = (t) => APPLIES_LABEL[t] || 'parts or services';
+
+// Money a company paid that is not matched to an invoice yet (migration 031). If the
+// table is missing the page simply has no cheques.
+async function loadCheques() {
+  try {
+    const rows = await db.q(
+      `SELECT id::text AS id, customer_key, customer_name, amount_kes, to_char(paid_on, 'YYYY-MM-DD') AS paid_on,
+              method, applies_to, reference, note FROM company_payments ORDER BY paid_on, created_at`,
+    );
+    return rows.map((r) => ({ ...r, amount_kes: Number(r.amount_kes) }));
+  } catch (e) {
+    return [];
+  }
+}
+
 async function buildDebts() {
+  const cheques = await loadCheques();
+  const chequesByKey = new Map();
+  for (const ch of cheques) {
+    if (!chequesByKey.has(ch.customer_key)) chequesByKey.set(ch.customer_key, []);
+    chequesByKey.get(ch.customer_key).push(ch);
+  }
+  const paidAll = new Map(); // everything each company has paid on its invoices, paid-off ones included
   const invoices = await service.load(db, db.where(), 'ORDER BY i.created_at');
   const today = c.localToday();
   const companies = new Map();
@@ -40,6 +64,7 @@ async function buildDebts() {
       const k = companyKey(inv.customer_name);
       if (!linesByCompany.has(k)) linesByCompany.set(k, []);
       linesByCompany.get(k).push(...inv.items);
+      paidAll.set(k, (paidAll.get(k) || 0) + paid);
     }
     if (inv.status === 'paid' || inv.status === 'converted') {
       const d0 = dateOnly(inv.invoice_date || inv.created_at);
@@ -94,13 +119,48 @@ async function buildDebts() {
     });
   }
 
-  // What each company buys: most and least bought part, and the services it has had.
-  for (const [key, co] of companies) co.buys = summariseLines(linesByCompany.get(key) || []);
+  // Cheques also show on the payments calendar: the money did come in.
+  for (const ch of cheques) {
+    payments.push({
+      id: `cheque-${ch.id}`, pi_number: `cheque for ${appliesLabel(ch.applies_to)}`, customer_name: ch.customer_name,
+      paid_on: ch.paid_on, amount_kes: ch.amount_kes, method: ch.method, reference: ch.reference, note: ch.note,
+    });
+  }
+
+  for (const [key, co] of companies) {
+    // What each company buys: most and least bought part, and the services it has had.
+    co.buys = summariseLines(linesByCompany.get(key) || []);
+    co.invoices.sort((a, b) => `${a.date || ''}${a.pi_number}`.localeCompare(`${b.date || ''}${b.pi_number}`));
+    // Cheques not matched to an invoice are credit: they come off the company's OLDEST
+    // unpaid invoices first. No invoice and no stock is changed; whatever is left is "credit".
+    const mine = chequesByKey.get(key) || [];
+    const total = mine.reduce((n, x) => n + x.amount_kes, 0);
+    const forType = (...types) => mine.filter((x) => types.includes(x.applies_to)).reduce((n, x) => n + x.amount_kes, 0);
+    let credit = total;
+    for (const inv of co.invoices) {
+      const used = Math.min(credit, inv.balance_kes);
+      inv.cheque_kes = used;
+      inv.paid_kes += used;
+      inv.balance_kes -= used;
+      inv.covered = inv.balance_kes <= 0;
+      credit -= used;
+    }
+    co.cheques = mine;
+    co.cheque_kes = total;
+    co.cheque_parts_kes = forType('PARTS');
+    co.cheque_services_kes = forType('SERVICES');
+    co.cheque_unsure_kes = total - co.cheque_parts_kes - co.cheque_services_kes;
+    co.credit_kes = credit;
+    co.outstanding_kes = co.invoices.reduce((n, i) => n + i.balance_kes, 0);
+    co.paid_kes += total - credit;
+    co.invoice_paid_total_kes = paidAll.get(key) || 0;
+    co.paid_total_kes = (paidAll.get(key) || 0) + total;
+  }
   const rows = [...companies.values()].sort((a, b) => b.outstanding_kes - a.outstanding_kes);
   for (const co of rows) {
-    co.invoices.sort((a, b) => `${a.date || ''}${a.pi_number}`.localeCompare(`${b.date || ''}${b.pi_number}`));
-    co.invoice_count = co.invoices.length;
-    co.oldest_date = (co.invoices.find((i) => i.date) || {}).date || null;
+    const open = co.invoices.filter((i) => !i.covered);
+    co.invoice_count = open.length;
+    co.oldest_date = (open.find((i) => i.date) || {}).date || null;
   }
   payments.sort((a, b) => String(a.paid_on).localeCompare(String(b.paid_on)));
   const sum = (f) => rows.reduce((n, co) => n + f(co), 0);
@@ -108,7 +168,9 @@ async function buildDebts() {
     as_of: today,
     totals: {
       outstanding_kes: sum((co) => co.outstanding_kes), billed_kes: sum((co) => co.billed_kes),
-      paid_kes: sum((co) => co.paid_kes), companies: rows.length, invoices: sum((co) => co.invoice_count),
+      paid_kes: sum((co) => co.paid_kes), paid_total_kes: sum((co) => co.paid_total_kes),
+      cheque_kes: sum((co) => co.cheque_kes), credit_kes: sum((co) => co.credit_kes),
+      companies: rows.length, invoices: sum((co) => co.invoice_count),
     },
     companies: rows,
     payments,
@@ -137,7 +199,8 @@ async function renderExcel(data) {
     Object.assign(cell, style);
   };
   const bold = { font: font({ bold: true }) };
-  put(1, 1, 'PRINTEX ENGINEERS — OUTSTANDING DEBTS BY COMPANY', { font: font({ bold: true, size: 14, color: '14151a' }) });
+  put(1, 1, data.scope ? `PRINTEX ENGINEERS — DEBT STATEMENT: ${data.scope}` : 'PRINTEX ENGINEERS — OUTSTANDING DEBTS BY COMPANY',
+    { font: font({ bold: true, size: 14, color: '14151a' }) });
   put(2, 1, `As at ${c.printedNow()} · ${data.totals.companies} company(ies), ${data.totals.invoices} invoice(s)`);
   ['Company / Invoice no.', 'Invoice date', 'Parts (KES, before VAT)', 'Services (KES, before VAT)', 'Invoice total (KES)',
     'Paid so far (KES)', 'Not paid (KES)', 'Days outstanding']
@@ -160,8 +223,31 @@ async function renderExcel(data) {
     put(r, 5, money(co.billed_kes), bold);
     put(r, 6, money(co.paid_kes), bold);
     put(r, 7, money(co.outstanding_kes), { font: font({ bold: true, color: 'B42318' }) });
-    r += 2;
+    r += 1;
+    for (const ch of co.cheques || []) {
+      const ref = ch.reference ? ` no. ${ch.reference}` : '';
+      put(r, 1, `Cheque${ref}, ${shown(ch.paid_on)}, for ${appliesLabel(ch.applies_to)}: KES ${c.kes(ch.amount_kes)} `
+        + '(not matched to an invoice; taken off the oldest invoices above)', { font: font({ italic: true, color: '6B7078' }) });
+      r += 1;
+    }
+    for (let i = 1; i <= 8; i += 1) ws.getCell(r, i).fill = solid('DCFCE7');
+    put(r, 1, `PAID IN TOTAL by ${co.customer_name} (all invoices + cheques)`, { font: font({ bold: true, color: '0B6B3A' }) });
+    put(r, 7, money(co.paid_total_kes), { font: font({ bold: true, color: '0B6B3A' }) });
+    r += 1;
+    if (co.cheque_kes) {
+      put(r, 1, `   of which cheques: KES ${c.kes(co.cheque_kes)} (parts ${c.kes(co.cheque_parts_kes)}, `
+        + `services ${c.kes(co.cheque_services_kes)}, not sure ${c.kes(co.cheque_unsure_kes)})`, { font: font({ color: '6B7078' }) });
+      r += 1;
+    }
+    if (co.credit_kes) {
+      put(r, 1, `   Credit left over (cheques are more than is owed): KES ${c.kes(co.credit_kes)}`, { font: font({ bold: true, color: '0B6B3A' }) });
+      r += 1;
+    }
+    r += 1;
   }
+  put(r, 1, 'GRAND TOTAL PAID', { font: font({ bold: true, size: 12, color: '0B6B3A' }) });
+  put(r, 7, money(data.totals.paid_total_kes), { font: font({ bold: true, size: 12, color: '0B6B3A' }) });
+  r += 1;
   put(r, 1, 'GRAND TOTAL NOT PAID', { font: font({ bold: true, size: 12 }) });
   put(r, 7, money(data.totals.outstanding_kes), { font: font({ bold: true, size: 12, color: 'B42318' }) });
   [34, 18, 22, 24, 20, 18, 18, 16].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
@@ -179,7 +265,7 @@ async function renderPdf(data) {
   const num = (cents, extra = {}) => ({ text: c.kes(cents), align: 'right', ...extra });
 
   pdf.paragraph('PRINTEX ENGINEERS LIMITED', { size: 18, leading: 22, bold: true, align: 'center', spaceAfter: 12 });
-  pdf.paragraph('OUTSTANDING DEBTS BY COMPANY', { size: 14, leading: 18, bold: true, spaceAfter: 6 });
+  pdf.paragraph(data.scope ? `DEBT STATEMENT - ${data.scope}` : 'OUTSTANDING DEBTS BY COMPANY', { size: 14, leading: 18, bold: true, spaceAfter: 6 });
   pdf.paragraph(`As at ${c.printedNow()} · ${data.totals.companies} company(ies) · ${data.totals.invoices} unpaid invoice(s) · amounts in KES`, small);
   pdf.spacer(8);
 
@@ -202,14 +288,48 @@ async function renderPdf(data) {
     fills.push({ from: [0, rows.length], to: [-1, rows.length], color: '#f5f6f8' });
     rows.push([{ text: `Total not paid by ${co.customer_name}`, bold: true }, '', '', '', num(co.billed_kes, { bold: true }),
       num(co.paid_kes, { bold: true }), num(co.outstanding_kes, { bold: true, color: '#b42318' })]);
+    for (const ch of co.cheques || []) {
+      const ref = ch.reference ? ` no. ${ch.reference}` : '';
+      spans.push({ from: [0, rows.length], to: [-1, rows.length] });
+      rows.push([`Cheque${ref}, ${shown(ch.paid_on)}, for ${appliesLabel(ch.applies_to)}: KES ${c.kes(ch.amount_kes)} `
+        + '(not matched to an invoice yet; taken off the oldest invoices above)', '', '', '', '', '', '']);
+    }
+    fills.push({ from: [0, rows.length], to: [-1, rows.length], color: '#dcfce7' });
+    spans.push({ from: [0, rows.length], to: [5, rows.length] });
+    rows.push([{ text: `PAID IN TOTAL by ${co.customer_name} (all invoices + cheques)`, bold: true, color: '#0b6b3a' }, '', '', '', '', '',
+      num(co.paid_total_kes, { bold: true, color: '#0b6b3a' })]);
+    if (co.cheque_kes) {
+      spans.push({ from: [0, rows.length], to: [-1, rows.length] });
+      rows.push([`of which cheques: KES ${c.kes(co.cheque_kes)} (parts ${c.kes(co.cheque_parts_kes)}, services ${c.kes(co.cheque_services_kes)}, `
+        + `not sure ${c.kes(co.cheque_unsure_kes)})${co.credit_kes ? ` - credit left over: KES ${c.kes(co.credit_kes)}` : ''}`, '', '', '', '', '', '']);
+    }
   }
   if (rows.length === 1) rows.push(['No company has an unpaid balance.', '', '', '', '', '', '']);
   const widths = [58, 34, 24, 24, 30, 30, 30];
   const scale = pdf.width / widths.reduce((a, b) => a + b, 0);
   pdf.table({ widths: widths.map((w) => w * scale), rows, header: 1, style: small, grid: '#e6e8eb', gridWidth: 0.5, valign: 'top', fills, spans });
   pdf.spacer(8);
+  pdf.paragraph(`GRAND TOTAL PAID: KES ${c.kes(data.totals.paid_total_kes)}`, { ...small, bold: true, align: 'right', color: '#0b6b3a' });
   pdf.paragraph(`GRAND TOTAL NOT PAID: KES ${c.kes(data.totals.outstanding_kes)}`, { ...small, bold: true, align: 'right' });
   return pdf.end();
 }
 
-module.exports = { buildDebts, renderExcel, renderPdf, companyKey };
+// The same report limited to one company, with its own totals.
+function onlyCompany(data, name) {
+  const key = companyKey(name);
+  const rows = data.companies.filter((co) => companyKey(co.customer_name) === key);
+  if (!rows.length) return null;
+  const sum = (f) => rows.reduce((n, co) => n + co[f], 0);
+  return {
+    ...data, scope: rows[0].customer_name, companies: rows,
+    payments: data.payments.filter((p) => companyKey(p.customer_name) === key),
+    totals: {
+      ...data.totals,
+      outstanding_kes: sum('outstanding_kes'), billed_kes: sum('billed_kes'), paid_kes: sum('paid_kes'),
+      paid_total_kes: sum('paid_total_kes'), cheque_kes: sum('cheque_kes'), credit_kes: sum('credit_kes'),
+      companies: 1, invoices: sum('invoice_count'),
+    },
+  };
+}
+
+module.exports = { buildDebts, renderExcel, renderPdf, companyKey, onlyCompany };

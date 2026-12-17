@@ -19,8 +19,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-    AlertTriangle, BadgeCheck, CalendarDays, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText,
-    Lightbulb, Loader2, Pencil, Printer, RefreshCw, Search, Trash2, Wallet, X,
+    AlertTriangle, BadgeCheck, CalendarDays, Check, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText,
+    Landmark, Lightbulb, Loader2, Pencil, Printer, RefreshCw, Search, Trash2, Wallet, X,
 } from "lucide-react";
 import {
     Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -30,6 +30,7 @@ import { debtsApi, proformaApi } from "@/lib/api";
 import { useAuthStore } from "@/stores";
 import { downloadBlob, printPdfBlob } from "@/lib/file-export";
 import SharePdfButton from "@/components/admin/SharePdfButton";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
 
 const INK = "#14151a";
 const PAY_METHODS = [["MPESA", "M-Pesa"], ["BANK", "Bank transfer"], ["CASH", "Cash"], ["CHEQUE", "Cheque"], ["OTHER", "Other"]];
@@ -58,7 +59,17 @@ const niceDate = (iso?: string | null) => {
     const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
     return isNaN(d.getTime()) ? "—" : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 };
-const errText = (e: any, fallback: string) => e?.response?.data?.detail || e?.response?.data?.message || fallback;
+const errText = (e: any, fallback: string) => {
+    const d = e?.response?.data?.detail ?? e?.response?.data?.message;
+    return typeof d === "string" && d ? d : fallback;
+};
+const CHEQUE_FOR: { v: "PARTS" | "SERVICES" | "UNKNOWN"; label: string; hint: string }[] = [
+    { v: "PARTS", label: "Parts", hint: "The cheque is for spare parts" },
+    { v: "SERVICES", label: "Services", hint: "The cheque is for labour or services" },
+    { v: "UNKNOWN", label: "Not sure", hint: "The customer did not say which" },
+];
+const forLabel = (v: string) => (v === "PARTS" ? "parts" : v === "SERVICES" ? "services" : "parts or services (not sure which)");
+const fileSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "company";
 
 function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
     return <section className={`rounded-[24px] bg-white p-5 shadow-[0_1px_2px_rgba(20,21,26,.05)] ${className}`}>{children}</section>;
@@ -118,6 +129,12 @@ function RecordPaymentModal({ inv, company, onClose }: { inv: any | null; compan
                             <div><p className="opacity-70">Not paid</p><p className="font-bold text-red-700">{kes(inv.balance_kes)}</p></div>
                         </div>
                     </div>
+                    {inv.cheque_kes > 0 && (
+                        <p className="rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-900" role="note">
+                            A cheque of <b>{kes(inv.cheque_kes)}</b> that is not matched to an invoice is already counted toward this one.
+                            If the payment you are recording now <b>is that cheque</b>, delete the cheque from the company&apos;s card afterwards so it is not counted twice.
+                        </p>
+                    )}
                     <div>
                         <label className="mb-1 flex items-center justify-between text-xs font-medium text-gray-500">
                             <span>Amount received (KSh)</span>
@@ -170,6 +187,108 @@ function RecordPaymentModal({ inv, company, onClose }: { inv: any | null; compan
                         className="glass-btn flex items-center gap-1.5 px-4 py-2 text-sm disabled:opacity-40"
                     >
                         <BadgeCheck size={14} /> {save.isPending ? "Saving…" : "Record payment"}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ── A cheque from a company when nobody knows which invoice it is for ───────
+function ChequeModal({ company, owed, onClose }: { company: string | null; owed: number; onClose: () => void }) {
+    const queryClient = useQueryClient();
+    const [forWhat, setForWhat] = useState<"PARTS" | "SERVICES" | "UNKNOWN" | "">("");
+    const [amount, setAmount] = useState("");
+    const [paidOn, setPaidOn] = useState(todayISO());
+    const [reference, setReference] = useState("");
+    const [note, setNote] = useState("");
+
+    const save = useMutation({
+        mutationFn: (payload: Parameters<typeof debtsApi.addCheque>[0]) => debtsApi.addCheque(payload),
+        onSuccess: () => {
+            for (const key of ["debts", "dashboard"]) queryClient.invalidateQueries({ queryKey: [key] });
+            toast.success(`Cheque recorded — counted as paid by ${company}`);
+            onClose();
+        },
+        onError: (e: any) => toast.error(errText(e, "Couldn't record the cheque. Check the amount and try again.")),
+    });
+
+    if (!company) return null;
+    const cents = Math.round((parseFloat(amount) || 0) * 100);
+    const after = Math.max(owed - cents, 0);
+    const extra = Math.max(cents - owed, 0);
+    const field = "w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400";
+    const why = !forWhat ? "Choose what the cheque is for (step 1) to continue."
+        : cents <= 0 ? "Type the amount on the cheque (step 2) to continue."
+        : !paidOn ? "Choose the date on the cheque to continue." : "";
+
+    return (
+        <div className="fixed inset-0 z-[999] flex items-start justify-center bg-black/40 p-3 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="Paid by cheque" data-testid="cheque-modal">
+            <div className="mt-10 flex max-h-[90vh] w-full max-w-md flex-col rounded-2xl bg-white shadow-2xl sm:mt-0">
+                <div className="flex flex-shrink-0 items-center justify-between border-b border-gray-100 px-5 py-4">
+                    <h3 className="flex items-center gap-2 font-semibold text-gray-900"><Landmark size={17} /> Paid by cheque — {company}</h3>
+                    <button onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X size={18} /></button>
+                </div>
+                <div className="space-y-4 overflow-y-auto p-5">
+                    <p className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2.5 text-xs leading-relaxed text-blue-900">
+                        Use this when a company sends a cheque and you <b>do not know which invoice</b> it is for. It counts as paid by this company
+                        and comes off what they owe, oldest invoice first. <b>No invoice and no stock is changed.</b>
+                    </p>
+                    <div>
+                        <p className="mb-1.5 text-xs font-medium text-gray-500">Step 1 of 3 — What is the cheque for?</p>
+                        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="What the cheque is for">
+                            {CHEQUE_FOR.map((o) => {
+                                const on = forWhat === o.v;
+                                return (
+                                    <button key={o.v} type="button" role="radio" aria-checked={on} onClick={() => setForWhat(o.v)} title={o.hint}
+                                        className={`relative rounded-xl border-2 px-2 py-3 text-center text-sm font-semibold transition ${on ? "border-blue-600 bg-blue-50 text-blue-900" : "border-gray-200 bg-white text-gray-700 hover:border-gray-300"}`}>
+                                        {on && <Check size={14} className="absolute right-1.5 top-1.5 text-blue-600" />}
+                                        {o.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        {forWhat && <p className="mt-1 text-[11px] text-gray-500">{CHEQUE_FOR.find((o) => o.v === forWhat)?.hint}.</p>}
+                    </div>
+                    <div>
+                        <label className="mb-1 block text-xs font-medium text-gray-500">Step 2 of 3 — Amount on the cheque (KSh)</label>
+                        <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 300000" className={field} />
+                        {cents > 0 && (
+                            <p className="mt-1.5 text-xs text-gray-600">
+                                {owed > 0 ? <>Owed now: <b>{kes(owed)}</b>. </> : null}
+                                {extra > 0
+                                    ? <>This is <b className="text-green-700">{kes(extra)} more</b> than they owe, so it stays as credit for their next invoices.</>
+                                    : <>Still owed after this cheque: <b className="text-red-700">{kes(after)}</b></>}
+                            </p>
+                        )}
+                    </div>
+                    <div>
+                        <p className="mb-1.5 text-xs font-medium text-gray-500">Step 3 of 3 — Details</p>
+                        <div className="space-y-3">
+                            <div>
+                                <label className="mb-1 block text-xs font-medium text-gray-500">Date on the cheque</label>
+                                <input type="date" value={paidOn} max={todayISO()} onChange={(e) => setPaidOn(e.target.value)} className={field} />
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-xs font-medium text-gray-500">Cheque number — optional</label>
+                                <input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} className={field} />
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-xs font-medium text-gray-500">Note — optional</label>
+                                <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="e.g. bank, or who brought it" className={field} />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-2 border-t border-gray-100 px-5 py-3">
+                    {!save.isPending && why && <p className="mr-auto text-xs text-gray-500" role="status">{why}</p>}
+                    <button onClick={onClose} className="px-3 py-2 text-sm text-gray-500 hover:text-gray-700">Cancel</button>
+                    <button
+                        disabled={save.isPending || !!why}
+                        onClick={() => forWhat && save.mutate({ customer_name: company, amount_kes: cents, applies_to: forWhat, paid_on: paidOn, reference: reference.trim() || null, note: note.trim() || null })}
+                        className="glass-btn flex items-center gap-1.5 px-4 py-2 text-sm disabled:opacity-40"
+                    >
+                        <Landmark size={14} /> {save.isPending ? "Saving…" : "Record cheque"}
                     </button>
                 </div>
             </div>
@@ -282,6 +401,9 @@ export default function DebtsPage() {
     const [menu, setMenu] = useState(false);
     const [busy, setBusy] = useState<"" | "xlsx" | "pdf" | "print">("");
     const [paying, setPaying] = useState<{ inv: any; company: string } | null>(null);
+    const [cheque, setCheque] = useState<{ company: string; owed: number } | null>(null);
+    const [askCheque, setAskCheque] = useState<{ id: string; company: string; amount: number; what: string } | null>(null);
+    const [coBusy, setCoBusy] = useState(""); // "<company>|<xlsx|pdf|print>" while that company's file is being made
     const queryClient = useQueryClient();
     const { user } = useAuthStore();
     const canDelete = user?.role === "super_admin" || user?.role === "director";
@@ -308,6 +430,11 @@ export default function DebtsPage() {
         mutationFn: (id: string) => debtsApi.deleteInvoice(id),
         onSuccess: () => { toast.success("Proforma invoice deleted"); syncAll(); },
         onError: (e: any) => toast.error(errText(e, "Couldn't delete that invoice")),
+    });
+    const removeCheque = useMutation({
+        mutationFn: (id: string) => debtsApi.deleteCheque(id),
+        onSuccess: () => { toast.success("Cheque removed"); setAskCheque(null); syncAll(); },
+        onError: (e: any) => toast.error(errText(e, "Couldn't remove that cheque")),
     });
     const askDelete = (inv: any, company: string) => {
         if (window.confirm(`Delete proforma invoice ${inv.pi_number} (${company})? Any payments recorded on it are removed and any parts it took off the shelf are put back. This cannot be undone.`))
@@ -359,10 +486,13 @@ export default function DebtsPage() {
     const inScope = (name: string) => picked === "all" || nameKey(name) === picked;
 
     // Everything for the chosen company (or all), over all time. The charts and the calendar use these.
-    const invoicesAllTime = useMemo(
+    // `covered` = a cheque not matched to an invoice already pays all of it (the server takes cheques off the oldest
+    // invoices first). Those stay on the company's card but are not counted as unpaid anywhere else.
+    const everyInvoiceAllTime = useMemo(
         () => allCompanies.filter((c) => inScope(c.customer_name)).flatMap((c) => c.invoices.map((i: any) => ({ ...i, company: c.customer_name }))),
         [allCompanies, picked], // eslint-disable-line react-hooks/exhaustive-deps
     );
+    const invoicesAllTime = useMemo(() => everyInvoiceAllTime.filter((i) => !i.covered), [everyInvoiceAllTime]);
     const paymentsAllTime: any[] = useMemo(() => (data?.payments ?? []).filter((p: any) => inScope(p.customer_name)), [data, picked]); // eslint-disable-line react-hooks/exhaustive-deps
     const settledAllTime: any[] = useMemo(
         () => (data?.settled ?? []).filter((s: any) => inScope(s.customer_name)).map((s: any) =>
@@ -375,19 +505,24 @@ export default function DebtsPage() {
     const scopeSettled: any[] = useMemo(() => settledAllTime.filter((s) => inMonth(s.paid_on)), [settledAllTime, month]); // eslint-disable-line react-hooks/exhaustive-deps
     // Companies rebuilt from the invoices that are showing, biggest debt first.
     const scopeCompanies = useMemo(() => {
-        const by = new Map<string, any>();
-        for (const i of invoices) {
-            const k = nameKey(i.company);
-            const base = allCompanies.find((c) => nameKey(c.customer_name) === k);
-            if (!by.has(k)) by.set(k, { customer_name: i.company, customer_phone: base?.customer_phone, invoices: [], outstanding_kes: 0, billed_kes: 0, paid_kes: 0 });
-            const e = by.get(k);
-            e.invoices.push(i);
-            e.outstanding_kes += i.balance_kes; e.billed_kes += i.total_kes; e.paid_kes += i.paid_kes;
+        const rows: any[] = [];
+        for (const base of allCompanies) {
+            if (!inScope(base.customer_name)) continue;
+            // Every invoice of the company in this period, covered ones included (they show on its card).
+            const mine = base.invoices.filter((i: any) => inMonth(i.date)).map((i: any) => ({ ...i, company: base.customer_name }));
+            if (!mine.length) continue;
+            const open = mine.filter((i: any) => !i.covered);
+            rows.push({
+                ...base, invoices: mine,
+                outstanding_kes: mine.reduce((n: number, i: any) => n + i.balance_kes, 0),
+                billed_kes: mine.reduce((n: number, i: any) => n + i.total_kes, 0),
+                paid_kes: mine.reduce((n: number, i: any) => n + i.paid_kes, 0),
+                invoice_count: open.length,
+                oldest_date: open.find((i: any) => i.date)?.date ?? null,
+            });
         }
-        const rows = [...by.values()].sort((a, b) => b.outstanding_kes - a.outstanding_kes);
-        for (const c of rows) { c.invoice_count = c.invoices.length; c.oldest_date = c.invoices.find((i: any) => i.date)?.date ?? null; }
-        return rows;
-    }, [invoices, allCompanies]);
+        return rows.sort((a, b) => b.outstanding_kes - a.outstanding_kes);
+    }, [allCompanies, picked, month]); // eslint-disable-line react-hooks/exhaustive-deps
     // What each overdue-after setting would show, so the effect of changing it is visible.
     const termPreview = [7, 14, 30, 60, 90].map((days) => {
         const late = invoices.filter((i) => i.date && dayDiff(addDays(i.date, days), today) > 0);
@@ -446,13 +581,19 @@ export default function DebtsPage() {
             rows.push({ key: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`, label: `${MONTHS_SHORT[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`, due: 0, collected: 0 });
         }
         const at = (iso: string) => rows.find((r) => r.key === iso.slice(0, 7));
-        for (const i of invoicesAllTime) { const r = i.due_date ? at(i.due_date) : null; if (r) r.due += i.total_kes / 100; }
+        for (const i of everyInvoiceAllTime) { const r = i.due_date ? at(i.due_date) : null; if (r) r.due += i.total_kes / 100; }
         for (const s of settledAllTime) { const r = s.due_date ? at(s.due_date) : null; if (r) r.due += s.total_kes / 100; }
         for (const p of paymentsAllTime) { const r = at(p.paid_on); if (r) r.collected += p.amount_kes / 100; }
         return rows;
-    }, [invoicesAllTime, settledAllTime, paymentsAllTime]);
+    }, [everyInvoiceAllTime, settledAllTime, paymentsAllTime]);
 
-    const companyBars = scopeCompanies.slice(0, 10).map((c, i) => ({
+    // Money in, for the green boxes: everything each company shown has ever paid (invoices and cheques), and the cheque part.
+    const paidTotal = scopeCompanies.reduce((n, c) => n + (c.paid_total_kes ?? 0), 0);
+    const chequeTotal = scopeCompanies.reduce((n, c) => n + (c.cheque_kes ?? 0), 0);
+    const creditTotal = scopeCompanies.reduce((n, c) => n + (c.credit_kes ?? 0), 0);
+    const owingCompanies = scopeCompanies.filter((c) => c.outstanding_kes > 0);
+
+    const companyBars = owingCompanies.slice(0, 10).map((c, i) => ({
         name: c.customer_name.length > 22 ? `${c.customer_name.slice(0, 21)}…` : c.customer_name,
         full: c.customer_name, value: Math.round(c.outstanding_kes) / 100, rank: i,
     }));
@@ -508,6 +649,18 @@ export default function DebtsPage() {
             else printPdfBlob(await debtsApi.pdfBlob());
         } catch { toast.error("Couldn't prepare that file. Please try again."); }
         finally { setBusy(""); }
+    }
+
+    // One company's own statement: download as Excel or PDF, or print it.
+    async function runCompany(name: string, kind: "xlsx" | "pdf" | "print") {
+        setCoBusy(`${name}|${kind}`);
+        try {
+            const slug = fileSlug(name);
+            if (kind === "xlsx") downloadBlob(await debtsApi.excelBlob(name), `printex-debts-${slug}-${stamp}.xlsx`);
+            else if (kind === "pdf") downloadBlob(await debtsApi.pdfBlob(name), `printex-debts-${slug}-${stamp}.pdf`);
+            else printPdfBlob(await debtsApi.pdfBlob(name));
+        } catch { toast.error("Couldn't prepare that file. Please try again."); }
+        finally { setCoBusy(""); }
     }
 
     const maxBal = Math.max(1, ...invoices.map((i) => i.balance_kes));
@@ -568,7 +721,9 @@ export default function DebtsPage() {
                     <p className="mt-1.5 text-sm leading-relaxed text-[#6b7078]">
                         This page is connected to the proforma invoices. It lists every company that has not paid its full amount, the invoices
                         still unpaid with their dates, and the balance left on each. When a customer pays a deposit or the full amount,
-                        record it here (or on the proforma invoice) and it moves to the payments calendar.
+                        record it here (or on the proforma invoice) and it moves to the payments calendar. If a company pays with a cheque and
+                        you do not know which invoice it is for, press <b>Paid by cheque</b> on that company: choose parts or services, type the amount,
+                        and it counts as paid by that company. Each company also has its own Preview, Share, Print, PDF and Excel statement.
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -635,9 +790,26 @@ export default function DebtsPage() {
                                 </select>
                             </label>
                         </div>
+                        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3" data-testid="debts-money-boxes">
+                            <div className="rounded-2xl border-2 border-green-500/60 bg-green-500/15 px-4 py-3">
+                                <p className="text-[11px] font-medium text-[#6b7078]">Paid in total {picked === "all" ? "by these companies" : "by this company"}</p>
+                                <p className="text-xl font-bold text-green-600">{kes(paidTotal)}</p>
+                                <p className="text-[11px] text-[#6b7078]">every invoice payment and cheque, all time</p>
+                            </div>
+                            <div className="rounded-2xl bg-amber-500/15 px-4 py-3">
+                                <p className="text-[11px] font-medium text-[#6b7078]">Of which cheques (not matched to an invoice)</p>
+                                <p className="text-xl font-bold text-amber-600">{kes(chequeTotal)}</p>
+                                <p className="text-[11px] text-[#6b7078]">{creditTotal > 0 ? `${kes(creditTotal)} is credit — more than they owe` : "taken off the oldest invoices first"}</p>
+                            </div>
+                            <div className="rounded-2xl bg-red-500/10 px-4 py-3">
+                                <p className="text-[11px] font-medium text-[#6b7078]">Not paid</p>
+                                <p className="text-xl font-bold text-red-500">{kes(outstanding)}</p>
+                                <p className="text-[11px] text-[#6b7078]">still to collect after the cheques</p>
+                            </div>
+                        </div>
                         <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
                             {[
-                                { l: "Companies owing", v: String(scopeCompanies.length) },
+                                { l: "Companies owing", v: String(owingCompanies.length) },
                                 { l: "Unpaid invoices", v: String(invoices.length) },
                                 { l: "Overdue invoices", v: String(overdueInv.length) },
                                 { l: "Still on time", v: String(onTimeInv.length) },
@@ -768,7 +940,7 @@ export default function DebtsPage() {
 
                             {/* Row 2: who owes the most + recommended actions */}
                             <div className="grid gap-4 lg:grid-cols-3">
-                                {picked === "all" && scopeCompanies.length > 1 ? (
+                                {picked === "all" && owingCompanies.length > 1 ? (
                                     <Card className="lg:col-span-2">
                                         <CardTitle title="Who owes the most" hint={`Top ${companyBars.length} companies by amount not paid — the biggest debtors are in red.`} />
                                         <div style={{ height: Math.max(220, companyBars.length * 38 + 30) }}>
@@ -865,17 +1037,20 @@ export default function DebtsPage() {
                                 const rank = scopeCompanies.indexOf(co);
                                 return (
                                     <section key={co.customer_name} className="overflow-hidden rounded-[24px] bg-white shadow-[0_1px_2px_rgba(20,21,26,.05)]">
-                                        <div className={`flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 ${rank < 3 ? "bg-red-500/20" : "bg-amber-500/15"}`}>
+                                        <div className={`flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 ${co.outstanding_kes <= 0 ? "bg-green-500/15" : rank < 3 ? "bg-red-500/20" : "bg-amber-500/15"}`}>
                                             <div className="min-w-0">
                                                 <h3 className="flex flex-wrap items-center gap-2 text-base font-bold text-[#14151a]">
                                                     {co.customer_name}
                                                     <button type="button" onClick={() => askRename(co.customer_name)} disabled={rename.isPending}
                                                         aria-label={`Rename ${co.customer_name}`} title="Rename this company on all its invoices"
                                                         className="rounded-lg p-1 text-[#6b7078] hover:bg-gray-500/15 hover:text-[#14151a]"><Pencil size={14} /></button>
-                                                    {rank < 3 && (
+                                                    {rank < 3 && co.outstanding_kes > 0 && (
                                                         <span className="rounded-full bg-[#b42318] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                                                             {rank === 0 ? "Highest debt" : `#${rank + 1} debt`}
                                                         </span>
+                                                    )}
+                                                    {co.outstanding_kes <= 0 && (
+                                                        <span className="rounded-full bg-green-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Covered by cheque</span>
                                                     )}
                                                 </h3>
                                                 <p className="text-xs text-[#6b7078]">
@@ -894,8 +1069,59 @@ export default function DebtsPage() {
                                                     );
                                                 })()}
                                             </div>
-                                            <p className="text-right text-sm text-[#6b7078]">Not paid<br /><b className="text-lg text-red-500">{kes(co.outstanding_kes)}</b></p>
+                                            <div className="flex flex-wrap gap-2 text-right text-sm text-[#6b7078]">
+                                                <div className="rounded-xl border-2 border-green-500/60 bg-green-500/15 px-3 py-1.5" data-testid="co-paid-total">
+                                                    Paid in total<br /><b className="text-lg text-green-600">{kes(co.paid_total_kes ?? 0)}</b>
+                                                </div>
+                                                <div className="rounded-xl bg-red-500/10 px-3 py-1.5" data-testid="co-not-paid">
+                                                    Not paid<br /><b className="text-lg text-red-500">{kes(co.outstanding_kes)}</b>
+                                                </div>
+                                            </div>
                                         </div>
+                                        {/* This company's own report + paying by cheque */}
+                                        <div className="flex flex-wrap items-center gap-2 border-b border-gray-300/20 px-5 py-2.5" data-testid="co-actions">
+                                            <button type="button" onClick={() => setCheque({ company: co.customer_name, owed: co.outstanding_kes })}
+                                                className="inline-flex items-center gap-1.5 rounded-full bg-[#14151a] px-3.5 py-2 text-xs font-semibold text-white hover:bg-black">
+                                                <Landmark size={13} /> Paid by cheque
+                                            </button>
+                                            <span className="mx-1 hidden h-5 w-px bg-gray-300/40 sm:inline-block" aria-hidden />
+                                            <SharePdfButton getPdf={() => debtsApi.pdfBlob(co.customer_name)} filename={`printex-debts-${fileSlug(co.customer_name)}-${stamp}.pdf`}
+                                                title={`${co.customer_name} debt statement`} iconSize={13} />
+                                            {([["print", "Print", Printer], ["pdf", "PDF", FileText], ["xlsx", "Excel", FileSpreadsheet]] as const).map(([kind, label, Icon]) => (
+                                                <button key={kind} type="button" onClick={() => runCompany(co.customer_name, kind)} disabled={!!coBusy}
+                                                    aria-label={`${label} ${co.customer_name} statement`}
+                                                    className="inline-flex items-center gap-1.5 rounded-full bg-[#eef1f6] px-3.5 py-2 text-xs font-semibold text-[#2a3342] hover:bg-[#e1e6ef] disabled:opacity-60">
+                                                    {coBusy === `${co.customer_name}|${kind}` ? <Loader2 size={13} className="animate-spin" /> : <Icon size={13} />} {label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                        {(co.cheques?.length ?? 0) > 0 && (
+                                            <div className="border-b border-gray-300/20 bg-green-500/10 px-5 py-3" data-testid="co-cheques">
+                                                <p className="text-xs font-semibold text-green-700">
+                                                    Cheques received — {kes(co.cheque_kes)} (parts {kes(co.cheque_parts_kes)}, services {kes(co.cheque_services_kes)}, not sure {kes(co.cheque_unsure_kes)})
+                                                </p>
+                                                <p className="mb-1.5 text-[11px] text-[#6b7078]">
+                                                    Not matched to an invoice yet, so they are taken off the oldest invoices first.
+                                                    {co.credit_kes > 0 ? ` ${kes(co.credit_kes)} is left over as credit.` : ""} When you learn which invoice a cheque is for, press Record payment on that invoice, then remove the cheque here so it is not counted twice.
+                                                </p>
+                                                <ul className="space-y-1">
+                                                    {co.cheques.map((ch: any) => (
+                                                        <li key={ch.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/60 px-3 py-1.5 text-xs">
+                                                            <span>
+                                                                <b>{niceDate(ch.paid_on)}</b> · for <b>{forLabel(ch.applies_to)}</b>
+                                                                {ch.reference ? ` · cheque no. ${ch.reference}` : ""}{ch.note ? ` · ${ch.note}` : ""}
+                                                            </span>
+                                                            <span className="flex items-center gap-2">
+                                                                <b className="text-green-600">{kes(ch.amount_kes)}</b>
+                                                                <button type="button" onClick={() => setAskCheque({ id: ch.id, company: co.customer_name, amount: ch.amount_kes, what: forLabel(ch.applies_to) })}
+                                                                    aria-label={`Remove cheque of ${kes(ch.amount_kes)}`} title="Remove this cheque"
+                                                                    className="rounded-lg bg-red-500/15 p-1 text-red-500 hover:bg-red-500/25"><Trash2 size={12} /></button>
+                                                            </span>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
                                         <div className="overflow-x-auto px-3 pb-2 sm:px-5">
                                             <table className="w-full min-w-[760px] text-xs">
                                                 <thead>
@@ -921,10 +1147,16 @@ export default function DebtsPage() {
                                                             <td className="py-2 text-right">{inv.parts_kes ? kes(inv.parts_kes) : "—"}</td>
                                                             <td className="py-2 text-right">{inv.services_kes ? kes(inv.services_kes) : "—"}</td>
                                                             <td className="py-2 text-right">{kes(inv.total_kes)}</td>
-                                                            <td className="py-2 text-right text-green-600">{inv.paid_kes ? kes(inv.paid_kes) : "—"}</td>
-                                                            <td className="py-2 text-right font-bold text-red-500">{kes(inv.balance_kes)}</td>
+                                                            <td className="py-2 text-right text-green-600">
+                                                                {inv.paid_kes ? kes(inv.paid_kes) : "—"}
+                                                                {inv.cheque_kes > 0 && <span className="block text-[10px] text-[#8b8f97]">incl. {kes(inv.cheque_kes)} cheque</span>}
+                                                            </td>
+                                                            <td className="py-2 text-right font-bold text-red-500">
+                                                                {inv.covered ? <span className="text-green-600">Covered by cheque</span> : kes(inv.balance_kes)}
+                                                            </td>
                                                             <td className="py-2 pl-3 text-right">
-                                                                <button onClick={() => setPaying({ inv, company: co.customer_name })}
+                                                                {/* The payment window works with what is really owed on the invoice: cheque credit is not a payment on it. */}
+                                                                <button onClick={() => setPaying({ inv: { ...inv, balance_kes: inv.balance_kes + (inv.cheque_kes ?? 0), paid_kes: inv.paid_kes - (inv.cheque_kes ?? 0) }, company: co.customer_name })}
                                                                     className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 font-semibold text-white hover:bg-amber-600">
                                                                     <Wallet size={12} /> Record payment
                                                                 </button>
@@ -941,7 +1173,7 @@ export default function DebtsPage() {
                                                 </tbody>
                                                 <tfoot>
                                                     <tr className="border-t border-gray-300/30 font-bold">
-                                                        <td className="py-2.5" colSpan={4}>Total not paid by {co.customer_name}</td>
+                                                        <td className="py-2.5" colSpan={4}>Total for {co.customer_name}</td>
                                                         <td className="py-2.5 text-right">{kes(co.billed_kes)}</td>
                                                         <td className="py-2.5 text-right text-green-600">{kes(co.paid_kes)}</td>
                                                         <td className="py-2.5 text-right text-red-500">{kes(co.outstanding_kes)}</td>
@@ -955,7 +1187,7 @@ export default function DebtsPage() {
                             })}
 
                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-[24px] px-6 py-5 text-white" style={{ background: INK }}>
-                                <p className="text-sm font-semibold">Grand total not paid — {scopeCompanies.length} compan{scopeCompanies.length === 1 ? "y" : "ies"}, {invoices.length} invoice{invoices.length === 1 ? "" : "s"}</p>
+                                <p className="text-sm font-semibold">Grand total not paid — {owingCompanies.length} compan{owingCompanies.length === 1 ? "y" : "ies"}, {invoices.length} invoice{invoices.length === 1 ? "" : "s"}</p>
                                 <p className="text-2xl font-bold" style={{ color: "#ff7a4d" }}>{kes(outstanding)}</p>
                             </div>
                         </>
@@ -1025,6 +1257,24 @@ export default function DebtsPage() {
             )}
 
             <RecordPaymentModal key={paying?.inv?.id ?? "none"} inv={paying?.inv ?? null} company={paying?.company ?? ""} onClose={() => setPaying(null)} />
+            <ChequeModal key={cheque?.company ?? "none"} company={cheque?.company ?? null} owed={cheque?.owed ?? 0} onClose={() => setCheque(null)} />
+            <ConfirmDialog
+                open={!!askCheque}
+                title="Remove this cheque?"
+                tone="danger"
+                confirmLabel="Yes, remove it"
+                cancelLabel="No, go back"
+                busy={removeCheque.isPending}
+                onConfirm={() => askCheque && removeCheque.mutate(askCheque.id)}
+                onCancel={() => setAskCheque(null)}
+            >
+                {askCheque && (
+                    <p>
+                        The cheque of <b>{kes(askCheque.amount)}</b> from <b>{askCheque.company}</b> (for {askCheque.what}) will no longer count as paid,
+                        so what they owe goes back up by that amount. Do this if it was entered by mistake, or if you have already recorded it against its invoice with Record payment.
+                    </p>
+                )}
+            </ConfirmDialog>
         </div>
     );
 }

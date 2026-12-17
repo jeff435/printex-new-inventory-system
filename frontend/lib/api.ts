@@ -236,8 +236,17 @@ export const proformaApi = {
 // Open to every staff role.
 export const debtsApi = {
   get: () => api.get("/debts"),
-  pdfBlob: () => api.get("/debts/pdf", { responseType: "blob" }),
-  excelBlob: () => api.get("/debts/excel", { responseType: "blob" }),
+  // With a company name: that company's own statement; without: every company.
+  pdfBlob: (company?: string) =>
+    api.get("/debts/pdf", { responseType: "blob", params: company ? { company } : undefined }),
+  excelBlob: (company?: string) =>
+    api.get("/debts/excel", { responseType: "blob", params: company ? { company } : undefined }),
+  // Money a company paid by cheque when it is not known which invoice it is for.
+  addCheque: (payload: {
+    customer_name: string; amount_kes: number; applies_to: "PARTS" | "SERVICES" | "UNKNOWN";
+    paid_on?: string | null; reference?: string | null; note?: string | null;
+  }) => api.post("/debts/cheques", payload),
+  deleteCheque: (id: string) => api.delete(`/debts/cheques/${id}`),
   // Correct a company's name on all of its proforma invoices.
   renameCompany: (oldName: string, newName: string) =>
     api.post("/debts/rename-company", { old_name: oldName, new_name: newName }),

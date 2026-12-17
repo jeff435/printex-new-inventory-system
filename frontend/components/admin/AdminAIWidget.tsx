@@ -130,7 +130,13 @@ export default function AdminAIWidget() {
             // The assistant may have created or changed a payroll: show it straight away.
             queryClient.invalidateQueries({ queryKey: ["payroll"] });
         } catch (err: any) {
-            const detail = err.response?.data?.detail || err.response?.data?.message || "Something went wrong reaching the assistant.";
+            const d = err.response?.data?.detail ?? err.response?.data?.message;
+            const status = err.response?.status;
+            // Say what actually happened, so a problem can be told apart: no answer at all (the server is
+            // waking up or unreachable) versus the server answering with an error (its code is shown).
+            const detail = typeof d === "string" && d ? d
+                : status ? `The assistant's server answered with an error (code ${status}). Please try again in a moment; if it keeps happening, tell the administrator this code.`
+                : "Couldn't reach the server. It may be waking up (this can take up to a minute) or your connection dropped. Please try again.";
             setMessages((m) => [...m, { role: "assistant", content: String(detail), at: Date.now() }]);
         } finally {
             setIsLoading(false);

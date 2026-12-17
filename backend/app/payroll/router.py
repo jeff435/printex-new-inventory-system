@@ -281,6 +281,27 @@ async def mark_timesheet(period: str, body: TimesheetIn, db: AsyncSession = Depe
     return {"changed": len(body.changes)}
 
 
+@router.delete("/periods/{period}/timesheet")
+async def clear_timesheet(period: str, entry_id: Optional[str] = Query(None, max_length=40),
+                          db: AsyncSession = Depends(get_db), _: User = Depends(require_director)):
+    """Wipes the timesheet (everyone's, or one person's when entry_id is given) so it
+    can be filled in again. The pay itself - days, rates, deductions - is not touched."""
+    await _draft(db, period)
+    found = (await db.execute(select(PayrollEntry).where(PayrollEntry.period == period)
+                              .with_for_update(of=PayrollEntry))).scalars().all()
+    if entry_id is not None and entry_id not in {e.id for e in found}:
+        raise HTTPException(status_code=404, detail="That payroll line no longer exists.")
+    cleared = 0
+    for e in found:
+        if entry_id is not None and e.id != entry_id:
+            continue
+        if e.timesheet:
+            e.timesheet = {}
+            cleared += 1
+    await db.commit()
+    return {"cleared": cleared}
+
+
 class HoursRule(BaseModel):
     day_hours: float = Field(ge=1, le=24)
     break_hours: float = Field(ge=0, le=5)

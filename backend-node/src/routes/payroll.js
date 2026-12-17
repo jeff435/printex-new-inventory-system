@@ -291,6 +291,26 @@ module.exports = (r) => {
     return { changed: body.changes.length };
   });
 
+  // Wipe the timesheet (everyone's, or one person's) so it can be redone. The pay is not touched.
+  r.delete('/payroll/periods/:period/timesheet', 'director', async (req) => {
+    const { period } = req.params;
+    const only = req.query.entry_id ? String(req.query.entry_id).slice(0, 40) : null;
+    return db.tx(async (t) => {
+      await requireDraft(t, period);
+      const lines = await entries(t, period, { lock: true });
+      if (only && !lines.some((e) => e.id === only)) throw new HttpError(404, 'That payroll line no longer exists.');
+      let cleared = 0;
+      for (const stored of lines) {
+        if (only && stored.id !== only) continue;
+        if (stored.timesheet && Object.keys(stored.timesheet).length) {
+          await saveLine(t, stored, { timesheet: {} });
+          cleared += 1;
+        }
+      }
+      return { cleared };
+    });
+  });
+
   r.patch('/payroll/periods/:period/timesheet/rules', 'director', async (req) => {
     const body = v.body(req, { day_hours: v.float({ ge: 1, le: 24 }), break_hours: v.float({ ge: 0, le: 5 }) });
     await db.tx(async (t) => {

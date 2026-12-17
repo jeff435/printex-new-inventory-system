@@ -335,6 +335,7 @@ export const payrollApi = {
   excelBlob: (period: string) => api.get("/payroll/export/excel", { params: { period }, responseType: "blob" }),
   payslipBlob: (id: string) => api.get(`/payroll/entries/${id}/payslip`, { responseType: "blob" }),
   setTimesheet: (period: string, changes: unknown[]) => api.patch(`/payroll/periods/${period}/timesheet`, { changes }),
+  clearTimesheet: (period: string, entry_id?: string) => api.delete(`/payroll/periods/${period}/timesheet`, { params: entry_id ? { entry_id } : undefined }),
   applyTimesheet: (period: string) => api.post(`/payroll/periods/${period}/timesheet/apply`),
   setTimesheetRules: (period: string, data: unknown) => api.patch(`/payroll/periods/${period}/timesheet/rules`, data),
   // entry_id: just that person's sheet.

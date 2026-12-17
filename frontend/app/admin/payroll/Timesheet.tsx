@@ -7,7 +7,7 @@
  * and an empty sheet prints with blanks to fill by hand.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronDown, FileSpreadsheet, FileText, Loader2, Printer } from "lucide-react";
+import { Check, ChevronDown, FileSpreadsheet, FileText, Loader2, Printer, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { payrollApi } from "@/lib/api";
 import { downloadBlob, printPdfBlob } from "@/lib/file-export";
@@ -188,6 +188,16 @@ export default function Timesheet({ saved, rows, canEdit, refresh, flush }: {
         queued(() => payrollApi.setTimesheet(month, changes));
     }
 
+    /** Wipe the timesheet (one person's, or everyone's) so it can be redone. The pay is not touched. */
+    function clearSheets(who: Row | null) {
+        const what = who ? `${who.name}'s timesheet` : `everyone's timesheet for ${monthName(month)}`;
+        if (!window.confirm(`Delete ${what}? You can fill it in again afterwards. The payroll (days, pay and deductions) is not changed.`)) return;
+        queued(async () => {
+            await payrollApi.clearTimesheet(month, who?.entry_id);
+            toast.success(`${who ? `${who.name}'s` : "The"} timesheet was cleared. Fill it in again whenever you are ready.`);
+        });
+    }
+
     /** One box changed on one day. A time means they were there. */
     function change(r: Row, day: number, patch: Partial<DayCell>) {
         const cell: DayCell = { ...sheetOf(r)[day], ...patch };
@@ -322,7 +332,7 @@ export default function Timesheet({ saved, rows, canEdit, refresh, flush }: {
                             : <DayTable row={person} days={days} sheet={sheet} rules={rules} editable={editable} onChange={change} onStatus={setStatus} />}
                     </Step>
 
-                    <Step n={3} title="Check and send" hint="Check the totals, then download, print or share. Put them into the payroll when they are right.">
+                    <Step n={3} title="Check and send" hint="Check the totals, then download, print or share.">
                         <dl className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-7" data-testid="timesheet-totals">
                             {([["Days", total.days], ["Sundays", total.sundays], ["Regular hrs", total.regular], ["Overtime", total.overtime], ["Total hrs", total.total], ["Leave", total.leave], ["Absent", total.absent]] as const).map(([label, value]) => (
                                 <div key={label} className="rounded-2xl bg-white/[.05] px-3 py-2">
@@ -339,6 +349,22 @@ export default function Timesheet({ saved, rows, canEdit, refresh, flush }: {
                             <p className="text-xs font-semibold">Everyone on this payroll, with a summary page</p>
                             {sendButtons(null, "all")}
                         </div>
+                        {editable && (
+                            <div className="space-y-1.5 border-t border-white/10 pt-3 sm:ml-0" data-testid="timesheet-delete">
+                                <p className="text-xs font-semibold">Made a mistake? Delete and redo</p>
+                                <div className="flex flex-wrap gap-2">
+                                    <button type="button" disabled={saving} onClick={() => clearSheets(person)}
+                                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-red-400/50 px-4 text-xs font-semibold text-red-300 hover:bg-red-500/10 disabled:opacity-50">
+                                        <Trash2 size={14} aria-hidden /> Delete {person.name}&apos;s timesheet
+                                    </button>
+                                    <button type="button" disabled={saving} onClick={() => clearSheets(null)}
+                                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-red-400/50 px-4 text-xs font-semibold text-red-300 hover:bg-red-500/10 disabled:opacity-50">
+                                        <Trash2 size={14} aria-hidden /> Delete everyone&apos;s timesheet
+                                    </button>
+                                </div>
+                                {saving && <p className="text-[11px] text-white/45">Wait for saving to finish first.</p>}
+                            </div>
+                        )}
                         <p className="border-t border-white/10 pt-3 text-xs text-white/45">The timesheet is kept on its own. It does not change the payroll: fill in days, Sundays and extra hours on each person&apos;s pay.</p>
                     </Step>
                 </>

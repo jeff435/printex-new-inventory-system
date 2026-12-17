@@ -274,17 +274,22 @@ module.exports = (r) => {
     return service.serialize(await service.loadOne(t, inv.id));
   }));
 
-  // Remove a payment entered by mistake - directors and the administrator only,
-  // and only while the invoice is not fully paid.
+  // Remove a payment entered by mistake - directors and the administrator only.
+  // An invoice that had been marked paid goes back to sent (the balance is owed
+  // again). Stock is not touched (Redo this invoice does that).
   r.delete(`${P}/:id/payments/:paymentId`, 'secretary', async (req) => {
     if (!service.FULL_VISIBILITY.includes(req.user.role)) throw forbidden('Only a director or the administrator can remove a recorded payment');
     return db.tx(async (t) => {
       await t.q('SELECT 1 FROM proforma_invoices WHERE id = $1 FOR UPDATE', [req.params.id]);
       const inv = await service.loadOne(t, req.params.id);
       if (!inv) throw notFound('Proforma invoice');
-      if (inv.status === 'paid' || inv.status === 'converted') throw invalid('This invoice is fully paid. Change its status back first to remove a payment');
+      if (inv.status === 'converted') throw invalid('This invoice was converted to a sale, so its payments cannot be removed');
       if (!inv.payments.some((p) => p.id === req.params.paymentId)) throw notFound('Payment');
       await t.q('DELETE FROM proforma_payments WHERE id = $1 AND proforma_invoice_id = $2', [req.params.paymentId, inv.id]);
+      if (inv.status === 'paid') {
+        const row = await t.get('proforma_invoices', inv.id);
+        await t.update('proforma_invoices', row, { status: 'sent', paid_on: null, payment_method: null, payment_reference: null, paid_by_id: null });
+      }
       return service.serialize(await service.loadOne(t, inv.id));
     });
   });

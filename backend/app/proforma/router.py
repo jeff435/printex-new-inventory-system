@@ -635,20 +635,27 @@ async def delete_proforma_payment(
     current_user: User = Depends(require_secretary),
 ):
     """Remove a payment entered by mistake. Directors and the administrator
-    only, and only while the invoice is not yet fully paid (to undo a fully
-    paid invoice, change its status back first)."""
+    only. If the invoice had been marked paid it goes back to sent, with the
+    balance owed again. Stock is not touched (use Redo this invoice for that)."""
     if current_user.role not in _FULL_VISIBILITY_ROLES:
         raise ForbiddenError("Only a director or the administrator can remove a recorded payment")
     result = await db.execute(_load_query().where(ProformaInvoice.id == pi_id))
     inv = result.scalar_one_or_none()
     if not inv:
         raise NotFoundError("Proforma invoice")
-    if inv.status in (ProformaStatus.PAID, ProformaStatus.CONVERTED):
-        raise ValidationError("This invoice is fully paid. Change its status back first to remove a payment")
+    if inv.status == ProformaStatus.CONVERTED:
+        raise ValidationError("This invoice was converted to a sale, so its payments cannot be removed")
     pay = next((p for p in inv.payments if p.id == payment_id), None)
     if not pay:
         raise NotFoundError("Payment")
     inv.payments.remove(pay)
+    if inv.status == ProformaStatus.PAID:
+        # No longer paid in full: back to sent, the balance is a debt again.
+        inv.status = ProformaStatus.SENT
+        inv.paid_on = None
+        inv.payment_method = None
+        inv.payment_reference = None
+        inv.paid_by_id = None
     await db.commit()
 
     result = await db.execute(_load_query().where(ProformaInvoice.id == inv.id))

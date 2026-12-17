@@ -133,7 +133,7 @@ async def build_debts(db: AsyncSession) -> dict:
             if inv.payments:
                 for p in inv.payments:
                     payments.append({
-                        "id": p.id, "pi_number": inv.pi_number, "customer_name": inv.customer_name,
+                        "id": p.id, "invoice_id": inv.id, "pi_number": inv.pi_number, "customer_name": inv.customer_name,
                         "paid_on": p.paid_on.isoformat(), "amount_kes": p.amount_kes,
                         "method": p.method, "reference": p.reference, "note": p.note,
                     })

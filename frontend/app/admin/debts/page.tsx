@@ -297,9 +297,11 @@ function ChequeModal({ company, owed, onClose }: { company: string | null; owed:
 }
 
 // ── Calendar of payments received ───────────────────────────────────────────
-function PaymentCalendar({ payments, unpaidDays, view, onView, filtered, onToggleFilter }: {
+function PaymentCalendar({ payments, unpaidDays, view, onView, filtered, onToggleFilter, onRemove }: {
     payments: any[]; unpaidDays: Record<string, number>;
     view: string; onView: (yyyyMm: string) => void; filtered: boolean; onToggleFilter: () => void;
+    /** Given only to people allowed to remove a recorded payment (director, administrator). */
+    onRemove?: (p: any) => void;
 }) {
     const year = Number(view.slice(0, 4));
     const month = Number(view.slice(5, 7)) - 1;
@@ -384,7 +386,16 @@ function PaymentCalendar({ payments, unpaidDays, view, onView, filtered, onToggl
                                         {p.method ? ` · ${PAY_METHODS.find(([v]) => v === p.method)?.[1] ?? p.method}` : ""}
                                         {p.reference ? ` · ${p.reference}` : ""}{p.note ? ` · ${p.note}` : ""}
                                     </span>
-                                    <b className="text-green-600">{kes(p.amount_kes)}</b>
+                                    <span className="flex items-center gap-2">
+                                        <b className="text-green-600">{kes(p.amount_kes)}</b>
+                                        {onRemove && p.invoice_id && (
+                                            <button type="button" onClick={() => onRemove(p)} aria-label={`Remove the ${kes(p.amount_kes)} payment on ${p.pi_number}`}
+                                                title="Remove this payment (entered by mistake)" data-testid="remove-payment"
+                                                className="inline-flex items-center gap-1 rounded-lg bg-red-500/15 px-2 py-1 font-semibold text-red-500 hover:bg-red-500/25">
+                                                <Trash2 size={12} /> Remove
+                                            </button>
+                                        )}
+                                    </span>
                                 </li>
                             ))}
                         </ul>
@@ -435,6 +446,12 @@ export default function DebtsPage() {
         mutationFn: (id: string) => debtsApi.deleteCheque(id),
         onSuccess: () => { toast.success("Cheque removed"); setAskCheque(null); syncAll(); },
         onError: (e: any) => toast.error(errText(e, "Couldn't remove that cheque")),
+    });
+    const [askPay, setAskPay] = useState<any | null>(null);
+    const removePay = useMutation({
+        mutationFn: (p: any) => proformaApi.removePayment(p.invoice_id, p.id),
+        onSuccess: () => { toast.success("Payment removed — the balance is owed again"); setAskPay(null); syncAll(); },
+        onError: (e: any) => { toast.error(errText(e, "Couldn't remove that payment")); setAskPay(null); },
     });
     const askDelete = (inv: any, company: string) => {
         if (window.confirm(`Delete proforma invoice ${inv.pi_number} (${company})? Any payments recorded on it are removed and any parts it took off the shelf are put back. This cannot be undone.`))
@@ -862,7 +879,7 @@ export default function DebtsPage() {
                     </Card>
 
                     <PaymentCalendar payments={paymentsAllTime} unpaidDays={unpaidDays} view={view} onView={setView}
-                        filtered={monthFilter} onToggleFilter={() => setMonthFilter((v) => !v)} />
+                        filtered={monthFilter} onToggleFilter={() => setMonthFilter((v) => !v)} onRemove={canDelete ? setAskPay : undefined} />
 
                     {allCompanies.length === 0 ? (
                         <Card className="py-14 text-center">
@@ -1258,6 +1275,24 @@ export default function DebtsPage() {
 
             <RecordPaymentModal key={paying?.inv?.id ?? "none"} inv={paying?.inv ?? null} company={paying?.company ?? ""} onClose={() => setPaying(null)} />
             <ChequeModal key={cheque?.company ?? "none"} company={cheque?.company ?? null} owed={cheque?.owed ?? 0} onClose={() => setCheque(null)} />
+            <ConfirmDialog
+                open={!!askPay}
+                title="Remove this payment?"
+                tone="danger"
+                confirmLabel="Yes, remove it"
+                cancelLabel="No, go back"
+                busy={removePay.isPending}
+                onConfirm={() => askPay && removePay.mutate(askPay)}
+                onCancel={() => setAskPay(null)}
+            >
+                {askPay && (
+                    <p>
+                        The payment of <b>{kes(askPay.amount_kes)}</b> from <b>{askPay.customer_name}</b> on invoice <b>{askPay.pi_number}</b> ({niceDate(askPay.paid_on)}) will be
+                        deleted. That amount becomes owed again, and an invoice that was marked paid goes back to sent. Parts that already left the shelf stay out;
+                        use Redo this invoice on the Proforma page if they should be put back. Do this only if the payment was entered by mistake.
+                    </p>
+                )}
+            </ConfirmDialog>
             <ConfirmDialog
                 open={!!askCheque}
                 title="Remove this cheque?"

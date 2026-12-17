@@ -215,6 +215,7 @@ export const proformaApi = {
     api.patch(`/proforma-invoices/${id}/status`, { status, ...(payment ?? {}) }),
   remove: (id: string) => api.delete(`/proforma-invoices/${id}`),
   // Part payment (deposit): { amount_kes (cents), paid_on, method, reference, note }.
+  releaseParts: (id: string) => api.post(`/proforma-invoices/${id}/release-parts`),
   addPayment: (id: string, data: Record<string, unknown>) =>
     api.post(`/proforma-invoices/${id}/payments`, data),
   removePayment: (id: string, paymentId: string) =>

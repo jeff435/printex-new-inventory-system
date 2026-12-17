@@ -419,7 +419,7 @@ function AddManualPartModal({
 
     return (
         <div className="fixed inset-0 z-[999] flex items-start sm:items-center justify-center bg-black/40 p-3 sm:p-6">
-            <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col mt-10 sm:mt-0">
+            <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col max-h-[calc(100dvh-4rem)] overflow-y-auto mt-10 sm:mt-0">
                 <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
                     <h3 className="font-semibold text-gray-900">Add a part manually</h3>
                     <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100">
@@ -506,7 +506,7 @@ function AddServiceModal({
 
     return (
         <div className="fixed inset-0 z-[999] flex items-start sm:items-center justify-center bg-black/40 p-3 sm:p-6">
-            <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col mt-10 sm:mt-0">
+            <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col max-h-[calc(100dvh-4rem)] overflow-y-auto mt-10 sm:mt-0">
                 <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
                     <h3 className="font-semibold text-gray-900">Add a service</h3>
                     <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100"><X size={18} /></button>
@@ -570,7 +570,7 @@ function MarkPaidModal({
 
     return (
         <div className="fixed inset-0 z-[999] flex items-start sm:items-center justify-center bg-black/40 p-3 sm:p-6">
-            <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col mt-10 sm:mt-0">
+            <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col max-h-[calc(100dvh-4rem)] overflow-y-auto mt-10 sm:mt-0">
                 <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
                     <h3 className="font-semibold text-gray-900">Mark {inv.pi_number} as paid</h3>
                     <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100"><X size={18} /></button>
@@ -596,11 +596,16 @@ function MarkPaidModal({
                         <label className="text-xs font-medium text-gray-500 mb-1 block">Reference (M-Pesa code, cheque no., bank ref) — optional</label>
                         <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. SJK4X9Q2LM" className={field} />
                     </div>
-                    <p className="text-xs text-gray-500">
-                        {stockParts.length > 0
-                            ? `Marking this paid takes ${stockParts.length} catalogue part line${stockParts.length === 1 ? "" : "s"} off the shelf.`
-                            : "No catalogue parts on this invoice, so stock is not affected."}
-                    </p>
+                    <div className="rounded-xl border border-green-200 bg-green-50 px-3 py-2.5 text-xs text-green-900 max-w-prose">
+                        <p className="font-semibold">What marking as paid does</p>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                            <li>The customer has paid the invoice in full.</li>
+                            <li>{stockParts.length > 0
+                                ? `The ${stockParts.length} catalogue part line${stockParts.length === 1 ? "" : "s"} come off the shelf (any already taken for a pending payment are not taken twice).`
+                                : "No catalogue parts are on this invoice, so stock is not affected."}</li>
+                            <li>Nothing is left owing, so it leaves the Debts page and shows under fully paid.</li>
+                        </ul>
+                    </div>
                 </div>
                 <div className="px-5 py-3 border-t border-gray-100 flex flex-wrap items-center justify-end gap-2">
                     {!busy && !paidOn && <p className="mr-auto text-xs text-gray-500" role="status">Choose the date the customer paid to continue.</p>}
@@ -618,14 +623,16 @@ function MarkPaidModal({
 
 // ── Pending payment ─────────────────────────────────────────────────────────
 // A customer pays part of the invoice (a deposit). The system records it,
-// shows what is still owed, and lists it on the Debts page. When the payments
-// reach the invoice total it becomes PAID and its catalogue parts come off the shelf.
+// shows what is still owed, and lists it on the Debts page. The catalogue parts
+// come off the shelf at once (the balance is a debt). When the payments reach
+// the invoice total it becomes PAID.
 function PendingPaymentModal({
-    inv, busy, onClose, onConfirm,
+    inv, busy, onClose, onConfirm, onRelease,
 }: {
     inv: any | null;
     busy: boolean;
     onClose: () => void;
+    onRelease: () => void;
     onConfirm: (p: { amount_kes: number; paid_on: string; method: string; reference: string | null; note: string | null }) => void;
 }) {
     const [amount, setAmount] = useState("");
@@ -709,10 +716,14 @@ function PendingPaymentModal({
                         <label className="text-xs font-medium text-gray-500 mb-1 block">Note — optional</label>
                         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. 50% deposit" className={field} />
                     </div>
-                    <p className="text-xs text-gray-500">
-                        The parts on this invoice{stockParts.length > 0 ? ` (${stockParts.length} catalogue line${stockParts.length === 1 ? "" : "s"})` : ""} come
-                        off the shelf once the invoice is paid in full. Until then the balance stays on the Debts page under {inv.customer_name}.
-                    </p>
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 max-w-prose">
+                        <p className="font-semibold">What a pending payment does</p>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                            <li>The customer takes the parts now and pays slowly.</li>
+                            <li>The parts on this invoice{stockParts.length > 0 ? ` (${stockParts.length} catalogue line${stockParts.length === 1 ? "" : "s"})` : ""} come off the shelf straight away.</li>
+                            <li>What is not yet paid is counted as a debt. {inv.customer_name} appears on the Debts page until it is cleared.</li>
+                        </ul>
+                    </div>
                 </div>
                 <div className="px-5 py-3 border-t border-gray-100 flex flex-wrap items-center justify-end gap-2 flex-shrink-0">
                     {!busy && (cents <= 0 || over || !paidOn) && (
@@ -723,6 +734,10 @@ function PendingPaymentModal({
                         </p>
                     )}
                     <button onClick={onClose} className="text-sm text-gray-500 hover:text-gray-700 px-3 py-2">Cancel</button>
+                    <button type="button" disabled={busy} onClick={onRelease} title="Nothing paid yet: parts leave the shelf and the whole total is a debt"
+                        className="text-sm px-3 py-2 rounded-xl border border-amber-300 text-amber-800 hover:bg-amber-50 disabled:opacity-40">
+                        No payment yet — release parts
+                    </button>
                     <button disabled={busy || cents <= 0 || over || !paidOn}
                         onClick={() => onConfirm({ amount_kes: cents, paid_on: paidOn, method, reference: reference.trim() || null, note: note.trim() || null })}
                         className="glass-btn text-sm px-4 py-2 disabled:opacity-40 flex items-center gap-1.5">
@@ -1029,9 +1044,23 @@ export default function ProformaInvoicesPage() {
             const inv = res.data;
             toast.success(inv?.status === "paid"
                 ? "Paid in full — parts taken off the shelf"
-                : `Payment recorded — ${kes(inv?.balance_kes ?? 0)} still to pay`);
+                : `Pending payment recorded — parts are off the shelf and ${kes(inv?.balance_kes ?? 0)} is now a debt`);
         },
         onError: (err: any) => toast.error(err.response?.data?.detail || err.response?.data?.message || "Couldn't record the payment"),
+    });
+
+    // Pending payment with nothing paid yet: parts leave the shelf, the whole total is owed.
+    const releaseMutation = useMutation({
+        mutationFn: (id: string) => proformaApi.releaseParts(id),
+        onSuccess: (res) => {
+            queryClient.invalidateQueries({ queryKey: ["proforma-invoices"] });
+            queryClient.invalidateQueries({ queryKey: ["debts"] });
+            queryClient.invalidateQueries({ queryKey: ["products"] });
+            queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+            setPendingInv(null);
+            toast.success(`Parts are off the shelf and ${kes(res.data?.balance_kes ?? 0)} is now a debt on the Debts page`);
+        },
+        onError: (err: any) => toast.error(err.response?.data?.detail || err.response?.data?.message || "Couldn't release the parts"),
     });
 
     const deleteMutation = useMutation({
@@ -1048,7 +1077,8 @@ export default function ProformaInvoicesPage() {
         setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, [field]: value } : it)));
     };
     const addItem = () => setItems((prev) => [...prev, emptyItem()]);
-    const removeItem = (idx: number) => setItems((prev) => prev.filter((_, i) => i !== idx));
+    // The last remaining line is cleared rather than removed, so the form always has one to fill in.
+    const removeItem = (idx: number) => setItems((prev) => (prev.length <= 1 ? [emptyItem()] : prev.filter((_, i) => i !== idx)));
 
     // Adds a part chosen from the full-screen Add Part window as its own new
     // line — drops into the first empty row if one's sitting there unused,
@@ -1392,7 +1422,20 @@ export default function ProformaInvoicesPage() {
                                 const lineTotalCents = qty * priceCents;
 
                                 return (
-                                    <div key={idx} className="space-y-1">
+                                    <div key={idx} className="min-w-0 space-y-2 rounded-xl border border-gray-200 p-2.5" data-testid={`pi-line-${idx + 1}`}>
+                                        {/* Which line this is, in full, with its own remove button - always visible, also on a phone */}
+                                        <div className="flex items-start gap-2">
+                                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-700" aria-hidden>{idx + 1}</span>
+                                            <p className="min-w-0 flex-1 break-words text-sm font-semibold text-gray-800">
+                                                <span className={`mr-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${it.kind === "SERVICE" ? "bg-orange-50 text-orange-700" : "bg-blue-50 text-blue-700"}`}>{it.kind === "SERVICE" ? "Service" : "Part"}</span>
+                                                {it.description.trim() || (it.kind === "SERVICE" ? "New service - describe it below" : "New part - search for it below")}
+                                            </p>
+                                            <button type="button" onClick={() => removeItem(idx)}
+                                                aria-label={`Remove line ${idx + 1}`} title={items.length === 1 ? "Clear this line" : "Remove this line"}
+                                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600 sm:h-9 sm:w-9">
+                                                <Trash2 size={16} />
+                                            </button>
+                                        </div>
                                         <div className="flex flex-wrap items-end gap-2">
                                           <div className="shrink-0">
                                             <span className="mb-1 block text-[11px] font-medium text-gray-500">Type</span>
@@ -1472,11 +1515,6 @@ export default function ProformaInvoicesPage() {
                                                         className={`${inp} pl-9`} title="Kenya Shillings — editable even after linking to inventory" />
                                                 </div>
                                             </div>
-                                            <button type="button" onClick={() => removeItem(idx)} disabled={items.length === 1}
-                                                aria-label="Remove this line" title={items.length === 1 ? "An invoice needs at least one line" : "Remove this line"}
-                                                className="ml-auto mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-500 disabled:opacity-30 sm:ml-2 sm:h-9 sm:w-9">
-                                                <Trash2 size={15} />
-                                            </button>
                                         </div>
                                         {(linkedName || qty > 0) && (
                                             <div className="flex items-center justify-between gap-2 pl-1 text-xs">
@@ -1486,7 +1524,6 @@ export default function ProformaInvoicesPage() {
                                                         {linkedPartNumber && (
                                                             <span className="font-mono text-blue-600"> · {linkedPartNumber}</span>
                                                         )}
-                                                        <span className="text-gray-500"> · {linkedName}</span>
                                                         <span className="text-gray-400"> · Qty {it.quantity || 0}</span>
                                                     </p>
                                                 ) : <span />}
@@ -1499,7 +1536,7 @@ export default function ProformaInvoicesPage() {
                                 );
                             })}
                         </div>
-                        <div className="flex items-center gap-2 mt-2">
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
                             <button
                                 onClick={() => setAddPartModalOpen(true)}
                                 className="glass-btn text-xs px-3 py-1.5 flex items-center gap-1.5"
@@ -1527,7 +1564,7 @@ export default function ProformaInvoicesPage() {
                             <li><b>Add from Inventory</b> fills in the price from the catalogue.</li>
                             <li><b>Add Manually</b> is for a part that is not in the system.</li>
                             <li><b>Add Service</b> is for labour or repairs.</li>
-                            <li>Stock only comes off the shelf when the invoice is marked paid.</li>
+                            <li>Stock comes off the shelf when the invoice is marked paid, or when a pending payment is recorded (the balance is then a debt).</li>
                             <li>VAT (16%) is added to everything.</li>
                         </ul>
                     </div>
@@ -1671,7 +1708,7 @@ export default function ProformaInvoicesPage() {
                                                         {(inv.paid_total_kes ?? 0) > 0 && <> · paid so far <b>{kes(inv.paid_total_kes)}</b></>}
                                                         {" · "}still to pay <b className="text-red-700">{kes(inv.balance_kes ?? inv.total_kes)}</b>
                                                     </p>
-                                                    <p className="mt-0.5">Record deposits as the customer pays. Once it is paid in full, the parts come off the shelf.</p>
+                                                    <p className="mt-0.5"><b>Pending payment:</b> parts come off the shelf now and the balance is a debt. <b>Mark as paid:</b> paid in full, parts come off the shelf.</p>
                                                 </div>
                                                 <div className="flex flex-col items-stretch gap-1.5">
                                                     <button onClick={() => setPendingInv(inv)} className="flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 font-semibold text-white hover:bg-amber-600">
@@ -1801,9 +1838,10 @@ export default function ProformaInvoicesPage() {
             <AddServiceModal open={addServiceOpen} onClose={() => setAddServiceOpen(false)} onAdd={handleAddService} />
             <PendingPaymentModal
                 inv={pendingInv}
-                busy={paymentMutation.isPending}
+                busy={paymentMutation.isPending || releaseMutation.isPending}
                 onClose={() => setPendingInv(null)}
                 onConfirm={(payment) => paymentMutation.mutate({ id: pendingInv.id, payment })}
+                onRelease={() => releaseMutation.mutate(pendingInv.id)}
             />
             <MarkPaidModal
                 inv={payInv}

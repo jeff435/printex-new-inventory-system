@@ -237,11 +237,12 @@ async def _restore_stock_for_pi(db: AsyncSession, pi_number: str, user_id: str, 
 
 async def _deduct_stock_for_items(
     db: AsyncSession, items: List[ProformaInvoiceItem], branch_id: Optional[str],
-    pi_number: str, user_id: str,
+    pi_number: str, user_id: str, why: str = "marked paid",
 ) -> int:
     """Take the parts on a proforma off the shelf. Called when the invoice is
-    marked PAID — the customer has paid, so the parts are sold — and at no
-    other time. Only PART lines linked to a catalogue product (product_id set)
+    marked PAID, and also when a pending payment is recorded (the customer has
+    the parts and is paying in instalments, so the balance is a debt) — and at
+    no other time. Only PART lines linked to a catalogue product (product_id set)
     move stock; services and freehand lines have nothing to deduct. Deducts at
     most what is on hand (never goes negative, never blocks the payment) and
     writes every deduction to the stock_movements ledger against this PI
@@ -293,7 +294,7 @@ async def _deduct_stock_for_items(
             quantity_after=inv_item.quantity_on_hand,
             reason=StockMovementReason.SALE,
             reference=pi_number,
-            note=f"Deducted — proforma invoice {pi_number} marked paid",
+            note=f"Deducted — proforma invoice {pi_number} {why}",
             user_id=user_id,
         ))
         deducted_lines += 1
@@ -541,9 +542,13 @@ async def update_proforma_status(
             # The payment that closed the invoice goes; earlier deposits stay.
             for closing in [p for p in inv.payments if p.closes_invoice]:
                 inv.payments.remove(closing)
-            await _restore_stock_for_pi(db, inv.pi_number, current_user.id, f"changed from paid to {new_status.value}")
-        elif new_status in (ProformaStatus.VOID, ProformaStatus.EXPIRED):
-            # Covers invoices raised before stock moved to payment time.
+            # With deposits still on file it is a pending payment again: the
+            # customer keeps the parts and the balance is a debt. Otherwise put them back.
+            if new_status in (ProformaStatus.DRAFT, ProformaStatus.VOID, ProformaStatus.EXPIRED) or not inv.payments:
+                await _restore_stock_for_pi(db, inv.pi_number, current_user.id, f"changed from paid to {new_status.value}")
+        elif new_status in (ProformaStatus.DRAFT, ProformaStatus.VOID, ProformaStatus.EXPIRED):
+            # A pending payment's parts go back when the invoice is voided,
+            # expires or goes back to a draft.
             await _restore_stock_for_pi(db, inv.pi_number, current_user.id, f"marked {new_status.value}")
     await db.commit()
 
@@ -592,10 +597,32 @@ async def record_proforma_payment(
         inv.payment_method = body.method
         inv.payment_reference = (body.reference or "").strip() or None
         inv.paid_by_id = current_user.id
-        # Fully paid: the parts are sold, take them off the shelf.
-        await _deduct_stock_for_items(db, list(inv.items), inv.branch_id, inv.pi_number, current_user.id)
+    # Either way the parts are sold: fully paid, or a pending payment where the
+    # customer takes the parts and the balance becomes a debt. (Safe to repeat:
+    # parts already off the shelf for this PI are not taken twice.)
+    await _deduct_stock_for_items(db, list(inv.items), inv.branch_id, inv.pi_number, current_user.id,
+                                  "marked paid" if completes else "pending payment recorded (balance is a debt)")
     await db.commit()
 
+    result = await db.execute(_load_query().where(ProformaInvoice.id == inv.id))
+    return _serialize(result.scalar_one())
+
+
+@router.post("/{pi_id}/release-parts", response_model=ProformaInvoiceOut)
+async def release_parts_on_credit(
+    pi_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_secretary),
+):
+    """Pending payment with nothing paid yet: the customer takes the parts now
+    and pays slowly. The parts come off the shelf and the whole total stays on
+    the Debts page as owed. Repeating it takes nothing more."""
+    inv = await _get_owned_or_visible(db, pi_id, current_user)
+    if inv.status not in (ProformaStatus.SENT, ProformaStatus.ACCEPTED):
+        raise ValidationError("Mark the proforma invoice as sent before releasing its parts on credit")
+    await _deduct_stock_for_items(db, list(inv.items), inv.branch_id, inv.pi_number, current_user.id,
+                                  "pending payment (nothing paid yet, total is a debt)")
+    await db.commit()
     result = await db.execute(_load_query().where(ProformaInvoice.id == inv.id))
     return _serialize(result.scalar_one())
 

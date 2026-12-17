@@ -126,7 +126,7 @@ function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
                                     </p>
                                 </div>
                                 <p className="text-right"><span className="block text-[11px] text-white/45">Take-home</span><b className="tabular-nums">{ksh(s.net)}</b></p>
-                                <div className="flex gap-2">
+                                <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                                     <button type="button" onClick={() => onOpen(s.period)} className={mint}>Open <ChevronRight size={15} /></button>
                                     <button type="button" onClick={() => onOpen(s.period, "timesheet")} aria-label={`${monthName(s.period)} timesheet`} className={pill}><CalendarCheck2 size={14} /> Timesheet</button>
                                     {canEdit && <button type="button" onClick={() => onDelete(s)} aria-label={`Delete ${monthName(s.period)} payroll`} className={pill}><Trash2 size={14} /></button>}
@@ -260,10 +260,10 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
             </section>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex gap-1 rounded-full bg-white/[.06] p-1 text-sm font-semibold">
+                <div className="grid w-full grid-cols-4 gap-1 rounded-2xl bg-white/[.06] p-1 text-sm font-semibold sm:flex sm:w-auto sm:rounded-full" role="group" aria-label="Payroll views">
                     {([["people", "People", Users], ["timesheet", "Timesheet", CalendarCheck2], ["statistics", "Statistics", BarChart3], ["preview", "Preview", Eye]] as const).map(([v, label, Icon]) => (
                         <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
-                            className={`flex items-center gap-1.5 rounded-full border-2 px-2.5 py-1.5 text-xs sm:px-4 sm:text-sm ${view === v ? "border-[#4ee6b0] bg-white text-black" : "border-transparent text-white/70"}`}><Icon size={14} className="hidden sm:block" /> {view === v && <span aria-hidden="true">✓</span>}{label}</button>
+                            className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-1 py-1.5 text-[11px] sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-4 sm:text-sm ${view === v ? "border-[#4ee6b0] bg-white text-black" : "border-transparent text-white/70"}`}><Icon size={15} aria-hidden /> <span className="max-w-full truncate">{view === v && <span aria-hidden="true">✓ </span>}{label}</span></button>
                     ))}
                 </div>
                 {canEdit && (

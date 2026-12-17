@@ -203,8 +203,17 @@ module.exports = (r) => {
         await t.update('proforma_invoices', row, changes);
         // The payment that closed the invoice goes; earlier deposits stay.
         if (wasPaid) await t.q('DELETE FROM proforma_payments WHERE proforma_invoice_id = $1 AND closes_invoice = true', [inv.id]);
-        if (wasPaid) await service.restoreStock(t, inv.pi_number, req.user.id, `changed from paid to ${next}`);
-        else if (next === 'void' || next === 'expired') await service.restoreStock(t, inv.pi_number, req.user.id, `marked ${next}`);
+        if (wasPaid) {
+          // With deposits still on file it is a pending payment again: the customer
+          // keeps the parts and the balance is a debt. Otherwise put them back.
+          const left = await t.one('SELECT count(*) AS n FROM proforma_payments WHERE proforma_invoice_id = $1', [inv.id]);
+          if (next === 'draft' || next === 'void' || next === 'expired' || Number(left.n) === 0) {
+            await service.restoreStock(t, inv.pi_number, req.user.id, `changed from paid to ${next}`);
+          }
+        } else if (next === 'draft' || next === 'void' || next === 'expired') {
+          // A pending payment's parts go back when the invoice is voided, expires or returns to a draft.
+          await service.restoreStock(t, inv.pi_number, req.user.id, `marked ${next}`);
+        }
       }
       return service.serialize(await service.loadOne(t, inv.id));
     });
@@ -248,11 +257,22 @@ module.exports = (r) => {
         await t.update('proforma_invoices', row, {
           status: 'paid', paid_on: paidOn, payment_method: body.method || null, payment_reference: reference, paid_by_id: req.user.id,
         });
-        await service.deductStock(t, inv.items, inv.branch_id, inv.pi_number, req.user.id);
       }
+      // Either way the parts are sold: fully paid, or a pending payment where the customer
+      // takes the parts and the balance is a debt. Repeating it never takes them twice.
+      await service.deductStock(t, inv.items, inv.branch_id, inv.pi_number, req.user.id,
+        completes ? 'marked paid' : 'pending payment recorded (balance is a debt)');
       return service.serialize(await service.loadOne(t, inv.id));
     });
   }, { status: 201 });
+
+  // Pending payment with nothing paid yet: the customer takes the parts and pays slowly.
+  r.post(`${P}/:id/release-parts`, 'secretary', async (req) => db.tx(async (t) => {
+    const inv = await visibleForUpdate(t, req.params.id, req.user);
+    if (inv.status !== 'sent' && inv.status !== 'accepted') throw invalid('Mark the proforma invoice as sent before releasing its parts on credit');
+    await service.deductStock(t, inv.items, inv.branch_id, inv.pi_number, req.user.id, 'pending payment (nothing paid yet, total is a debt)');
+    return service.serialize(await service.loadOne(t, inv.id));
+  }));
 
   // Remove a payment entered by mistake - directors and the administrator only,
   // and only while the invoice is not fully paid.

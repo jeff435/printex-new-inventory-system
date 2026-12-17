@@ -152,7 +152,7 @@ async function restoreStock(t, piNumber, userId, why) {
 
 // Take the parts off the shelf when the invoice is paid. Never goes below zero,
 // and does nothing if the ledger already shows them as out.
-async function deductStock(t, items, branchId, piNumber, userId) {
+async function deductStock(t, items, branchId, piNumber, userId, why = 'marked paid') {
   const { net } = await t.one(`SELECT coalesce(sum(quantity_delta), 0) AS net FROM stock_movements WHERE ${LEDGER}`, [piNumber]);
   if (Number(net || 0) < 0) return;
   const target = branchId || (await t.one('SELECT id FROM branches WHERE is_active = true LIMIT 1'))?.id;
@@ -165,7 +165,7 @@ async function deductStock(t, items, branchId, piNumber, userId) {
     if (take <= 0) continue;
     await writeStock(t, item, item.quantity_on_hand - take, {
       quantity_delta: -take, reason: 'sale', reference: piNumber,
-      note: `Deducted — proforma invoice ${piNumber} marked paid`, user_id: userId,
+      note: `Deducted — proforma invoice ${piNumber} ${why}`, user_id: userId,
     });
   }
 }

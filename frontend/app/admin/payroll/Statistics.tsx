@@ -146,6 +146,8 @@ function Attendance({ period, rows }: { period: string; rows: Row[] }) {
         return { label: String(i + 1), present: marks.filter((x) => x === "P").length, leave: marks.filter((x) => x === "L").length, absent: marks.filter((x) => x === "A").length };
     });
     const any = days.some((d) => d.present || d.leave || d.absent);
+    // The timesheet is set aside for now, so with nothing marked this card stays out of the way.
+    if (!any) return null;
     return (
         <section className={card} data-testid="payroll-attendance">
             <div className="flex flex-wrap items-start justify-between gap-2">

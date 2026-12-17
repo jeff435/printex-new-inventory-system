@@ -28,7 +28,12 @@ import {
 
 const inAddress = (key: string) => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(key));
 type View = "people" | "timesheet" | "statistics" | "preview";
-const asView = (v: string | null): View => (v === "timesheet" || v === "statistics" || v === "preview" ? v : "people");
+// The timesheet is set aside for now: the payroll is worked out from the days,
+// Sundays and extra hours typed on each person, and never needs a timesheet.
+// Everything for it is still in the code (Timesheet.tsx and the API) - set this
+// to true to bring its tab and buttons back.
+const SHOW_TIMESHEET = false;
+const asView = (v: string | null): View => ((SHOW_TIMESHEET && v === "timesheet") || v === "statistics" || v === "preview" ? v : "people");
 
 export default function PayrollPage() {
     const { user } = useAuthStore();
@@ -136,7 +141,7 @@ function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
                                 <p className="text-right"><span className="block text-[11px] text-white/45">Take-home</span><b className="tabular-nums">{ksh(s.net)}</b></p>
                                 <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                                     <button type="button" onClick={() => onOpen(s.period)} className={mint}>Open <ChevronRight size={15} /></button>
-                                    <button type="button" onClick={() => onOpen(s.period, "timesheet")} aria-label={`${monthName(s.period)} timesheet`} className={pill}><CalendarCheck2 size={14} /> Timesheet</button>
+                                    {SHOW_TIMESHEET && <button type="button" onClick={() => onOpen(s.period, "timesheet")} aria-label={`${monthName(s.period)} timesheet`} className={pill}><CalendarCheck2 size={14} /> Timesheet</button>}
                                     {canEdit && <button type="button" onClick={() => onDelete(s)} aria-label={`Delete ${monthName(s.period)} payroll`} className={`${pill} !border-[#ff7a6b]/40 !text-[#ff7a6b]`}><Trash2 size={14} /> Delete</button>}
                                 </div>
                             </li>
@@ -241,13 +246,13 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
             </header>
 
             <div className="flex flex-wrap items-center gap-2" data-testid="payroll-actions">
-                <span className="text-xs text-white/45">Get a copy of the</span>
-                <span className="flex gap-1 rounded-full bg-white/[.06] p-1 text-xs font-semibold">
+                <span className="text-xs text-white/45">Get a copy of the pay sheet</span>
+                {SHOW_TIMESHEET && <span className="flex gap-1 rounded-full bg-white/[.06] p-1 text-xs font-semibold">
                     {([["payroll", "Pay sheet"], ["timesheet", "Timesheet"]] as const).map(([key, label]) => (
                         <button key={key} type="button" onClick={() => setCopy(key)} aria-pressed={copy === key}
                             className={`rounded-full border-2 px-3 py-1 ${copy === key ? "border-[#4ee6b0] bg-white text-black" : "border-transparent text-white/70"}`}>{copy === key ? "✓ " : ""}{label}</button>
                     ))}
-                </span>
+                </span>}
                 <button type="button" onClick={() => file("pdf")} disabled={!!busy} className={pill}>{spin("pdf", <FileText size={13} />)} PDF</button>
                 <button type="button" onClick={() => file("excel")} disabled={!!busy} className={pill}>{spin("excel", <FileSpreadsheet size={13} />)} Excel</button>
                 <button type="button" onClick={() => file("print")} disabled={!!busy} className={pill}>{spin("print", <Printer size={13} />)} Print</button>
@@ -271,8 +276,9 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
             </section>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="grid w-full grid-cols-4 gap-1 rounded-2xl bg-white/[.06] p-1 text-sm font-semibold sm:flex sm:w-auto sm:rounded-full" role="group" aria-label="Payroll views">
-                    {([["people", "People", Users], ["timesheet", "Timesheet", CalendarCheck2], ["statistics", "Statistics", BarChart3], ["preview", "Preview", Eye]] as const).map(([v, label, Icon]) => (
+                <div className={`grid w-full ${SHOW_TIMESHEET ? "grid-cols-4" : "grid-cols-3"} gap-1 rounded-2xl bg-white/[.06] p-1 text-sm font-semibold sm:flex sm:w-auto sm:rounded-full`} role="group" aria-label="Payroll views">
+                    {([["people", "People", Users], ["timesheet", "Timesheet", CalendarCheck2], ["statistics", "Statistics", BarChart3], ["preview", "Preview", Eye]] as const)
+                        .filter(([v]) => SHOW_TIMESHEET || v !== "timesheet").map(([v, label, Icon]) => (
                         <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
                             className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-1 py-1.5 text-[11px] sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-4 sm:text-sm ${view === v ? "border-[#4ee6b0] bg-white text-black" : "border-transparent text-white/70"}`}><Icon size={15} aria-hidden /> <span className="max-w-full truncate">{view === v && <span aria-hidden="true">✓ </span>}{label}</span></button>
                     ))}
@@ -282,7 +288,7 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
                         {editable && (
                             <>
                                 <button type="button" onClick={() => setDialog("person")} className={pill}><UserPlus size={13} /> Add person</button>
-                                <button type="button" className={pill} onClick={() => { if (window.confirm(`Start ${monthName(month)} again? What you filled in for this month, including the timesheet, is cleared.`)) act.mutate({ run: () => payrollApi.resetPeriod(month), done: "Started again" }); }}><RotateCcw size={13} /> Start again</button>
+                                <button type="button" className={pill} onClick={() => { if (window.confirm(`Start ${monthName(month)} again? What you filled in for this month is cleared.`)) act.mutate({ run: () => payrollApi.resetPeriod(month), done: "Started again" }); }}><RotateCcw size={13} /> Start again</button>
                                 <button type="button" onClick={() => setDialog("move")} className={pill}><CalendarDays size={13} /> Change month</button>
                             </>
                         )}
@@ -291,7 +297,7 @@ function OpenPayroll({ saved, data, canEdit, startView, onBack, onMoved, onDelet
                 )}
             </div>
 
-            {view === "timesheet" ? <Timesheet saved={saved} rows={rows} canEdit={canEdit} refresh={refresh} flush={flush} />
+            {SHOW_TIMESHEET && view === "timesheet" ? <Timesheet saved={saved} rows={rows} canEdit={canEdit} refresh={refresh} flush={flush} />
                 : view === "statistics" ? <MonthStatistics saved={saved} rows={rows} onOpen={setPersonId} />
                 : view === "preview" ? <section className={card}><Preview saved={saved} rows={rows} totals={totals} /></section> : (
                 <>

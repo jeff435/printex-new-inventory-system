@@ -244,6 +244,19 @@ async def list_web_orders(
     return [_out(r) for r in rows]
 
 
+@staff_router.get("/summary")
+async def web_orders_summary(
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(require_staff),
+):
+    """How many orders are still 'new', and when the newest arrived. The admin screens poll this
+    to show a badge and to alert staff the moment a customer orders on the website."""
+    row = (await db.execute(text(
+        "SELECT count(*) FILTER (WHERE status = 'new'), max(created_at) FILTER (WHERE status = 'new') FROM web_orders"
+    ))).first()
+    return {"new": int(row[0] or 0), "latest_at": row[1].isoformat() if row[1] else None}
+
+
 @staff_router.patch("/{order_id}", response_model=WebOrderOut)
 async def set_web_order_status(
     order_id: str, body: StatusIn,

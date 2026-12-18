@@ -1,9 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
-import { Globe, Mail, Phone, RefreshCw } from "lucide-react";
+import { Bell, ExternalLink, Globe, Mail, Phone, RefreshCw } from "lucide-react";
 
 type WebOrder = {
     id: string;
@@ -35,8 +35,15 @@ const badge: Record<WebOrder["status"], string> = {
     cancelled: "bg-gray-100 text-gray-600",
 };
 
+const SALES_URL = process.env.NEXT_PUBLIC_SALES_URL || "https://printex-sales-system.vercel.app";
+
 export default function WebOrdersPage() {
     const queryClient = useQueryClient();
+    const [alertState, setAlertState] = useState<NotificationPermission | "unsupported">("unsupported");
+    useEffect(() => {
+        if (typeof Notification !== "undefined") setAlertState(Notification.permission);
+    }, []);
+    const canAlert = alertState === "default";
     const [filter, setFilter] = useState<"" | WebOrder["status"]>("");
 
     const { data, isLoading, isError, refetch, isFetching } = useQuery<WebOrder[]>({
@@ -47,7 +54,11 @@ export default function WebOrdersPage() {
 
     const setStatus = useMutation({
         mutationFn: ({ id, status }: { id: string; status: WebOrder["status"] }) => api.patch(`/web-orders/${id}`, { status }),
-        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["web-orders"] }); toast.success("Order updated"); },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ["web-orders"] });
+            queryClient.invalidateQueries({ queryKey: ["web-orders-summary"] });
+            toast.success("Order updated");
+        },
         onError: (err: any) => toast.error(err.response?.data?.detail || "Could not update the order. Try again."),
     });
 
@@ -62,9 +73,30 @@ export default function WebOrdersPage() {
                     <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2"><Globe size={20} /> Website orders</h1>
                     <p className="text-sm text-gray-500">Orders customers send from the Printex Sales website. Call them, then raise a proforma invoice with prices.</p>
                 </div>
-                <button onClick={() => refetch()} disabled={isFetching} className="glass-btn text-sm">
-                    <RefreshCw size={14} className={isFetching ? "animate-spin" : ""} /> Refresh
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                    <a href={SALES_URL} target="_blank" rel="noopener noreferrer" className="glass-btn text-sm">
+                        <ExternalLink size={14} /> Open the website
+                    </a>
+                    {canAlert && (
+                        <button
+                            onClick={() => Notification.requestPermission().then((p) => setAlertState(p))}
+                            className="glass-btn text-sm"
+                            title="Show a desktop alert when an order arrives, even while you are on another screen"
+                        >
+                            <Bell size={14} /> Turn on desktop alerts
+                        </button>
+                    )}
+                    <button onClick={() => refetch()} disabled={isFetching} className="glass-btn text-sm">
+                        <RefreshCw size={14} className={isFetching ? "animate-spin" : ""} /> Refresh
+                    </button>
+                </div>
+            </div>
+
+            <div className="admin-card p-4 text-sm text-gray-600">
+                <p>
+                    <span className="font-semibold text-gray-900">{newCount} new</span> · every order is shown to the administrator, directors and secretaries.
+                    A red number appears on this menu item, and a pop-up shows, wherever you are in the system.
+                </p>
             </div>
 
             <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter by status">

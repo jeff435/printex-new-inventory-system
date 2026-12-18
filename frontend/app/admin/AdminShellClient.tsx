@@ -1,9 +1,10 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import toast from "react-hot-toast";
 import { useAuthStore } from "@/stores";
-import { analyticsApi, proformaApi, purchasesApi, expensesApi } from "@/lib/api";
+import { api, analyticsApi, proformaApi, purchasesApi, expensesApi } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
 import BranchSelector from "@/components/admin/BranchSelector";
 import AdminAIWidget from "@/components/admin/AdminAIWidget";
@@ -107,6 +108,36 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [_hasHydrated, isAuthenticated, user?.id]);
 
+    // Website orders: every role (administrator, director, secretary) polls the count of new
+    // orders from the public site, wherever they are in the app. The nav shows a badge, and a
+    // toast appears when the count goes up.
+    const signedIn = _hasHydrated && isAuthenticated && ADMIN_ROLES.includes(user?.role ?? "");
+    const { data: webSummary } = useQuery<{ new: number; latest_at: string | null }>({
+        queryKey: ["web-orders-summary"],
+        queryFn: () => api.get("/web-orders/summary").then((r) => r.data),
+        enabled: signedIn,
+        refetchInterval: 45_000,
+        refetchIntervalInBackground: true,
+        retry: false,
+    });
+    const newWebOrders = webSummary?.new ?? 0;
+    const seenWebOrders = useRef<number | null>(null);
+    useEffect(() => {
+        if (!webSummary) return;
+        const prev = seenWebOrders.current;
+        seenWebOrders.current = webSummary.new;
+        if (prev === null || webSummary.new <= prev) return; // first load is the baseline; no alert
+        const added = webSummary.new - prev;
+        const text = added === 1 ? "New order from the website" : `${added} new orders from the website`;
+        toast.success(text, { duration: 8000, icon: "🛒" });
+        queryClient.invalidateQueries({ queryKey: ["web-orders"] });
+        try {
+            if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+                new Notification("Printex", { body: text });
+            }
+        } catch { /* notifications are optional */ }
+    }, [webSummary, queryClient]);
+
     useEffect(() => {
         if (!_hasHydrated) return;
         if (!isAuthenticated) { router.push("/login"); return; }
@@ -162,6 +193,11 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
                                     : "text-[#6b7078] hover:bg-[#f1f2f4] hover:text-[#14151a]"}`}
                             >
                                 <Icon size={19} strokeWidth={active ? 2.2 : 1.8} />
+                                {href === "/admin/web-orders" && newWebOrders > 0 && (
+                                    <span className="absolute -right-1 -top-1 flex min-w-[18px] items-center justify-center rounded-full bg-[#ff3d00] px-1 text-[10px] font-bold leading-[18px] text-white ring-2 ring-white" aria-label={`${newWebOrders} new website orders`}>
+                                        {newWebOrders > 99 ? "99+" : newWebOrders}
+                                    </span>
+                                )}
                             </Link>
                         );
                     })}
@@ -199,6 +235,9 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
                                     className={`flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium ${isActive(href) ? "bg-[#14151a] text-white" : "text-[#4b5058] hover:bg-[#f1f2f4]"}`}
                                 >
                                     <Icon size={18} /> {label}
+                                    {href === "/admin/web-orders" && newWebOrders > 0 && (
+                                        <span className="ml-auto rounded-full bg-[#ff3d00] px-2 text-[11px] font-bold leading-5 text-white">{newWebOrders > 99 ? "99+" : newWebOrders}</span>
+                                    )}
                                 </Link>
                             ))}
                         </nav>

@@ -148,6 +148,12 @@ module.exports = (r) => {
     return rows.map(shape);
   });
 
+  // How many orders are still 'new' and when the newest arrived: the admin screens poll this.
+  r.get('/web-orders/summary', 'staff', async () => {
+    const row = await db.one("SELECT count(*)::int AS n, max(created_at) AS latest FROM web_orders WHERE status = 'new'");
+    return { new: row.n, latest_at: row.latest ? new Date(row.latest).toISOString() : null };
+  });
+
   r.patch('/web-orders/:id', 'staff', async (req) => {
     const body = v.body(req, { status: v.literal(STATUSES) });
     if (!UUID_OK.test(req.params.id)) throw notFound('Order');

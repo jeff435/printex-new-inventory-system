@@ -5,6 +5,7 @@ const r = router();
 require('./auth')(r);
 require('./catalog')(r);
 require('./products')(r);
+require('./publicCatalogue')(r);
 require('./inventory')(r);
 require('./branches')(r);
 require('./payroll')(r);

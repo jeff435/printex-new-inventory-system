@@ -32,6 +32,8 @@ const settings = {
   // Debug mode (it prints one-time codes to the log) can never be on in production.
   DEBUG: str('APP_ENV', 'development') === 'production' ? false : bool('DEBUG', str('APP_ENV', 'development') === 'development'),
   ALLOWED_ORIGINS: str('ALLOWED_ORIGINS', 'http://localhost:3000'),
+  // The separate Sales website shows selling prices from /public/parts. false = "Request a quote" everywhere.
+  PUBLIC_SHOW_PRICES: bool('PUBLIC_SHOW_PRICES', true),
   // Also allow every *.vercel.app preview address. Off in production unless you ask for it.
   ALLOW_VERCEL_PREVIEWS: bool('ALLOW_VERCEL_PREVIEWS', false),
   // How many proxies sit in front of the app (the host's web server = 1). Decides which address counts as the visitor's.

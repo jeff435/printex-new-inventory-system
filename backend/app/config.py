@@ -9,6 +9,9 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     SECRET_KEY: str = "change-me"
     ALLOWED_ORIGINS: str = "http://localhost:3000"
+    # The separate Sales website shows selling prices from /public/parts. Set to
+    # false to hide every price there ("Request a quote" instead).
+    PUBLIC_SHOW_PRICES: bool = True
 
     # Database
     DATABASE_URL: str

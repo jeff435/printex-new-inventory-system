@@ -214,6 +214,47 @@ async def place_order(body: OrderIn, db: AsyncSession = Depends(get_db)):
     return receipt
 
 
+class TrackIn(BaseModel):
+    reference: str = Field(..., min_length=6, max_length=30)
+    phone: str = Field(..., min_length=7, max_length=30)
+
+
+class TrackOut(BaseModel):
+    reference: str
+    status: str
+    created_at: str
+    updated_at: str
+    items: List[OrderLineOut]
+
+
+def _digits_tail(value: str) -> str:
+    """The last nine digits of a phone number, so 0712 345 678 and +254 712 345 678 match."""
+    return re.sub(r"\D", "", value or "")[-9:]
+
+
+@public_router.post("/orders/track", response_model=TrackOut)
+async def track_order(body: TrackIn, db: AsyncSession = Depends(get_db)):
+    """Where is my order? Needs the reference AND the phone number used, so one cannot be
+    read by guessing a reference. Both mismatches give the same answer."""
+    ref = re.sub(r"\s+", "", body.reference).upper()
+    tail = _digits_tail(body.phone)
+    row = (await db.execute(
+        text("SELECT reference, status, created_at, updated_at, items, phone FROM web_orders WHERE reference = :ref"),
+        {"ref": ref},
+    )).first()
+    if row is None or len(tail) < 7 or _digits_tail(row._mapping["phone"]) != tail:
+        raise NotFoundError("Order")
+    m = row._mapping
+    raw = m["items"]
+    items = raw if isinstance(raw, list) else json.loads(raw or "[]")
+    return TrackOut(
+        reference=m["reference"], status=m["status"],
+        created_at=m["created_at"].isoformat(), updated_at=(m["updated_at"] or m["created_at"]).isoformat(),
+        items=[OrderLineOut(name=i.get("name", ""), part_number=i.get("part_number"),
+                            quantity=int(i.get("quantity", 1))) for i in items],
+    )
+
+
 def _out(row) -> WebOrderOut:
     m = row._mapping
     raw = m["items"]

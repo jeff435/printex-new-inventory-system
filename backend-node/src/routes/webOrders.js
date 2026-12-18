@@ -139,6 +139,22 @@ module.exports = (r) => {
     return receipt;
   }, { status: 201 });
 
+  // Where is my order? Needs the reference AND the phone used; a mismatch looks like "not found".
+  r.post('/public/orders/track', 'public', async (req) => {
+    const body = v.body(req, { reference: v.str({ minLength: 6, maxLength: 30 }), phone: v.str({ minLength: 7, maxLength: 30 }) });
+    const tail = (s) => String(s || '').replace(/\D/g, '').slice(-9);
+    const ref = body.reference.replace(/\s+/g, '').toUpperCase();
+    const rows = await db.q('SELECT reference, status, created_at, updated_at, items, phone FROM web_orders WHERE reference = $1', [ref]);
+    const row = rows[0];
+    if (!row || tail(body.phone).length < 7 || tail(row.phone) !== tail(body.phone)) throw notFound('Order');
+    return {
+      reference: row.reference, status: row.status,
+      created_at: new Date(row.created_at).toISOString(),
+      updated_at: new Date(row.updated_at || row.created_at).toISOString(),
+      items: (Array.isArray(row.items) ? row.items : []).map((i) => ({ name: i.name || '', part_number: i.part_number || null, quantity: Number(i.quantity) || 1 })),
+    };
+  });
+
   r.get('/web-orders', 'staff', async (req) => {
     const q = v.query(req, { status: v.opt(v.str({ maxLength: 20 })), limit: v.def(v.int({ ge: 1, le: 300 }), 100) });
     if (q.status && !STATUSES.includes(q.status)) throw invalid('Unknown status.');

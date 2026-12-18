@@ -9,9 +9,13 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     SECRET_KEY: str = "change-me"
     ALLOWED_ORIGINS: str = "http://localhost:3000"
-    # The separate Sales website shows selling prices from /public/parts. Set to
-    # false to hide every price there ("Request a quote" instead).
-    PUBLIC_SHOW_PRICES: bool = True
+    # Whether /public/parts sends selling prices to the separate Sales website.
+    # Off by default: the website lists parts and descriptions only.
+    PUBLIC_SHOW_PRICES: bool = False
+
+    # Where a new website order is emailed (needs RESEND_API_KEY too). Empty = no
+    # email; the order is still saved and shows up for staff.
+    ORDER_NOTIFY_EMAIL: str = ""
 
     # Database
     DATABASE_URL: str

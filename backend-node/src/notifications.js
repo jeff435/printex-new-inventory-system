@@ -86,4 +86,4 @@ async function sendOrderConfirmationEmail(email, orderNumber, totalCents) {
   return sendEmail(email, `Order Confirmed \u2014 ${orderNumber}`, html);
 }
 
-module.exports = { generateOtp, otpExpiry, sendSms, sendOtpSms, sendOtpEmail, sendOrderConfirmationEmail };
+module.exports = { generateOtp, otpExpiry, sendSms, sendEmail, sendOtpSms, sendOtpEmail, sendOrderConfirmationEmail };

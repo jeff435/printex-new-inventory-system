@@ -13,7 +13,7 @@ import Link from "next/link";
 import { PieChart,
     LayoutDashboard, ClipboardList, Package, Tags,
     Warehouse, Users, GitBranch, LogOut, Menu, X,
-    UserCog, Contact, FileText, Settings, Receipt, BarChart3, Search, ShoppingCart, Wallet, HandCoins,
+    UserCog, Contact, FileText, Settings, Receipt, BarChart3, Search, ShoppingCart, Wallet, HandCoins, Globe,
 } from "lucide-react";
 
 // Printex is a staff-only inventory system for exactly three roles.
@@ -31,6 +31,7 @@ const NAV: NavItem[] = [
     { href: "/admin/debts", label: "Debts", icon: HandCoins, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/purchases", label: "Purchases & Expenses", icon: Receipt, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/payroll", label: "Payroll", icon: Wallet, roles: ["super_admin", "director", "secretary"] },
+    { href: "/admin/web-orders", label: "Website orders", icon: Globe, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/orders", label: "Orders", icon: ClipboardList, roles: ["super_admin", "director"] },
     { href: "/admin/categories", label: "Categories", icon: Tags, roles: ["super_admin", "director", "secretary"] },
     // Directors manage staff too now (secretaries specifically — the backend

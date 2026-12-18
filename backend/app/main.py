@@ -25,6 +25,8 @@ from app.chat.router import router as chat_router
 from app.admin_ai.router import router as admin_ai_router
 from app.proforma.router import router as proforma_router
 from app.public_catalogue.router import router as public_catalogue_router
+from app.public_catalogue.orders import public_router as public_orders_router
+from app.public_catalogue.orders import staff_router as web_orders_router
 from app.proforma.debts import router as debts_router
 from app.analytics.router import router as analytics_router
 from app.purchases.router import (
@@ -282,6 +284,8 @@ app.include_router(chat_router, prefix=API_PREFIX)
 app.include_router(admin_ai_router, prefix=API_PREFIX)
 app.include_router(proforma_router, prefix=API_PREFIX)
 app.include_router(public_catalogue_router, prefix=API_PREFIX)
+app.include_router(public_orders_router, prefix=API_PREFIX)
+app.include_router(web_orders_router, prefix=API_PREFIX)
 app.include_router(debts_router, prefix=API_PREFIX)
 app.include_router(analytics_router, prefix=API_PREFIX)
 # These three were fully built (see app/purchases/router.py) but never wired

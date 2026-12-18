@@ -1,4 +1,5 @@
 import axios, { AxiosError, AxiosRequestConfig } from "axios";
+import { beginWaking, endWaking, sleep } from "@/lib/serverWake";
 
 // Resolve where the browser should reach the API.
 //
@@ -151,6 +152,62 @@ api.interceptors.response.use(
       // Refresh failed — session is dead, boot the user
       await clearSessionAndRedirect();
       return Promise.reject(refreshError);
+    }
+  }
+);
+
+// ── Response interceptor — wait out a sleeping server ─────────────────────────
+//
+// The free host puts the API to sleep when nobody has used it for ~15 minutes.
+// While it wakes, requests fail with no response at all, or with 502/503/504.
+// READ requests (GET/HEAD) are safe to repeat, so they are retried here with a
+// growing pause (about 80 seconds in total) and the "server is starting" banner
+// is shown. Requests that change data (POST/PATCH/DELETE) are never repeated
+// automatically — a repeated payment or invoice would be a real mistake — they
+// fail once, exactly as before, and the person presses the button again.
+
+const WAKE_RETRY_DELAYS_MS = [3000, 5000, 8000, 10000, 10000, 10000, 10000, 10000, 10000];
+
+type WakeConfig = AxiosRequestConfig & { _wakeRetrying?: boolean };
+
+function serverMaybeAsleep(error: AxiosError): boolean {
+  if (axios.isCancel(error)) return false;
+  if (!error.response) {
+    // No answer at all. If the device itself is offline, waiting won't help.
+    return typeof navigator === "undefined" || navigator.onLine !== false;
+  }
+  return [502, 503, 504].includes(error.response.status);
+}
+
+api.interceptors.response.use(
+  (res) => res,
+  async (error: AxiosError) => {
+    const cfg = error.config as WakeConfig | undefined;
+    const method = (cfg?.method || "get").toLowerCase();
+    if (
+      typeof window === "undefined" ||
+      !cfg ||
+      cfg._wakeRetrying ||
+      (method !== "get" && method !== "head") ||
+      !serverMaybeAsleep(error)
+    ) {
+      return Promise.reject(error);
+    }
+
+    cfg._wakeRetrying = true; // the repeats below must not start their own retry loop
+    beginWaking();
+    try {
+      for (const delay of WAKE_RETRY_DELAYS_MS) {
+        await sleep(delay);
+        try {
+          return await api.request(cfg);
+        } catch (again) {
+          if (!serverMaybeAsleep(again as AxiosError)) return Promise.reject(again);
+        }
+      }
+      return Promise.reject(error);
+    } finally {
+      endWaking();
     }
   }
 );

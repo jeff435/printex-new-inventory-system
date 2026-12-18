@@ -4,7 +4,9 @@ import { Toaster } from "react-hot-toast";
 import { useEffect, useState } from "react";
 import UpdateWatcher from "@/components/UpdateWatcher";
 import { startQueryPersistence } from "@/lib/queryPersist";
-import { api } from "@/lib/api";
+import { api, API_BASE_URL } from "@/lib/api";
+import { healthUrlFor, warmServer } from "@/lib/serverWake";
+import ServerWakeBanner from "@/components/ServerWakeBanner";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -17,6 +19,25 @@ export function Providers({ children }: { children: React.ReactNode }) {
   );
 
   useEffect(() => startQueryPersistence(queryClient), [queryClient]);
+
+  // Wake the server the moment the app opens (login page included), and again when a
+  // tab that has been in the background for a while comes back — by then the free
+  // host may have put it to sleep. A server that is already awake answers at once
+  // and nothing is shown.
+  useEffect(() => {
+    const url = healthUrlFor(API_BASE_URL);
+    if (!url) return;
+    let lastWarm = Date.now();
+    void warmServer(url);
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastWarm > 5 * 60 * 1000) {
+        lastWarm = Date.now();
+        void warmServer(url);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
 
   // Any successful change (stock added/removed, price edited, invoice raised,
   // order received…) marks every cached figure out of date, so the dashboard,
@@ -40,6 +61,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       {children}
       <UpdateWatcher />
+      <ServerWakeBanner />
       <Toaster
         position="top-center"
         toastOptions={{

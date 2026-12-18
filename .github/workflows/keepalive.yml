@@ -1,24 +1,43 @@
-# Keeps the live system awake 24/7, independent of anyone's laptop.
+# Keeps the live system awake, independent of anyone's laptop.
 #
 # The free Render plan puts the API to sleep after ~15 minutes without traffic
-# (the next visitor then waits 30-60 s for it to wake), and a free Supabase
-# project pauses after a week of no database activity. GitHub runs this job in
-# its own data centre every 10 minutes, so neither happens.
+# (the next visitor then waits up to a minute, and sometimes the first wake-up
+# fails), and a free Supabase project pauses after a week without database use.
+#
+# GitHub does NOT run a "*/10" schedule every 10 minutes — on a busy day it runs
+# it every few hours, which is longer than Render's sleep timer. So instead of
+# many short jobs, this starts ONE long job that pings every 4 minutes for almost
+# six hours (the maximum a job may run). The `concurrency` rule queues the next
+# hourly start behind it, so a new job begins as soon as the old one ends and
+# there is no gap. A manual "Run workflow" also works.
 name: Keep Printex awake
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "7 * * * *"
   workflow_dispatch: {}
+
+concurrency:
+  group: keep-printex-awake
+  cancel-in-progress: false
 
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 355
     steps:
-      - name: API is up
-        run: curl -fsS -m 90 --retry 3 --retry-delay 15 https://printex-new-inventory-system.onrender.com/health
-      - name: Database is awake (public categories list)
-        run: curl -fsS -m 90 --retry 3 --retry-delay 15 -o /dev/null https://printex-new-inventory-system.onrender.com/api/v1/categories
-      - name: Website is up
-        run: curl -fsS -m 60 --retry 3 --retry-delay 10 https://printex-new-inventory-system.vercel.app/api/version
+      - name: Ping every 4 minutes for 5 h 40 min
+        run: |
+          API=https://printex-new-inventory-system.onrender.com
+          WEB=https://printex-new-inventory-system.vercel.app
+          end=$(( $(date +%s) + 20400 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            stamp=$(date -u +%H:%M:%S)
+            curl -fsS -m 90 --retry 3 --retry-delay 15 -o /dev/null "$API/health" \
+              && echo "$stamp API ok" || echo "$stamp API did not answer"
+            curl -fsS -m 90 --retry 2 --retry-delay 15 -o /dev/null "$API/api/v1/categories" \
+              && echo "$stamp database ok" || echo "$stamp database did not answer"
+            curl -fsS -m 60 --retry 2 --retry-delay 10 -o /dev/null "$WEB/api/version" \
+              && echo "$stamp website ok" || echo "$stamp website did not answer"
+            sleep 240
+          done

@@ -17,7 +17,9 @@ const { sendEmail } = require('../notifications');
 
 const MAX_QTY = 9999;
 const PER_HOUR = 6;
-const STATUSES = ['new', 'contacted', 'quoted', 'closed', 'cancelled'];
+const STATUSES = ['new', 'created', 'packaging', 'dispatched', 'delivered', 'cancelled', 'contacted', 'quoted', 'closed'];
+const SETTABLE = ['new', 'created', 'packaging', 'dispatched', 'delivered', 'cancelled'];
+const iso = (d) => (d ? new Date(d).toISOString() : null);
 const PHONE_OK = /^[0-9+\-()\s]{7,30}$/;
 const EMAIL_OK = /^[^@\s]{1,100}@[^@\s]{1,100}\.[^@\s]{2,}$/;
 const UUID_OK = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,6 +74,9 @@ const shape = (row) => ({
   id: String(row.id), reference: row.reference, status: row.status,
   created_at: new Date(row.created_at).toISOString(), customer_name: row.customer_name,
   phone: row.phone, email: row.email, company: row.company, delivery: row.delivery, notes: row.notes,
+  delivery_method: row.delivery_method || 'pickup', claimed_by: row.claimed_by || null,
+  rider_name: row.rider_name || null, rider_phone: row.rider_phone || null, rider_note: row.rider_note || null,
+  dispatched_at: iso(row.dispatched_at), delivered_at: iso(row.delivered_at),
   items: (Array.isArray(row.items) ? row.items : []).map((i) => ({
     name: i.name || '', part_number: i.part_number || null, quantity: Number(i.quantity) || 1,
   })),
@@ -87,6 +92,7 @@ module.exports = (r) => {
       delivery: v.opt(v.str({ maxLength: 300 })),
       notes: v.opt(v.str({ maxLength: 1000 })),
       website: v.opt(v.str({ maxLength: 200 })),
+      delivery_method: v.def(v.literal(['pickup', 'bike']), 'pickup'),
       items: v.list(v.object({ slug: v.str({ minLength: 1, maxLength: 200 }), quantity: v.def(v.int({ ge: 1, le: MAX_QTY }), 1) }),
         { minLength: 1, maxLength: 40 }),
     });
@@ -121,9 +127,9 @@ module.exports = (r) => {
       ref = reference();
       try {
         row = await db.one(
-          `INSERT INTO web_orders (reference, customer_name, phone, email, company, delivery, notes, items)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb) RETURNING created_at`,
-          [ref, name, phone, email, clean(body.company), clean(body.delivery), clean(body.notes), JSON.stringify(items)]);
+          `INSERT INTO web_orders (reference, customer_name, phone, email, company, delivery, notes, items, delivery_method)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9) RETURNING created_at`,
+          [ref, name, phone, email, clean(body.company), clean(body.delivery), clean(body.notes), JSON.stringify(items), body.delivery_method]);
       } catch (err) {
         if (!err || err.code !== '23505') throw err; // only a reference clash is retried
       }
@@ -144,11 +150,12 @@ module.exports = (r) => {
     const body = v.body(req, { reference: v.str({ minLength: 6, maxLength: 30 }), phone: v.str({ minLength: 7, maxLength: 30 }) });
     const tail = (s) => String(s || '').replace(/\D/g, '').slice(-9);
     const ref = body.reference.replace(/\s+/g, '').toUpperCase();
-    const rows = await db.q('SELECT reference, status, created_at, updated_at, items, phone FROM web_orders WHERE reference = $1', [ref]);
+    const rows = await db.q('SELECT reference, status, created_at, updated_at, items, phone, delivery_method, claimed_by, rider_name, rider_phone FROM web_orders WHERE reference = $1', [ref]);
     const row = rows[0];
     if (!row || tail(body.phone).length < 7 || tail(row.phone) !== tail(body.phone)) throw notFound('Order');
     return {
-      reference: row.reference, status: row.status,
+      reference: row.reference, status: row.status, delivery_method: row.delivery_method || 'pickup',
+      claimed_by: row.claimed_by || null, rider_name: row.rider_name || null, rider_phone: row.rider_phone || null,
       created_at: new Date(row.created_at).toISOString(),
       updated_at: new Date(row.updated_at || row.created_at).toISOString(),
       items: (Array.isArray(row.items) ? row.items : []).map((i) => ({ name: i.name || '', part_number: i.part_number || null, quantity: Number(i.quantity) || 1 })),
@@ -164,16 +171,43 @@ module.exports = (r) => {
     return rows.map(shape);
   });
 
-  // How many orders are still 'new' and when the newest arrived: the admin screens poll this.
+  // Orders still waiting for someone to tap "Create order": the admin screens poll this.
   r.get('/web-orders/summary', 'staff', async () => {
-    const row = await db.one("SELECT count(*)::int AS n, max(created_at) AS latest FROM web_orders WHERE status = 'new'");
-    return { new: row.n, latest_at: row.latest ? new Date(row.latest).toISOString() : null };
+    const rows = await db.q("SELECT id, reference, customer_name, delivery_method, created_at FROM web_orders WHERE status = 'new' ORDER BY created_at DESC LIMIT 5");
+    const total = await db.one("SELECT count(*)::int AS n FROM web_orders WHERE status = 'new'");
+    return {
+      new: total.n,
+      latest_at: rows.length ? iso(rows[0].created_at) : null,
+      orders: rows.map((o) => ({ id: String(o.id), reference: o.reference, customer_name: o.customer_name, delivery_method: o.delivery_method || 'pickup', created_at: iso(o.created_at) })),
+    };
   });
 
+  // "Create order" claims a new order for whoever tapped it; if someone got there first they see that name.
   r.patch('/web-orders/:id', 'staff', async (req) => {
-    const body = v.body(req, { status: v.literal(STATUSES) });
+    const body = v.body(req, {
+      status: v.opt(v.literal(SETTABLE)), delivery_method: v.opt(v.literal(['pickup', 'bike'])),
+      rider_name: v.opt(v.str({ maxLength: 120 })), rider_phone: v.opt(v.str({ maxLength: 30 })), rider_note: v.opt(v.str({ maxLength: 500 })),
+    });
     if (!UUID_OK.test(req.params.id)) throw notFound('Order');
-    const row = await db.one('UPDATE web_orders SET status = $1, updated_at = now() WHERE id = $2 RETURNING *', [body.status, req.params.id]);
+    const who = String((req.user && req.user.full_name) || 'Staff').slice(0, 120);
+    let row;
+    if (body.status === 'created') {
+      row = await db.one("UPDATE web_orders SET status = 'created', claimed_by = $1, updated_at = now() WHERE id = $2 AND status = 'new' RETURNING *", [who, req.params.id]);
+      if (!row) row = await db.one('SELECT * FROM web_orders WHERE id = $1', [req.params.id]);
+    } else {
+      const sets = ['updated_at = now()'];
+      const params = [req.params.id];
+      const add = (sql, value) => { params.push(value); sets.push(sql.replace('?', `$${params.length}`)); };
+      if (body.status) {
+        add('status = ?', body.status);
+        if (body.status === 'dispatched') sets.push('dispatched_at = now()');
+        if (body.status === 'delivered') sets.push('delivered_at = now()');
+      }
+      for (const column of ['delivery_method', 'rider_name', 'rider_phone', 'rider_note']) {
+        if (body[column] !== null && body[column] !== undefined) add(`${column} = ?`, column === 'delivery_method' ? body[column] : clean(body[column]));
+      }
+      row = await db.one(`UPDATE web_orders SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, params);
+    }
     if (!row) throw notFound('Order');
     return shape(row);
   });

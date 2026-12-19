@@ -1,0 +1,57 @@
+export type Status =
+    | "new" | "created" | "packaging" | "dispatched" | "delivered" | "cancelled"
+    | "contacted" | "quoted" | "closed"; // the last three are older orders from before the new steps
+
+export type WebOrder = {
+    id: string;
+    reference: string;
+    status: Status;
+    created_at: string;
+    customer_name: string;
+    phone: string;
+    email: string | null;
+    company: string | null;
+    delivery: string | null;
+    notes: string | null;
+    delivery_method: "pickup" | "bike";
+    claimed_by: string | null;
+    rider_name: string | null;
+    rider_phone: string | null;
+    rider_note: string | null;
+    dispatched_at: string | null;
+    delivered_at: string | null;
+    items: { name: string; part_number: string | null; quantity: number }[];
+};
+
+/** Which of the five steps an order is at: 0 received … 4 received by the customer. -1 = cancelled. */
+export function stage(status: Status): number {
+    switch (status) {
+        case "new": return 0;
+        case "created": case "contacted": case "quoted": return 1;
+        case "packaging": return 2;
+        case "dispatched": return 3;
+        case "delivered": case "closed": return 4;
+        default: return -1;
+    }
+}
+
+export function stageLabels(method: "pickup" | "bike"): string[] {
+    return method === "bike"
+        ? ["Order received", "Order created", "Packaging", "Sent by bike", "Received"]
+        : ["Order received", "Order created", "Packaging", "Ready for pickup", "Collected"];
+}
+
+/** The one button that moves an order to its next step. */
+export function nextAction(o: WebOrder): { to: Status; label: string } | null {
+    const s = stage(o.status);
+    if (s === 0) return { to: "created", label: "Create order" };
+    if (s === 1) return { to: "packaging", label: "Start packaging" };
+    if (s === 2) return { to: "dispatched", label: o.delivery_method === "bike" ? "Send by bike" : "Ready for pickup" };
+    if (s === 3) return { to: "delivered", label: o.delivery_method === "bike" ? "Mark as received" : "Mark as collected" };
+    return null;
+}
+
+export const when = (iso: string) => new Date(iso).toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" });
+
+/** The last nine digits, so 0712 345 678 and +254 712 345 678 are the same customer. */
+export const phoneKey = (phone: string) => phone.replace(/\D/g, "").slice(-9);

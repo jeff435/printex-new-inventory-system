@@ -39,7 +39,7 @@ staff_router = APIRouter(prefix="/web-orders", tags=["Website orders"])
 MAX_LINES = 40
 MAX_QTY = 9999
 PER_HOUR = 6                      # orders one phone number or email may place per hour
-STATUSES = ("new", "contacted", "quoted", "closed", "cancelled")
+STATUSES = ("new", "created", "packaging", "dispatched", "delivered", "cancelled", "contacted", "quoted", "closed")
 _PHONE_OK = re.compile(r"^[0-9+\-()\s]{7,30}$")
 _EMAIL_OK = re.compile(r"^[^@\s]{1,100}@[^@\s]{1,100}\.[^@\s]{2,}$")
 
@@ -56,6 +56,7 @@ class OrderIn(BaseModel):
     company: Optional[str] = Field(None, max_length=160)
     delivery: Optional[str] = Field(None, max_length=300)
     notes: Optional[str] = Field(None, max_length=1000)
+    delivery_method: Optional[Literal["pickup", "bike"]] = "pickup"
     items: List[OrderLineIn] = Field(..., min_length=1, max_length=MAX_LINES)
     website: Optional[str] = Field(None, max_length=200)   # honeypot: humans leave it empty
 
@@ -81,10 +82,21 @@ class OrderReceipt(BaseModel):
 class WebOrderOut(OrderReceipt):
     id: str
     status: str
+    delivery_method: str = "pickup"
+    claimed_by: Optional[str] = None
+    rider_name: Optional[str] = None
+    rider_phone: Optional[str] = None
+    rider_note: Optional[str] = None
+    dispatched_at: Optional[str] = None
+    delivered_at: Optional[str] = None
 
 
 class StatusIn(BaseModel):
-    status: Literal["new", "contacted", "quoted", "closed", "cancelled"]
+    status: Optional[Literal["new", "created", "packaging", "dispatched", "delivered", "cancelled"]] = None
+    delivery_method: Optional[Literal["pickup", "bike"]] = None
+    rider_name: Optional[str] = Field(None, max_length=120)
+    rider_phone: Optional[str] = Field(None, max_length=30)
+    rider_note: Optional[str] = Field(None, max_length=500)
 
 
 def _clean(value: Optional[str]) -> Optional[str]:
@@ -190,12 +202,13 @@ async def place_order(body: OrderIn, db: AsyncSession = Depends(get_db)):
         reference = _reference()
         try:
             row = (await db.execute(
-                text("INSERT INTO web_orders (reference, customer_name, phone, email, company, delivery, notes, items) "
-                     "VALUES (:ref, :name, :phone, :email, :company, :delivery, :notes, CAST(:items AS jsonb)) "
+                text("INSERT INTO web_orders (reference, customer_name, phone, email, company, delivery, notes, items, delivery_method) "
+                     "VALUES (:ref, :name, :phone, :email, :company, :delivery, :notes, CAST(:items AS jsonb), :method) "
                      "RETURNING created_at"),
                 {"ref": reference, "name": name, "phone": phone, "email": email,
                  "company": _clean(body.company), "delivery": _clean(body.delivery),
-                 "notes": _clean(body.notes), "items": json.dumps(items)},
+                 "notes": _clean(body.notes), "items": json.dumps(items),
+                 "method": body.delivery_method or "pickup"},
             )).first()
             await db.commit()
             break
@@ -222,6 +235,10 @@ class TrackIn(BaseModel):
 class TrackOut(BaseModel):
     reference: str
     status: str
+    delivery_method: str = "pickup"
+    claimed_by: Optional[str] = None
+    rider_name: Optional[str] = None
+    rider_phone: Optional[str] = None
     created_at: str
     updated_at: str
     items: List[OrderLineOut]
@@ -239,7 +256,8 @@ async def track_order(body: TrackIn, db: AsyncSession = Depends(get_db)):
     ref = re.sub(r"\s+", "", body.reference).upper()
     tail = _digits_tail(body.phone)
     row = (await db.execute(
-        text("SELECT reference, status, created_at, updated_at, items, phone FROM web_orders WHERE reference = :ref"),
+        text("SELECT reference, status, created_at, updated_at, items, phone, delivery_method, claimed_by, rider_name, rider_phone "
+             "FROM web_orders WHERE reference = :ref"),
         {"ref": ref},
     )).first()
     if row is None or len(tail) < 7 or _digits_tail(row._mapping["phone"]) != tail:
@@ -248,7 +266,8 @@ async def track_order(body: TrackIn, db: AsyncSession = Depends(get_db)):
     raw = m["items"]
     items = raw if isinstance(raw, list) else json.loads(raw or "[]")
     return TrackOut(
-        reference=m["reference"], status=m["status"],
+        reference=m["reference"], status=m["status"], delivery_method=m["delivery_method"],
+        claimed_by=m["claimed_by"], rider_name=m["rider_name"], rider_phone=m["rider_phone"],
         created_at=m["created_at"].isoformat(), updated_at=(m["updated_at"] or m["created_at"]).isoformat(),
         items=[OrderLineOut(name=i.get("name", ""), part_number=i.get("part_number"),
                             quantity=int(i.get("quantity", 1))) for i in items],
@@ -260,7 +279,10 @@ def _out(row) -> WebOrderOut:
     raw = m["items"]
     items = raw if isinstance(raw, list) else json.loads(raw or "[]")
     return WebOrderOut(
-        id=str(m["id"]), reference=m["reference"], status=m["status"],
+        id=str(m["id"]), reference=m["reference"], status=m["status"], delivery_method=m["delivery_method"],
+        claimed_by=m["claimed_by"], rider_name=m["rider_name"], rider_phone=m["rider_phone"], rider_note=m["rider_note"],
+        dispatched_at=m["dispatched_at"].isoformat() if m["dispatched_at"] else None,
+        delivered_at=m["delivered_at"].isoformat() if m["delivered_at"] else None,
         created_at=m["created_at"].isoformat(), customer_name=m["customer_name"],
         phone=m["phone"], email=m["email"], company=m["company"],
         delivery=m["delivery"], notes=m["notes"],
@@ -290,26 +312,59 @@ async def web_orders_summary(
     db: AsyncSession = Depends(get_db),
     _user=Depends(require_staff),
 ):
-    """How many orders are still 'new', and when the newest arrived. The admin screens poll this
-    to show a badge and to alert staff the moment a customer orders on the website."""
-    row = (await db.execute(text(
-        "SELECT count(*) FILTER (WHERE status = 'new'), max(created_at) FILTER (WHERE status = 'new') FROM web_orders"
-    ))).first()
-    return {"new": int(row[0] or 0), "latest_at": row[1].isoformat() if row[1] else None}
+    """Orders still waiting for someone to tap "Create order". Every admin screen polls this to show a
+    badge and a notification; once one person creates the order it drops out of everyone's list."""
+    rows = (await db.execute(text(
+        "SELECT id, reference, customer_name, delivery_method, created_at FROM web_orders "
+        "WHERE status = 'new' ORDER BY created_at DESC LIMIT 5"
+    ))).all()
+    total = (await db.execute(text("SELECT count(*) FROM web_orders WHERE status = 'new'"))).scalar() or 0
+    return {
+        "new": int(total),
+        "latest_at": rows[0]._mapping["created_at"].isoformat() if rows else None,
+        "orders": [
+            {"id": str(r._mapping["id"]), "reference": r._mapping["reference"], "customer_name": r._mapping["customer_name"],
+             "delivery_method": r._mapping["delivery_method"], "created_at": r._mapping["created_at"].isoformat()}
+            for r in rows
+        ],
+    }
 
 
 @staff_router.patch("/{order_id}", response_model=WebOrderOut)
 async def set_web_order_status(
     order_id: str, body: StatusIn,
     db: AsyncSession = Depends(get_db),
-    _user=Depends(require_staff),
+    user=Depends(require_staff),
 ):
+    """Move an order along, or record how it is being delivered. "Create order" claims a new order for
+    the person who tapped it; if someone else got there first they simply see that person's name."""
+    who = (getattr(user, "full_name", None) or "Staff")[:120]
     try:
-        row = (await db.execute(
-            text("UPDATE web_orders SET status = :s, updated_at = now() "
-                 "WHERE id = CAST(:id AS uuid) RETURNING *"),
-            {"s": body.status, "id": order_id},
-        )).first()
+        if body.status == "created":
+            row = (await db.execute(
+                text("UPDATE web_orders SET status = 'created', claimed_by = :who, updated_at = now() "
+                     "WHERE id = CAST(:id AS uuid) AND status = 'new' RETURNING *"),
+                {"who": who, "id": order_id},
+            )).first()
+            if row is None:   # already created by someone else (or not new): return it unchanged
+                row = (await db.execute(text("SELECT * FROM web_orders WHERE id = CAST(:id AS uuid)"), {"id": order_id})).first()
+        else:
+            sets, params = ["updated_at = now()"], {"id": order_id}
+            if body.status:
+                sets.append("status = :status")
+                params["status"] = body.status
+                if body.status == "dispatched":
+                    sets.append("dispatched_at = now()")
+                if body.status == "delivered":
+                    sets.append("delivered_at = now()")
+            for column in ("delivery_method", "rider_name", "rider_phone", "rider_note"):
+                value = getattr(body, column)
+                if value is not None:
+                    sets.append(f"{column} = :{column}")
+                    params[column] = _clean(value) if column != "delivery_method" else value
+            row = (await db.execute(
+                text(f"UPDATE web_orders SET {', '.join(sets)} WHERE id = CAST(:id AS uuid) RETURNING *"), params,
+            )).first()
     except Exception:  # a malformed id is a 404, not a 500
         await db.rollback()
         raise NotFoundError("Order")

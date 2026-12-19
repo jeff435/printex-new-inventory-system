@@ -32,7 +32,7 @@ const NAV: NavItem[] = [
     { href: "/admin/debts", label: "Debts", icon: HandCoins, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/purchases", label: "Purchases & Expenses", icon: Receipt, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/payroll", label: "Payroll", icon: Wallet, roles: ["super_admin", "director", "secretary"] },
-    { href: "/admin/web-orders", label: "Website orders", icon: Globe, roles: ["super_admin", "director", "secretary"] },
+    { href: "/admin/web-orders", label: "Sales website", icon: Globe, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/orders", label: "Orders", icon: ClipboardList, roles: ["super_admin", "director"] },
     { href: "/admin/categories", label: "Categories", icon: Tags, roles: ["super_admin", "director", "secretary"] },
     // Directors manage staff too now (secretaries specifically — the backend
@@ -108,36 +108,79 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [_hasHydrated, isAuthenticated, user?.id]);
 
-    // Website orders: every role (administrator, director, secretary) polls the count of new
-    // orders from the public site, wherever they are in the app. The nav shows a badge, and a
-    // toast appears when the count goes up.
+    // Website orders: every role (administrator, director, secretary) polls the orders waiting for
+    // someone to tap "Create order", wherever they are in the app. Each waiting order shows a pop-up
+    // with a Create order button. As soon as one person creates it, it disappears for everyone else.
     const signedIn = _hasHydrated && isAuthenticated && ADMIN_ROLES.includes(user?.role ?? "");
-    const { data: webSummary } = useQuery<{ new: number; latest_at: string | null }>({
+    type WaitingOrder = { id: string; reference: string; customer_name: string; delivery_method: string };
+    const { data: webSummary } = useQuery<{ new: number; latest_at: string | null; orders: WaitingOrder[] }>({
         queryKey: ["web-orders-summary"],
         queryFn: () => api.get("/web-orders/summary").then((r) => r.data),
         enabled: signedIn,
-        refetchInterval: 45_000,
+        refetchInterval: 20_000,
         refetchIntervalInBackground: true,
         retry: false,
     });
     const newWebOrders = webSummary?.new ?? 0;
-    const seenWebOrders = useRef<number | null>(null);
+    const shownToasts = useRef<Set<string>>(new Set());
+    const firstSummary = useRef(true);
     useEffect(() => {
         if (!webSummary) return;
-        const prev = seenWebOrders.current;
-        seenWebOrders.current = webSummary.new;
-        if (prev === null || webSummary.new <= prev) return; // first load is the baseline; no alert
-        const added = webSummary.new - prev;
-        const text = added === 1 ? "New order from the website" : `${added} new orders from the website`;
-        toast.success(text, { duration: 8000, icon: "🛒" });
-        queryClient.invalidateQueries({ queryKey: ["web-orders"] });
-        try {
-            if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-                new Notification("Printex", { body: text });
+        const waiting = webSummary.orders ?? [];
+        const ids = new Set(waiting.map((o) => o.id));
+        // Created by someone else (or cancelled): take the pop-up away.
+        shownToasts.current.forEach((id) => {
+            if (!ids.has(id)) {
+                toast.dismiss(`web-${id}`);
+                shownToasts.current.delete(id);
             }
-        } catch { /* notifications are optional */ }
-    }, [webSummary, queryClient]);
-
+        });
+        const fresh = waiting.filter((o) => !shownToasts.current.has(o.id));
+        fresh.forEach((o) => {
+            shownToasts.current.add(o.id);
+            toast.custom(
+                (t) => (
+                    <div className={`${t.visible ? "animate-enter" : "opacity-0"} pointer-events-auto w-full max-w-sm rounded-2xl bg-white p-4 shadow-xl ring-1 ring-black/10`}>
+                        <p className="text-sm font-bold text-gray-900">New website order</p>
+                        <p className="mt-0.5 text-sm text-gray-600">{o.customer_name} · {o.reference}{o.delivery_method === "bike" ? " · by bike" : ""}</p>
+                        <div className="mt-3 flex items-center gap-2">
+                            <button
+                                onClick={async () => {
+                                    try {
+                                        const r = await api.patch(`/web-orders/${o.id}`, { status: "created" });
+                                        toast.dismiss(t.id);
+                                        const by = r.data?.claimed_by;
+                                        toast.success(by ? `Order created by ${by}` : "Order created");
+                                    } catch {
+                                        toast.error("Could not create the order. Open it and try again.");
+                                    }
+                                    queryClient.invalidateQueries({ queryKey: ["web-orders-summary"] });
+                                    queryClient.invalidateQueries({ queryKey: ["web-orders"] });
+                                }}
+                                className="rounded-xl bg-[#ff3d00] px-4 py-2 text-sm font-bold text-white hover:bg-[#e03600]"
+                            >
+                                Create order
+                            </button>
+                            <button onClick={() => { toast.dismiss(t.id); router.push("/admin/web-orders"); }} className="rounded-xl px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100">View</button>
+                            <button onClick={() => toast.dismiss(t.id)} aria-label="Hide this notice" className="ml-auto rounded-lg p-1.5 text-gray-400 hover:bg-gray-100"><X size={15} /></button>
+                        </div>
+                    </div>
+                ),
+                { id: `web-${o.id}`, duration: Infinity },
+            );
+        });
+        if (fresh.length > 0) {
+            queryClient.invalidateQueries({ queryKey: ["web-orders"] });
+            if (!firstSummary.current) {
+                try {
+                    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+                        new Notification("Printex", { body: fresh.length === 1 ? `New website order from ${fresh[0].customer_name}` : `${fresh.length} new website orders` });
+                    }
+                } catch { /* notifications are optional */ }
+            }
+        }
+        firstSummary.current = false;
+    }, [webSummary, queryClient, router]);
     useEffect(() => {
         if (!_hasHydrated) return;
         if (!isAuthenticated) { router.push("/login"); return; }
@@ -194,7 +237,7 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
                             >
                                 <Icon size={19} strokeWidth={active ? 2.2 : 1.8} />
                                 {href === "/admin/web-orders" && newWebOrders > 0 && (
-                                    <span className="absolute -right-1 -top-1 flex min-w-[18px] items-center justify-center rounded-full bg-[#ff3d00] px-1 text-[10px] font-bold leading-[18px] text-white ring-2 ring-white" aria-label={`${newWebOrders} new website orders`}>
+                                    <span className="absolute -right-1 -top-1 flex min-w-[18px] items-center justify-center rounded-full bg-[#ff3d00] px-1 text-[10px] font-bold leading-[18px] text-white ring-2 ring-white" aria-label={`${newWebOrders} website orders waiting`}>
                                         {newWebOrders > 99 ? "99+" : newWebOrders}
                                     </span>
                                 )}

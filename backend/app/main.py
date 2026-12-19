@@ -27,6 +27,8 @@ from app.proforma.router import router as proforma_router
 from app.public_catalogue.router import router as public_catalogue_router
 from app.public_catalogue.orders import public_router as public_orders_router
 from app.public_catalogue.orders import staff_router as web_orders_router
+from app.public_catalogue.promos import public_router as public_promos_router
+from app.public_catalogue.promos import staff_router as promos_router
 from app.proforma.debts import router as debts_router
 from app.analytics.router import router as analytics_router
 from app.purchases.router import (
@@ -286,6 +288,8 @@ app.include_router(proforma_router, prefix=API_PREFIX)
 app.include_router(public_catalogue_router, prefix=API_PREFIX)
 app.include_router(public_orders_router, prefix=API_PREFIX)
 app.include_router(web_orders_router, prefix=API_PREFIX)
+app.include_router(public_promos_router, prefix=API_PREFIX)
+app.include_router(promos_router, prefix=API_PREFIX)
 app.include_router(debts_router, prefix=API_PREFIX)
 app.include_router(analytics_router, prefix=API_PREFIX)
 # These three were fully built (see app/purchases/router.py) but never wired

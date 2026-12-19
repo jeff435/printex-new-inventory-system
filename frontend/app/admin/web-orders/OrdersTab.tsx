@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import toast from "react-hot-toast";
 import { Bike, Check, Mail, Phone, Store } from "lucide-react";
 import { type WebOrder, nextAction, stage, stageLabels, when } from "./types";
+import RiderFields from "./RiderFields";
 
 type Filter = "all" | "waiting" | "active" | "done" | "cancelled";
 
@@ -159,22 +160,7 @@ export default function OrdersTab({ orders, loading, error, retry }: { orders: W
                                 </tbody>
                             </table>
 
-                            {needsRider && (
-                                <div className="grid gap-3 rounded-xl bg-gray-50 p-3 sm:grid-cols-3">
-                                    <label className="text-xs font-semibold text-gray-600">
-                                        Rider name
-                                        <input value={rider.name} onChange={(e) => setRider({ name: e.target.value })} maxLength={120} className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-normal text-gray-900" />
-                                    </label>
-                                    <label className="text-xs font-semibold text-gray-600">
-                                        Rider phone
-                                        <input value={rider.phone} onChange={(e) => setRider({ phone: e.target.value })} maxLength={30} inputMode="tel" className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-normal text-gray-900" />
-                                    </label>
-                                    <label className="text-xs font-semibold text-gray-600">
-                                        Note for the rider
-                                        <input value={rider.note} onChange={(e) => setRider({ note: e.target.value })} maxLength={500} className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-normal text-gray-900" />
-                                    </label>
-                                </div>
-                            )}
+                            {needsRider && <RiderFields value={rider} onChange={setRider} />}
 
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex flex-wrap items-center gap-3">
@@ -187,13 +173,13 @@ export default function OrdersTab({ orders, loading, error, retry }: { orders: W
                                                     : { status: action.to },
                                             })}
                                             disabled={move.isPending || blocked}
-                                            title={blocked ? "Enter the rider's name first" : undefined}
+                                            title={blocked ? "Choose the rider first" : undefined}
                                             className="rounded-xl bg-[#ff3d00] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#e03600] disabled:opacity-50"
                                         >
                                             {action.label}
                                         </button>
                                     )}
-                                    {blocked && <span className="text-xs text-gray-500">Enter the rider&apos;s name to send it.</span>}
+                                    {blocked && <span className="text-xs text-gray-500">Choose the rider to send it.</span>}
                                 </div>
                                 {stage(o.status) >= 0 && stage(o.status) < 4 && (
                                     <button

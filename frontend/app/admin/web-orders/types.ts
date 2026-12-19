@@ -55,3 +55,22 @@ export const when = (iso: string) => new Date(iso).toLocaleString("en-KE", { dat
 
 /** The last nine digits, so 0712 345 678 and +254 712 345 678 are the same customer. */
 export const phoneKey = (phone: string) => phone.replace(/\D/g, "").slice(-9);
+
+export type Rider = { id: string; name: string; phone: string };
+
+/** A phone number the way WhatsApp wants it: digits only, with Kenya's 254 in front. */
+export function waNumber(phone: string): string {
+    const d = phone.replace(/\D/g, "");
+    if (d.startsWith("254")) return d;
+    if (d.startsWith("0")) return "254" + d.slice(1);
+    return d.length <= 9 ? "254" + d : d;
+}
+
+/** Minutes since an ISO time, as "25 min" or "1 h 05 min". */
+export function since(iso: string | null): string {
+    if (!iso) return "";
+    const m = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+    return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
+}
+
+export const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("") || "?";

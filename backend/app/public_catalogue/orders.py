@@ -16,10 +16,10 @@ import html
 import json
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -372,3 +372,132 @@ async def set_web_order_status(
         raise NotFoundError("Order")
     await db.commit()
     return _out(row)
+
+
+# ── Visitor analytics for the Sales website ──────────────────────────────────────────────────────
+
+class EventIn(BaseModel):
+    kind: Literal["view", "part", "search", "scan", "add"]
+    path: Optional[str] = Field(None, max_length=200)
+    term: Optional[str] = Field(None, max_length=100)
+    slug: Optional[str] = Field(None, max_length=200)
+    results: Optional[int] = Field(None, ge=0, le=100000)
+
+
+@public_router.post("/events", status_code=201)
+async def record_event(body: EventIn, db: AsyncSession = Depends(get_db)):
+    """The Sales website reports what visitors do (never who they are). Failing to record must never
+    break the website, so any database trouble is swallowed."""
+    try:
+        await db.execute(
+            text("INSERT INTO site_events (kind, path, term, slug, results) VALUES (:kind, :path, :term, :slug, :results)"),
+            {"kind": body.kind, "path": _clean(body.path), "term": (_clean(body.term) or "").lower() or None,
+             "slug": _clean(body.slug), "results": body.results},
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+    return {"ok": True}
+
+
+@staff_router.get("/analytics")
+async def web_analytics(
+    days: int = Query(14, ge=7, le=90),
+    db: AsyncSession = Depends(get_db),
+    _user=Depends(require_staff),
+):
+    """Numbers for the Sales website tab: visits and orders per day, the most viewed parts, what people
+    search for and the searches that found nothing (parts worth stocking or naming better)."""
+    nairobi = timezone(timedelta(hours=3))
+    today = datetime.now(nairobi).date()
+    first = today - timedelta(days=days - 1)
+    since = "now() - make_interval(days => :days)"
+
+    async def rows(sql: str, **params):
+        return (await db.execute(text(sql), {"days": days, **params})).all()
+
+    ev = await rows(
+        "SELECT (created_at AT TIME ZONE 'Africa/Nairobi')::date AS d, "
+        "count(*) FILTER (WHERE kind = 'view') AS views, count(*) FILTER (WHERE kind = 'search') AS searches "
+        f"FROM site_events WHERE created_at >= {since} GROUP BY d")
+    od = await rows(
+        "SELECT (created_at AT TIME ZONE 'Africa/Nairobi')::date AS d, count(*) AS n "
+        f"FROM web_orders WHERE created_at >= {since} GROUP BY d")
+    ev_by = {r._mapping["d"]: r._mapping for r in ev}
+    od_by = {r._mapping["d"]: int(r._mapping["n"]) for r in od}
+    daily = []
+    for i in range(days):
+        d = first + timedelta(days=i)
+        e = ev_by.get(d)
+        daily.append({"date": d.isoformat(), "views": int(e["views"]) if e else 0,
+                      "searches": int(e["searches"]) if e else 0, "orders": od_by.get(d, 0)})
+
+    totals = (await rows(
+        "SELECT count(*) FILTER (WHERE kind = 'view') AS views, count(*) FILTER (WHERE kind = 'part') AS part_views, "
+        "count(*) FILTER (WHERE kind = 'search') AS searches, count(*) FILTER (WHERE kind = 'scan') AS scans, "
+        f"count(*) FILTER (WHERE kind = 'add') AS adds FROM site_events WHERE created_at >= {since}"))[0]._mapping
+    prev_views = (await rows(
+        "SELECT count(*) AS n FROM site_events WHERE kind = 'view' "
+        f"AND created_at >= now() - make_interval(days => :days2) AND created_at < {since}", days2=days * 2))[0]._mapping["n"]
+    orders_n = (await rows(f"SELECT count(*) AS n FROM web_orders WHERE created_at >= {since}"))[0]._mapping["n"]
+    by_status = {r._mapping["status"]: int(r._mapping["n"]) for r in await rows(
+        "SELECT status, count(*) AS n FROM web_orders GROUP BY status")}
+
+    top_parts = [{"slug": r._mapping["slug"], "name": r._mapping["name"] or r._mapping["slug"], "views": int(r._mapping["c"])}
+                 for r in await rows(
+        "SELECT e.slug, p.name, count(*) AS c FROM site_events e LEFT JOIN products p ON p.slug = e.slug "
+        f"WHERE e.kind = 'part' AND e.slug IS NOT NULL AND e.created_at >= {since} "
+        "GROUP BY e.slug, p.name ORDER BY c DESC, e.slug LIMIT 8")]
+    top_searches = [{"term": r._mapping["term"], "count": int(r._mapping["c"]), "results": int(r._mapping["avg_results"] or 0)}
+                    for r in await rows(
+        "SELECT term, count(*) AS c, round(avg(results)) AS avg_results FROM site_events "
+        f"WHERE kind = 'search' AND term IS NOT NULL AND created_at >= {since} GROUP BY term ORDER BY c DESC, term LIMIT 8")]
+    no_results = [{"term": r._mapping["term"], "count": int(r._mapping["c"])}
+                  for r in await rows(
+        "SELECT term, count(*) AS c FROM site_events "
+        f"WHERE kind = 'search' AND term IS NOT NULL AND results = 0 AND created_at >= {since} "
+        "GROUP BY term ORDER BY c DESC, term LIMIT 8")]
+
+    return {
+        "days": days,
+        "totals": {"views": int(totals["views"]), "views_before": int(prev_views), "part_views": int(totals["part_views"]),
+                   "searches": int(totals["searches"]), "scans": int(totals["scans"]), "adds": int(totals["adds"]),
+                   "orders": int(orders_n)},
+        "daily": daily, "top_parts": top_parts, "top_searches": top_searches, "no_results": no_results,
+        "by_status": by_status,
+    }
+
+# ── Riders: the people who deliver website orders ────────────────────────────────────────────────
+
+class RiderIn(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    phone: str = Field(..., min_length=7, max_length=30)
+
+
+@staff_router.get("/riders")
+async def list_riders(db: AsyncSession = Depends(get_db), _user=Depends(require_staff)):
+    rows = (await db.execute(text("SELECT id, name, phone FROM riders ORDER BY lower(name) LIMIT 200"))).all()
+    return [{"id": str(r._mapping["id"]), "name": r._mapping["name"], "phone": r._mapping["phone"]} for r in rows]
+
+
+@staff_router.post("/riders", status_code=201)
+async def add_rider(body: RiderIn, db: AsyncSession = Depends(get_db), _user=Depends(require_staff)):
+    row = (await db.execute(
+        text("INSERT INTO riders (name, phone) VALUES (:name, :phone) RETURNING id, name, phone"),
+        {"name": body.name.strip(), "phone": body.phone.strip()},
+    )).first()
+    await db.commit()
+    return {"id": str(row._mapping["id"]), "name": row._mapping["name"], "phone": row._mapping["phone"]}
+
+
+@staff_router.delete("/riders/{rider_id}", status_code=204)
+async def remove_rider(rider_id: str, db: AsyncSession = Depends(get_db), _user=Depends(require_staff)):
+    try:
+        done = (await db.execute(text("DELETE FROM riders WHERE id = CAST(:id AS uuid) RETURNING id"), {"id": rider_id})).first()
+    except Exception:
+        await db.rollback()
+        raise NotFoundError("Rider")
+    if done is None:
+        raise NotFoundError("Rider")
+    await db.commit()
+    return Response(status_code=204)

@@ -60,9 +60,18 @@ function Editor({ promo, onDone }: { promo: Promo | null; onDone: () => void }) 
                 <label className="text-xs font-semibold text-gray-600">Title
                     <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-normal text-gray-900" />
                 </label>
-                <label className="text-xs font-semibold text-gray-600">Badge (for example &ldquo;20% off&rdquo;)
-                    <input value={badge} onChange={(e) => setBadge(e.target.value)} maxLength={40} className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-normal text-gray-900" />
-                </label>
+                <div className="grid grid-cols-[7rem_1fr] gap-3">
+                    <label className="text-xs font-semibold text-gray-600">Discount %
+                        <input
+                            type="number" inputMode="numeric" min={1} max={99} placeholder="20"
+                            onChange={(e) => { const n = Math.floor(Number(e.target.value)); setBadge(n >= 1 && n <= 99 ? `${n}% off` : ""); }}
+                            className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-normal text-gray-900"
+                        />
+                    </label>
+                    <label className="text-xs font-semibold text-gray-600">Badge shown on each part
+                        <input value={badge} onChange={(e) => setBadge(e.target.value)} maxLength={40} placeholder="20% off, Online exclusive…" className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-normal text-gray-900" />
+                    </label>
+                </div>
                 <label className="text-xs font-semibold text-gray-600 sm:col-span-2">One line for customers
                     <input value={blurb} onChange={(e) => setBlurb(e.target.value)} maxLength={300} className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm font-normal text-gray-900" />
                 </label>
@@ -113,7 +122,7 @@ function Editor({ promo, onDone }: { promo: Promo | null; onDone: () => void }) 
                         ))}
                     </ul>
                 ) : (
-                    <p className="mt-2 text-xs text-gray-500">Search for a part, then press Add. The website shows the parts as an &ldquo;On offer&rdquo; shelf on the home page.</p>
+                    <p className="mt-2 text-xs text-gray-500">Search for a part, then press Add. The website shows them on the Promos page and in the Promos row on the home page.</p>
                 )}
             </div>
 
@@ -150,7 +159,7 @@ export default function PromosTab() {
     return (
         <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="max-w-xl text-sm text-gray-600">Promotions appear on the website&apos;s home page as an &ldquo;On offer&rdquo; shelf. The website shows no prices, so write the saving in the badge.</p>
+                <p className="max-w-xl text-sm text-gray-600">Promotions appear on the website&apos;s Promos page and on its home page. The website shows no prices, so type a discount % (or any badge text) and it appears on each part.</p>
                 <button onClick={() => setEditing("new")} className="rounded-xl bg-[#ff3d00] px-4 py-2.5 text-sm font-bold text-white"><Plus size={14} className="mr-1 inline" aria-hidden />New promotion</button>
             </div>
             {isLoading ? (
@@ -161,7 +170,7 @@ export default function PromosTab() {
                 <div className="admin-card p-8 text-center">
                     <Tag className="mx-auto text-gray-400" size={28} aria-hidden />
                     <p className="mt-2 font-semibold text-gray-800">No promotions yet.</p>
-                    <p className="mt-1 text-sm text-gray-500">Press &ldquo;New promotion&rdquo;, choose some parts and the website shows them on the home page.</p>
+                    <p className="mt-1 text-sm text-gray-500">Press &ldquo;New promotion&rdquo;, choose some parts and the website shows them on its Promos page and home page.</p>
                 </div>
             ) : (
                 (data ?? []).map((p) => (

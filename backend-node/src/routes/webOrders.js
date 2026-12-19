@@ -211,4 +211,73 @@ module.exports = (r) => {
     if (!row) throw notFound('Order');
     return shape(row);
   });
-};
+
+  // ── Visitor analytics for the Sales website ─────────────────────────────────────────────────────
+  const KINDS = ['view', 'part', 'search', 'scan', 'add'];
+  r.post('/public/events', 'public', async (req) => {
+    const body = v.body(req, {
+      kind: v.literal(KINDS), path: v.opt(v.str({ maxLength: 200 })), term: v.opt(v.str({ maxLength: 100 })),
+      slug: v.opt(v.str({ maxLength: 200 })), results: v.opt(v.int({ ge: 0, le: 100000 })),
+    });
+    try { // failing to record must never break the website
+      await db.q('INSERT INTO site_events (kind, path, term, slug, results) VALUES ($1, $2, $3, $4, $5)',
+        [body.kind, clean(body.path), (clean(body.term) || '').toLowerCase() || null, clean(body.slug), body.results]);
+    } catch (e) { /* ignored on purpose */ }
+    return { ok: true };
+  }, { status: 201 });
+
+  r.get('/web-orders/analytics', 'staff', async (req) => {
+    const q = v.query(req, { days: v.def(v.int({ ge: 7, le: 90 }), 14) });
+    const days = q.days;
+    const since = 'now() - make_interval(days => $1)';
+    const ev = await db.q(`SELECT to_char((created_at AT TIME ZONE 'Africa/Nairobi')::date, 'YYYY-MM-DD') AS d,
+        count(*) FILTER (WHERE kind = 'view')::int AS views, count(*) FILTER (WHERE kind = 'search')::int AS searches
+      FROM site_events WHERE created_at >= ${since} GROUP BY 1`, [days]);
+    const od = await db.q(`SELECT to_char((created_at AT TIME ZONE 'Africa/Nairobi')::date, 'YYYY-MM-DD') AS d, count(*)::int AS n
+      FROM web_orders WHERE created_at >= ${since} GROUP BY 1`, [days]);
+    const evBy = new Map(ev.map((x) => [x.d, x]));
+    const odBy = new Map(od.map((x) => [x.d, x.n]));
+    // today in Nairobi (UTC+3, no daylight saving)
+    const nairobiNow = new Date(Date.now() + 3 * 3600 * 1000);
+    const daily = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(Date.UTC(nairobiNow.getUTCFullYear(), nairobiNow.getUTCMonth(), nairobiNow.getUTCDate() - i)).toISOString().slice(0, 10);
+      const e = evBy.get(d);
+      daily.push({ date: d, views: e ? e.views : 0, searches: e ? e.searches : 0, orders: odBy.get(d) || 0 });
+    }
+    const t = await db.one(`SELECT count(*) FILTER (WHERE kind = 'view')::int AS views, count(*) FILTER (WHERE kind = 'part')::int AS part_views,
+        count(*) FILTER (WHERE kind = 'search')::int AS searches, count(*) FILTER (WHERE kind = 'scan')::int AS scans,
+        count(*) FILTER (WHERE kind = 'add')::int AS adds FROM site_events WHERE created_at >= ${since}`, [days]);
+    const prev = await db.one(`SELECT count(*)::int AS n FROM site_events WHERE kind = 'view'
+        AND created_at >= now() - make_interval(days => $2) AND created_at < ${since}`, [days, days * 2]);
+    const orders = await db.one(`SELECT count(*)::int AS n FROM web_orders WHERE created_at >= ${since}`, [days]);
+    const statuses = await db.q('SELECT status, count(*)::int AS n FROM web_orders GROUP BY status');
+    const topParts = await db.q(`SELECT e.slug, p.name, count(*)::int AS c FROM site_events e LEFT JOIN products p ON p.slug = e.slug
+      WHERE e.kind = 'part' AND e.slug IS NOT NULL AND e.created_at >= ${since} GROUP BY e.slug, p.name ORDER BY c DESC, e.slug LIMIT 8`, [days]);
+    const topSearches = await db.q(`SELECT term, count(*)::int AS c, round(avg(results))::int AS avg_results FROM site_events
+      WHERE kind = 'search' AND term IS NOT NULL AND created_at >= ${since} GROUP BY term ORDER BY c DESC, term LIMIT 8`, [days]);
+    const none = await db.q(`SELECT term, count(*)::int AS c FROM site_events
+      WHERE kind = 'search' AND term IS NOT NULL AND results = 0 AND created_at >= ${since} GROUP BY term ORDER BY c DESC, term LIMIT 8`, [days]);
+    return {
+      days,
+      totals: { views: t.views, views_before: prev.n, part_views: t.part_views, searches: t.searches, scans: t.scans, adds: t.adds, orders: orders.n },
+      daily,
+      top_parts: topParts.map((x) => ({ slug: x.slug, name: x.name || x.slug, views: x.c })),
+      top_searches: topSearches.map((x) => ({ term: x.term, count: x.c, results: x.avg_results || 0 })),
+      no_results: none.map((x) => ({ term: x.term, count: x.c })),
+      by_status: Object.fromEntries(statuses.map((s) => [s.status, s.n])),
+    };
+  });
+
+  // ── Riders: the people who deliver website orders ───────────────────────────────────────────────
+  r.get('/web-orders/riders', 'staff', async () => (await db.q('SELECT id, name, phone FROM riders ORDER BY lower(name) LIMIT 200')).map((x) => ({ id: String(x.id), name: x.name, phone: x.phone })));
+  r.post('/web-orders/riders', 'staff', async (req) => {
+    const body = v.body(req, { name: v.str({ minLength: 2, maxLength: 120 }), phone: v.str({ minLength: 7, maxLength: 30 }) });
+    const row = await db.one('INSERT INTO riders (name, phone) VALUES ($1, $2) RETURNING id, name, phone', [body.name.trim(), body.phone.trim()]);
+    return { id: String(row.id), name: row.name, phone: row.phone };
+  }, { status: 201 });
+  r.delete('/web-orders/riders/:id', 'staff', async (req) => {
+    if (!UUID_OK.test(req.params.id)) throw notFound('Rider');
+    const row = await db.one('DELETE FROM riders WHERE id = $1 RETURNING id', [req.params.id]);
+    if (!row) throw notFound('Rider');
+  });};

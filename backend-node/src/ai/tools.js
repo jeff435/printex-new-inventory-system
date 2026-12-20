@@ -358,7 +358,7 @@ const TOOLS = {
   list_payrolls: [payroll.listPayrolls, 'user_id'],
   get_payroll: [payroll.getPayroll, 'user_id month'],
   create_payroll: [payroll.createPayroll, 'user_id month'],
-  set_payroll_person: [payroll.setPayrollPerson, 'user_id person! month days_worked overtime_hours overtime_rate extra_hours fare_days leave_days advance loan savings day_rate monthly_wage statutory_basic'],
+  set_payroll_person: [payroll.setPayrollPerson, 'user_id person! month days_worked sundays overtime_hours overtime_rate extra_hours fare_days leave_days advance loan savings day_rate monthly_wage statutory_basic'],
   finalise_payroll: [payroll.finalisePayroll, 'user_id month'],
 };
 

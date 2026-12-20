@@ -10,6 +10,7 @@ const { XLSX_TYPE } = require('../lib/xlsx');
 const calc = require('../payroll/calc');
 const exportsLib = require('../payroll/exports');
 const timesheet = require('../payroll/timesheet');
+const ledgerLib = require('../payroll/ledger');
 
 const {
   MONEY_FIELDS, QUANTITIES, RATES, HOUR_RATE, OT_RATE, FARE_RATE, calculate, figures, daysIn, sheetTotals,
@@ -88,7 +89,7 @@ function newLine(person, period) {
     employee_id: person.id, period,
     daily_rate: Number(person.daily_rate || 0), hour_rate: Number(person.hour_rate), fare_rate: Number(person.fare_rate),
     ot_rate: person.ot_rate === null || person.ot_rate === undefined ? OT_RATE : Number(person.ot_rate),
-    days_worked: byDay ? 0 : null, ot_hours: byDay ? 0 : null,
+    days_worked: byDay ? 0 : null, sundays: byDay ? 0 : null, ot_hours: byDay ? 0 : null,
     wages: byDay ? 0 : Number(person.fixed_wage || 0),
     statutory_basic: Number(person.statutory_basic || 0), loan: Number(person.loan || 0), savings: Number(person.savings || 0),
     leave_days: 0,
@@ -141,7 +142,7 @@ const quantity = (max) => v.opt(v.float({ ge: 0, le: max }));
 const FIGURES = {
   et: amount, ot: amount, wages: amount, fare: amount, housing_levy: amount, nssf: amount, shif: amount,
   advance: amount, loan: amount, savings: amount, paye: amount,
-  days_worked: quantity(31), ot_hours: quantity(744), et_hours: quantity(744), fare_days: quantity(31),
+  days_worked: quantity(31), sundays: quantity(5), ot_hours: quantity(744), et_hours: quantity(744), fare_days: quantity(31),
   daily_rate: amount, hour_rate: amount, ot_rate: amount, fare_rate: amount, statutory_basic: amount, leave_days: quantity(31),
 };
 const periodField = v.str({ pattern: PERIOD });
@@ -173,7 +174,42 @@ async function timesheetFile(req, res, kind) {
   else sendFile(res, await timesheet.renderExcel(...args), XLSX_TYPE, `${name}.xlsx`);
 }
 
+const KIND = '^(loan|savings)$';
+
+// What was deducted for loans or savings, per person and per saved month.
+async function ledgerFor(kind) {
+  const status = Object.fromEntries((await db.q('SELECT period, status FROM payroll_runs')).map((run) => [run.period, run.status]));
+  const rows = (await entries(db))
+    .filter((e) => status[e.period] !== undefined)
+    .map((e) => ({
+      employee_id: e.employee_id, name: e.employee_name, phone: e.employee_phone, period: e.period, amount: Number(e[kind] || 0),
+    }));
+  return ledgerLib.buildLedger(kind, rows, status);
+}
+
+// Everyone's sheet, or one person's statement when employee_id is given.
+async function ledgerFile(req, res, asPdf) {
+  const { kind, employee_id: employeeId } = v.query(req, { kind: v.str({ pattern: KIND }), employee_id: v.opt(v.str({ maxLength: 40 })) });
+  const data = await ledgerFor(kind);
+  let who = null;
+  let name = `printex-${ledgerLib.KINDS[kind].toLowerCase()}`;
+  if (employeeId) {
+    who = data.people.find((p) => p.employee_id === employeeId) || null;
+    if (!who) throw new HttpError(404, `That person has no ${ledgerLib.KINDS[kind].toLowerCase()} on record.`);
+    name += `-${who.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'person'}`;
+  }
+  if (asPdf) sendFile(res, await ledgerLib.renderPdf(data, who), 'application/pdf', `${name}.pdf`);
+  else sendFile(res, await ledgerLib.renderExcel(data, who), XLSX_TYPE, `${name}.xlsx`);
+}
+
 module.exports = (r) => {
+  r.get('/payroll/ledger', 'secretary', async (req) => {
+    const { kind } = v.query(req, { kind: v.str({ pattern: KIND }) });
+    return ledgerFor(kind);
+  });
+  r.get('/payroll/ledger/pdf', 'secretary', (req, res) => ledgerFile(req, res, true));
+  r.get('/payroll/ledger/excel', 'secretary', (req, res) => ledgerFile(req, res, false));
+
   r.get('/payroll', 'secretary', async (req) => {
     const { period } = v.query(req, { period: v.opt(v.str({ pattern: PERIOD })) });
     const byMonth = new Map();
@@ -335,14 +371,14 @@ module.exports = (r) => {
         const sum = sheetTotals(sheet, period, Number(run.day_hours), Number(run.break_hours));
         const e = { ...stored, ...figuresInput(stored) };
         e.days_worked = sum.days;
+        e.sundays = sum.sundays;
         e.leave_days = sum.leave;
         const timed = Object.values(sheet).some((c) => c.out || c.h);
         if (timed || e.et_hours !== null) e.et_hours = sum.weekday_overtime;
-        if (timed || e.ot_hours !== null) e.ot_hours = sum.sunday_overtime;
         calculate(e);
         await saveLine(t, stored, e);
         updated += 1;
-        if (!e.daily_rate && sum.days) noRate.push(stored.employee_name);
+        if (!e.daily_rate && (sum.days || sum.sundays)) noRate.push(stored.employee_name);
       }
       if (!updated) throw new HttpError(400, 'Nothing is marked on the timesheet yet.');
       return { updated, no_rate: noRate };

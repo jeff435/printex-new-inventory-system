@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.core.deps import require_secretary
 from app.database import get_db
-from app.payroll import exports, timesheet
+from app.payroll import exports, ledger, timesheet
 from app.payroll.models import (FARE_RATE, HOUR_RATE, MONEY_FIELDS, OT_RATE, QUANTITIES, RATES, PayrollEmployee,
                                 PayrollEntry, PayrollRun, calculate, figures)
 
@@ -100,7 +100,7 @@ def _new_line(person: PayrollEmployee, period: str) -> PayrollEntry:
         employee_id=person.id, period=period,
         daily_rate=person.daily_rate or 0, hour_rate=person.hour_rate, fare_rate=person.fare_rate,
         ot_rate=OT_RATE if person.ot_rate is None else person.ot_rate,
-        days_worked=0 if by_day else None, ot_hours=0 if by_day else None,
+        days_worked=0 if by_day else None, sundays=0 if by_day else None, ot_hours=0 if by_day else None,
         wages=0 if by_day else (person.fixed_wage or 0),
         statutory_basic=person.statutory_basic or 0, loan=person.loan or 0, savings=person.savings or 0,
         leave_days=0)
@@ -320,24 +320,22 @@ async def set_hours_rule(period: str, body: HoursRule, db: AsyncSession = Depend
 
 @router.post("/periods/{period}/timesheet/apply")
 async def apply_timesheet(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
-    """Works out the pay from the timesheet: days, overtime hours (Sunday hours),
-    extra hours (weekday overtime) and leave are taken from it for everyone who
-    has anything marked."""
+    """Works out the pay from the timesheet: days, Sundays, extra hours (weekday
+    overtime) and leave are taken from it for everyone who has anything marked.
+    Overtime hours are typed on the person's pay, so Sunday hours aren't paid twice."""
     run = await _draft(db, period)
     updated, no_rate = 0, []
     for e in await _entries(db, period):
         if not any(c.get("m") for c in (e.timesheet or {}).values()):
             continue
         t = timesheet.sheet_totals(e.timesheet, period, float(run.day_hours), float(run.break_hours))
-        e.days_worked, e.leave_days = t["days"], t["leave"]
+        e.days_worked, e.sundays, e.leave_days = t["days"], t["sundays"], t["leave"]
         timed = any(c.get("out") or c.get("h") for c in e.timesheet.values())
         if timed or e.et_hours is not None:
             e.et_hours = t["weekday_overtime"]
-        if timed or e.ot_hours is not None:
-            e.ot_hours = t["sunday_overtime"]
         calculate(e)
         updated += 1
-        if not e.daily_rate and t["days"]:
+        if not e.daily_rate and (t["days"] or t["sundays"]):
             no_rate.append(e.employee.name)
     if not updated:
         raise HTTPException(status_code=400, detail="Nothing is marked on the timesheet yet.")
@@ -372,6 +370,51 @@ async def timesheet_excel(period: str = Query(..., pattern=PERIOD), entry_id: Op
     return await _timesheet_file(db, period, entry_id, "excel")
 
 
+KIND = r"^(loan|savings)$"
+
+
+async def _ledger(db: AsyncSession, kind: str) -> dict:
+    """What was deducted for loans or savings, per person and per saved month."""
+    status = {r.period: r.status for r in (await db.execute(select(PayrollRun))).scalars().all()}
+    rows = [{"employee_id": e.employee_id, "name": e.employee.name, "phone": e.employee.phone,
+             "period": e.period, "amount": int(getattr(e, kind) or 0)}
+            for e in await _entries(db) if e.period in status]
+    return ledger.build_ledger(kind, rows, status)
+
+
+@router.get("/ledger")
+async def get_ledger(kind: str = Query(..., pattern=KIND), db: AsyncSession = Depends(get_db),
+                     _: User = Depends(require_secretary)):
+    return await _ledger(db, kind)
+
+
+async def _ledger_file(db: AsyncSession, kind: str, employee_id: Optional[str], as_pdf: bool) -> Response:
+    """Everyone's sheet, or one person's statement when employee_id is given."""
+    data = await _ledger(db, kind)
+    who = None
+    name = f"printex-{ledger.KINDS[kind].lower()}"
+    if employee_id:
+        who = next((p for p in data["people"] if p["employee_id"] == employee_id), None)
+        if not who:
+            raise HTTPException(status_code=404, detail=f"That person has no {ledger.KINDS[kind].lower()} on record.")
+        name += "-" + (re.sub(r"[^A-Za-z0-9]+", "-", who["name"]).strip("-") or "person")
+    if as_pdf:
+        return _file(ledger.render_pdf(data, who), "application/pdf", f"{name}.pdf")
+    return _file(ledger.render_excel(data, who), XLSX, f"{name}.xlsx")
+
+
+@router.get("/ledger/pdf")
+async def ledger_pdf(kind: str = Query(..., pattern=KIND), employee_id: Optional[str] = Query(None, max_length=40),
+                     db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
+    return await _ledger_file(db, kind, employee_id, True)
+
+
+@router.get("/ledger/excel")
+async def ledger_excel(kind: str = Query(..., pattern=KIND), employee_id: Optional[str] = Query(None, max_length=40),
+                       db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
+    return await _ledger_file(db, kind, employee_id, False)
+
+
 class Figures(BaseModel):
     et: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     ot: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
@@ -385,6 +428,7 @@ class Figures(BaseModel):
     savings: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     paye: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     days_worked: Optional[float] = Field(None, ge=0, le=31)
+    sundays: Optional[float] = Field(None, ge=0, le=5)
     ot_hours: Optional[float] = Field(None, ge=0, le=744)
     et_hours: Optional[float] = Field(None, ge=0, le=744)
     fare_days: Optional[float] = Field(None, ge=0, le=31)

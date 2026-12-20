@@ -9,7 +9,7 @@ import { downloadBlob } from "@/lib/file-export";
 import SharePdfButton from "@/components/admin/SharePdfButton";
 import {
     Field, GREEN, MONEY, Sheet, cell, errorText, exact, field, formPayload, formValues, ksh, mint, monthName, pill,
-    plural, work, workings, type Money, type Quantity, type Row, type Values,
+    plural, toCents, work, workings, type Money, type Quantity, type Row, type Values,
 } from "./pay";
 
 const STATUTORY: [Money, string][] = [["housing_levy", "Housing levy 1.5%"], ["nssf", "NSSF 6%"], ["shif", "SHIF 2.75%"], ["paye", "PAYE"]];
@@ -38,12 +38,28 @@ function PayForm({ values, set }: { values: Values; set: (k: string, v: string) 
         </div>
     );
     const legend = "mb-2 text-xs font-bold text-white/80";
+    const [pays, setPays] = useState(() => ["statutory_basic", ...STATUTORY.map(([k]) => k)].some((k) => toCents(values[k]) > 0));
+    const choose = (yes: boolean) => {
+        setPays(yes);
+        if (!yes) ["statutory_basic", ...STATUTORY.map(([k]) => k)].forEach((k) => set(k, ""));
+    };
     return (
         <div className="space-y-3">
             <fieldset className="space-y-2">
                 <legend className={legend}>What they earned (KSh)</legend>
                 {line("Days worked × day rate", "wages", "days_worked", "Days", input("daily_rate", "Day rate", "Day rate"))}
-                {line("Overtime hours × rate (O.T)", "ot", "ot_hours", "Hours", input("ot_rate", "Overtime rate", "Rate"))}
+                {line("Sundays × day rate × 2 (O.T)", "ot", "sundays", "Sundays",
+                    <span className="block truncate px-1 text-center text-sm tabular-nums text-white/60">{exact(toCents(values.daily_rate) * 2)}</span>)}
+                <div>
+                    <p className="mb-1 text-[11px] text-white/55">Overtime hours × rate (added to O.T)</p>
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1.25fr)] items-center gap-1.5">
+                        {input("ot_hours", "Overtime hours", "Hours")}
+                        <span className="text-xs text-white/40">×</span>
+                        {input("ot_rate", "Overtime rate", "Rate")}
+                        <span className="text-xs text-white/40">=</span>
+                        <output aria-label="Overtime hours: amount" className="block min-w-0 rounded-xl bg-white/[.06] px-2 py-2 text-right text-sm font-semibold tabular-nums">{exact(Math.round(Number(values.ot_hours || 0) * toCents(values.ot_rate)))}</output>
+                    </div>
+                </div>
                 {line("Extra-time hours × rate (E.T)", "et", "et_hours", "Hours", input("hour_rate", "Hour rate", "Rate"))}
                 {line("Fare days × rate", "fare", "fare_days", "Fare days", input("fare_rate", "Fare rate", "Rate"))}
                 <p className="flex justify-between border-t border-white/10 pt-2 text-sm font-semibold"><span>Gross</span><span className="tabular-nums">{exact(w.total)}</span></p>
@@ -57,11 +73,25 @@ function PayForm({ values, set }: { values: Values; set: (k: string, v: string) 
                 </div>
             </fieldset>
             <fieldset className="space-y-2">
-                <legend className={legend}>Statutory deductions</legend>
-                <Field label="Basic pay they are worked on (empty = type the amounts yourself)">{input("statutory_basic", "Statutory basic")}</Field>
-                <div className="grid grid-cols-2 gap-2">
-                    {STATUTORY.map(([k, l]) => <Field key={k} label={l}>{result(k, l)}</Field>)}
+                <legend className={legend}>Government deductions</legend>
+                <p className="text-[11px] leading-relaxed text-white/55">Housing levy, NSSF, SHIF and PAYE. Not everyone pays them, so choose No and they stay blank.</p>
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Does this person pay government deductions?">
+                    {([[true, "Yes, they pay"], [false, "No, leave blank"]] as const).map(([v, l]) => (
+                        <button key={l} type="button" role="radio" aria-checked={pays === v} onClick={() => choose(v)}
+                            className={`whitespace-nowrap rounded-xl border px-3 py-2 text-sm font-semibold transition ${pays === v ? "border-[#4ee6b0] bg-[#4ee6b0]/10 text-[#4ee6b0]" : "border-white/10 text-white/70 hover:bg-white/5"}`}>
+                            {pays === v ? "✓ " : ""}{l}
+                        </button>
+                    ))}
                 </div>
+                {pays && (
+                    <>
+                        <Field label="Type the pay to work them out on (they fill in by themselves)">{input("statutory_basic", "Pay the deductions are worked out on")}</Field>
+                        <p className="text-[11px] leading-relaxed text-white/45">Leave that box empty if you would rather type each amount yourself.</p>
+                        <div className="grid grid-cols-2 gap-2">
+                            {STATUTORY.map(([k, l]) => <Field key={k} label={l}>{result(k, l)}</Field>)}
+                        </div>
+                    </>
+                )}
             </fieldset>
         </div>
     );

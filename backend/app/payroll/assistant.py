@@ -60,7 +60,7 @@ def _link(period: str) -> str:
 
 
 def _brief(row: dict) -> dict:
-    return {"name": row["name"], "days_worked": row["days_worked"], "overtime_hours": row["ot_hours"],
+    return {"name": row["name"], "days_worked": row["days_worked"], "sundays": row["sundays"], "overtime_hours": row["ot_hours"],
             "leave_days": row["leave_days"], "day_rate": row["daily_rate"] / 100, "gross": row["total"] / 100,
             "advance": row["advance"] / 100, "loan": row["loan"] / 100, "take_home": row["amount_due"] / 100}
 
@@ -135,7 +135,7 @@ async def create_payroll(db: AsyncSession, user_id: str, month: Optional[str] = 
 
 async def set_payroll_person(
     db: AsyncSession, user_id: str, person: str, month: Optional[str] = None, days_worked: Optional[float] = None,
-    overtime_hours: Optional[float] = None, extra_hours: Optional[float] = None, fare_days: Optional[float] = None,
+    sundays: Optional[float] = None, overtime_hours: Optional[float] = None, extra_hours: Optional[float] = None, fare_days: Optional[float] = None,
     leave_days: Optional[float] = None, advance: Optional[float] = None, loan: Optional[float] = None,
     savings: Optional[float] = None, day_rate: Optional[float] = None, monthly_wage: Optional[float] = None,
     statutory_basic: Optional[float] = None, overtime_rate: Optional[float] = None,
@@ -152,11 +152,11 @@ async def set_payroll_person(
             return {"error": f"I need one person: '{person}' matches {len(found)} on {month_label(period)}'s payroll.",
                     "people": [r["name"] for r in (found or rows)]}
         row = found[0]
-        if days_worked and not (day_rate or row["daily_rate"]):
+        if (days_worked or sundays) and not (day_rate or row["daily_rate"]):
             return {"error": f"{row['name']} has no day rate yet. Ask for their day rate."}
         cents = lambda v: int(round(float(v) * 100))
         change: dict[str, Any] = {}
-        for field, value in (("days_worked", days_worked), ("ot_hours", overtime_hours), ("et_hours", extra_hours),
+        for field, value in (("days_worked", days_worked), ("sundays", sundays), ("ot_hours", overtime_hours), ("et_hours", extra_hours),
                              ("fare_days", fare_days), ("leave_days", leave_days)):
             if value is not None:
                 change[field] = value
@@ -165,14 +165,14 @@ async def set_payroll_person(
             if value is not None:
                 change[field] = cents(value)
         if monthly_wage is not None:
-            change.update(wages=cents(monthly_wage), daily_rate=0, days_worked=None)
+            change.update(wages=cents(monthly_wage), daily_rate=0, days_worked=None, sundays=None)
         if not change:
-            return {"error": "Tell me what to change: days, overtime hours, extra hours, fare days, leave days, "
+            return {"error": "Tell me what to change: days, Sundays, overtime hours, extra hours, fare days, leave days, "
                              "advance, loan, savings, day rate or monthly wage."}
         out = await payroll.update_entry(row["entry_id"], payroll.EntryUpdate(**change), db, user)
         return {"done": True, "month": month_label(period), "person": {**_brief(out), "extra_hours": out["et_hours"],
                 "fare_days": out["fare_days"]}, "open_in_app": _link(period),
-                "reply_with": "List each figure saved (days, overtime hours, extra hours, fare days, leave days, advance, "
+                "reply_with": "List each figure saved (days, Sundays, overtime hours, extra hours, fare days, leave days, advance, "
                               "loan) and the take-home pay. If one the user gave is missing, call this tool again."}
     return await _guard(db, job())
 
@@ -207,11 +207,12 @@ SCHEMAS = [
           "staff list. Secretaries, directors and the administrator. Do it as soon as the user asks.",
           {"month": {"type": "string", "description": "Month to create. Omit for the current month."}}),
     _tool("set_payroll_person", "Fill in or change one person's line on a draft payroll. Amounts are whole KSh. "
-          "Pass EVERY figure the user gave, and nothing they didn't. Example: '22 days, 6 overtime hours, 4 extra hours, "
-          "2 days leave' -> days_worked 22, overtime_hours 6, extra_hours 4, leave_days 2.",
+          "Pass EVERY figure the user gave, and nothing they didn't. Example: '22 days, 1 Sunday, 6 overtime hours, 4 extra hours, "
+          "2 days leave' -> days_worked 22, sundays 1, overtime_hours 6, extra_hours 4, leave_days 2.",
           {"person": {"type": "string"}, "month": _MONTH,
            "days_worked": _number("Ordinary days worked."),
-           "overtime_hours": _number("Overtime (O.T) hours, e.g. '6 overtime hours' -> 6. Paid at the person's O.T rate."),
+           "sundays": _number("Number of Sundays worked, e.g. '1 Sunday' -> 1. Sundays are paid double the day rate, as O.T."),
+           "overtime_hours": _number("Other overtime hours, e.g. '6 overtime hours' -> 6. Paid at the person's O.T rate, added to O.T."),
            "overtime_rate": _number("Pay per overtime hour (O.T rate)."),
            "extra_hours": _number("Extra-time (E.T) hours, paid at the hour rate."),
            "fare_days": _number("Days that fare is paid for."),

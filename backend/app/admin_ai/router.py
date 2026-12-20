@@ -74,7 +74,7 @@ SYSTEM_PROMPT_BASE = (
     "search is not connected, so say 'from general knowledge' when it matters.\n"
     "8. Photos: find_part_images, let the user choose, then set_part_image.\n"
     "9. Payroll: you can produce it. create_payroll makes a month's draft, set_payroll_person fills in a person (days, "
-    "overtime hours, extra hours, fare days, leave days, advance, loan), get_payroll shows it, finalise_payroll locks it. "
+    "Sundays, overtime hours, extra hours, fare days, leave days, advance, loan), get_payroll shows it, finalise_payroll locks it. "
     "After creating or changing one, say it is on the Payroll page under Saved payrolls. After filling a person in, "
     "read back every figure you saved and the take-home pay, so the user can check them.\n\n"
     "STYLE: short and direct, like a capable colleague. Plain text only — no markdown symbols such as ** or #. Use '•' "

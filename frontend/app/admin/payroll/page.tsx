@@ -10,14 +10,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     ArrowLeft, BarChart3, CalendarCheck2, CalendarDays, CheckCheck, CheckCircle2, ChevronRight, Eye, FileSpreadsheet, FileText, Loader2, Lock,
-    LockOpen, Plus, Printer, RotateCcw, Search, Trash2, UserPlus, Users,
+    HandCoins, LockOpen, PiggyBank, Plus, Printer, RotateCcw, Search, Trash2, UserPlus, Users, Wallet,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { payrollApi } from "@/lib/api";
 import { downloadBlob, printPdfBlob } from "@/lib/file-export";
 import { useAuthStore } from "@/stores";
 import SharePdfButton from "@/components/admin/SharePdfButton";
+import LedgerPage from "./Ledger";
 import PersonPanel from "./PersonPanel";
+import TimesheetPage from "./TimesheetPage";
 import Preview from "./Preview";
 import Statistics, { MonthStatistics } from "./Statistics";
 import Timesheet from "./Timesheet";
@@ -35,6 +37,24 @@ type View = "people" | "timesheet" | "statistics" | "preview";
 const SHOW_TIMESHEET = false;
 const asView = (v: string | null): View => ((SHOW_TIMESHEET && v === "timesheet") || v === "statistics" || v === "preview" ? v : "people");
 
+// The payroll area has four pages of its own. The page stays in the address (?section=).
+type Section = "payroll" | "timesheet" | "loans" | "savings";
+const SECTIONS = [["payroll", "Payroll", Wallet], ["timesheet", "Timesheet", CalendarCheck2], ["loans", "Loans", HandCoins], ["savings", "Savings", PiggyBank]] as const;
+const asSection = (v: string | null): Section => (v === "timesheet" || v === "loans" || v === "savings" ? v : "payroll");
+
+function SectionNav({ section, onPick }: { section: Section; onPick: (s: Section) => void }) {
+    return (
+        <nav aria-label="Payroll pages" className="grid grid-cols-4 gap-1 rounded-2xl bg-white/[.06] p-1 text-sm font-semibold sm:flex sm:w-fit sm:rounded-full">
+            {SECTIONS.map(([key, label, Icon]) => (
+                <button key={key} type="button" onClick={() => onPick(key)} aria-current={section === key ? "page" : undefined}
+                    className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-1 py-1.5 text-[11px] sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-4 sm:text-sm ${section === key ? "border-[#4ee6b0] bg-white text-black" : "border-transparent text-white/70"}`}>
+                    <Icon size={15} aria-hidden /> <span className="max-w-full truncate">{section === key && <span aria-hidden="true">✓ </span>}{label}</span>
+                </button>
+            ))}
+        </nav>
+    );
+}
+
 export default function PayrollPage() {
     const { user } = useAuthStore();
     const role = String(user?.role ?? "").toLowerCase();
@@ -45,8 +65,15 @@ export default function PayrollPage() {
     const [creating, setCreating] = useState<string | null>(null);
 
     // The month stays in the address, so a refresh (or a link from the assistant) opens it.
-    useEffect(() => { setStartView(asView(inAddress("view"))); setOpen(inAddress("month")); }, []);
+    const [section, setSection] = useState<Section>("payroll");
+    useEffect(() => { setStartView(asView(inAddress("view"))); setOpen(inAddress("month")); setSection(asSection(inAddress("section"))); }, []);
+    const goSection = (next: Section) => {
+        setSection(next);
+        setOpen(null);
+        window.history.replaceState(window.history.state, "", next === "payroll" ? window.location.pathname : `?section=${next}`);
+    };
     const show = useCallback((period: string | null, view: View = "people") => {
+        setSection("payroll");
         setStartView(view);
         setOpen(period);
         const query = period ? `?month=${period}${view === "people" ? "" : `&view=${view}`}` : window.location.pathname;
@@ -71,13 +98,31 @@ export default function PayrollPage() {
         if (window.confirm(`Delete the ${monthName(s.period)} payroll? ${warning}Everything filled in for that month is removed. Staff names stay.`)) remove.mutate(s.period);
     };
 
+    const shell = "payroll-dark mx-auto max-w-[1200px] space-y-3 rounded-[28px] bg-[#0b0b0c] p-3 text-white sm:p-6";
+    const nav = <SectionNav section={section} onPick={goSection} />;
+
+    // Loans and Savings read their own figures, so they do not wait for the month list.
+    if (section === "loans" || section === "savings") {
+        return <div className={shell} data-testid="payroll">{nav}<LedgerPage key={section} kind={section === "loans" ? "loan" : "savings"} /></div>;
+    }
+
     if (isError) return <div className="rounded-3xl bg-[#141415] p-10 text-center text-sm text-white">Couldn&apos;t load the payroll. Please try again.</div>;
     if (isLoading || !data) return <div className="h-96 animate-pulse rounded-3xl bg-[#141415]" />;
+
+    if (section === "timesheet") {
+        return (
+            <div className={shell} data-testid="payroll">
+                {nav}
+                <TimesheetPage payrolls={data.payrolls} canEdit={canEdit} onCreate={() => { goSection("payroll"); setCreating(""); }} />
+            </div>
+        );
+    }
 
     const current = open && data.current?.period === open ? data.current : null;
 
     return (
-        <div className="payroll-dark mx-auto max-w-[1200px] space-y-3 rounded-[28px] bg-[#0b0b0c] p-3 text-white sm:p-6" data-testid="payroll">
+        <div className={shell} data-testid="payroll">
+            {nav}
             {current ? (
                 <OpenPayroll key={current.period} saved={current} data={data} canEdit={canEdit} startView={startView} onBack={() => show(null)} onMoved={show}
                     onDelete={() => askDelete(current)} refresh={refresh} onNew={() => setCreating(nextFreeMonth(current.period, data.payrolls.map((p) => p.period)))} />
@@ -164,6 +209,7 @@ const summary = (r: Row) => {
     if (r.daily_rate) parts.push(r.days_worked ? `${r.days_worked} days × ${exact(r.daily_rate)}` : `Day rate ${exact(r.daily_rate)}, days not filled in`);
     else if (r.wages) parts.push(`Wage ${exact(r.wages)}`);
     else parts.push("No day rate or wage yet");
+    if (r.sundays) parts.push(plural(r.sundays, "Sunday"));
     if (r.ot_hours) parts.push(`${r.ot_hours} overtime hrs`);
     if (r.et_hours) parts.push(`${r.et_hours} extra hrs`);
     if (r.advance) parts.push(`advance ${exact(r.advance)}`);

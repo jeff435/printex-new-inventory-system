@@ -55,12 +55,11 @@ def day_hours(cell: dict, sunday: bool, normal: float, rest: float) -> tuple | N
 
 
 def sheet_totals(sheet: dict, period: str, normal: float, rest: float) -> dict:
-    """Days are Monday to Saturday present; a Sunday worked is not a day on the
-    pay, its hours are all overtime. Payroll pays the overtime in two parts so
-    nothing is paid twice: weekday_overtime is the extra time (E.T) and
-    sunday_overtime is the overtime (O.T)."""
+    """Days are Monday to Saturday present; Sundays worked are counted apart
+    because they are paid at double rate. weekday_overtime is what payroll pays
+    as extra time, so Sunday hours aren't paid twice."""
     out = {"days": 0, "sundays": 0, "leave": 0, "absent": 0,
-           "regular": 0.0, "overtime": 0.0, "total": 0.0, "weekday_overtime": 0.0, "sunday_overtime": 0.0}
+           "regular": 0.0, "overtime": 0.0, "total": 0.0, "weekday_overtime": 0.0}
     for day in days_in(period):
         cell = (sheet or {}).get(str(day.day)) or {}
         sunday = day.weekday() == 6
@@ -76,8 +75,9 @@ def sheet_totals(sheet: dict, period: str, normal: float, rest: float) -> dict:
             out["regular"] += hours[0]
             out["overtime"] += hours[1]
             out["total"] += hours[2]
-            out["sunday_overtime" if sunday else "weekday_overtime"] += hours[1]
-    for key in ("regular", "overtime", "total", "weekday_overtime", "sunday_overtime"):
+            if not sunday:
+                out["weekday_overtime"] += hours[1]
+    for key in ("regular", "overtime", "total", "weekday_overtime"):
         out[key] = round(out[key], 2)
     return out
 

@@ -33,13 +33,13 @@ module.exports = async ({ step, set, sql }) => {
 
   // ── Filling in a person: days, rates, statutory ──────────────────────────
   const patch = (slot, body, name) => step(admin, 'PATCH', `${A}/entries/{${slot}}`, { body, name });
-  await patch('e0', { daily_rate: 275000, days_worked: 22, ot_hours: 6, ot_rate: 20000, et_hours: 18.5, fare_days: 2, advance: 1500000 });
+  await patch('e0', { daily_rate: 275000, days_worked: 22, sundays: 1, ot_hours: 6, ot_rate: 20000, et_hours: 18.5, fare_days: 2, advance: 1500000 });
   await patch('e0', { leave_days: 3, note: '  on  leave  ', paid: true }, 'paid on a draft');
   await patch('e0', { statutory_basic: 3000000 }, 'statutory');
   await patch('e1', { statutory_basic: 15000000, wages: 15000000 }, 'high earner');
   await patch('e2', { statutory_basic: 90000000, wages: 90000000 }, 'top PAYE band');
   await patch('e2', { statutory_basic: 900000, wages: 900050, savings: 125 }, 'minimum SHIF, half shilling');
-  await patch('e3', { daily_rate: 33333, days_worked: 7.5, ot_hours: 2.5, ot_rate: 12345, et_hours: 1.25, hour_rate: 10101, fare_days: 2.25, loan: 99 }, 'awkward decimals');
+  await patch('e3', { daily_rate: 33333, days_worked: 7.5, sundays: 0.5, ot_hours: 2.5, ot_rate: 12345, et_hours: 1.25, hour_rate: 10101, fare_days: 2.25, loan: 99 }, 'awkward decimals');
   await patch('e3', { days_worked: null, wages: 12345 }, 'typed amount');
   await patch('e3', { name: '  Renamed   Person ', phone: ' 0700 1 ' });
   await patch('e3', { paid: false });
@@ -96,6 +96,15 @@ module.exports = async ({ step, set, sql }) => {
   await step(secretary, 'GET', `${A}/timesheet/pdf?period=2026-11&entry_id=nobody`);
   await step(secretary, 'GET', `${A}/export/pdf?period=2020-01`);
   await step(secretary, 'GET', `${A}/export/pdf`);
+  // Loans and savings across the saved months.
+  await step(secretary, 'GET', `${A}/ledger?kind=loan`);
+  await step(secretary, 'GET', `${A}/ledger?kind=savings`);
+  await get(secretary, `${A}/ledger/pdf?kind=loan`, 'loans-pdf');
+  await get(secretary, `${A}/ledger/excel?kind=loan`, 'loans-xlsx');
+  await get(secretary, `${A}/ledger/pdf?kind=savings`, 'savings-pdf');
+  await get(secretary, `${A}/ledger/excel?kind=savings`, 'savings-xlsx');
+  await step(secretary, 'GET', `${A}/ledger?kind=other`);
+  await step(secretary, 'GET', `${A}/ledger/pdf?kind=loan&employee_id=nobody`);
 
   // ── Month lifecycle ──────────────────────────────────────────────────────
   await step(admin, 'POST', `${A}/periods/2026-11/paid`, { name: 'before finalise' });
@@ -125,7 +134,7 @@ module.exports = async ({ step, set, sql }) => {
 
   // The stored pay and rates must match too.
   for (const [label, query] of [
-    ['entries', `select p.name, e.period, e.et, e.ot, e.wages, e.fare, e.nssf, e.paye, e.advance, e.days_worked, e.ot_hours, e.ot_rate, e.et_hours, e.leave_days, e.timesheet::text
+    ['entries', `select p.name, e.period, e.et, e.ot, e.wages, e.fare, e.nssf, e.paye, e.advance, e.days_worked, e.sundays, e.ot_hours, e.ot_rate, e.et_hours, e.leave_days, e.timesheet::text
       from payroll_entries e join payroll_employees p on p.id=e.employee_id order by 1,2`],
     ['staff list', `select name, phone, status, daily_rate, hour_rate, ot_rate, fare_rate, fixed_wage, statutory_basic, savings, loan from payroll_employees order by name`],
   ]) {

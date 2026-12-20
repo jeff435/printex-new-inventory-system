@@ -29,7 +29,10 @@ const money = (cents, dash = true) => {
 function working(row) {
   const out = {};
   if (row.daily_rate && row.days_worked !== null) out.wages = `${g(row.days_worked)} days × ${money(row.daily_rate, false)}`;
-  if (row.ot_hours !== null) out.ot = `${g(row.ot_hours)} hrs × ${money(row.ot_rate, false)}`;
+  const ot = [];
+  if (row.daily_rate && row.sundays !== null) ot.push(`${g(row.sundays)} Sun × ${money(row.daily_rate, false)} × 2`);
+  if (row.ot_hours !== null) ot.push(`${g(row.ot_hours)} hrs × ${money(row.ot_rate, false)}`);
+  if (ot.length) out.ot = ot.join(' + ');
   if (row.et_hours !== null) out.et = `${g(row.et_hours)} hrs × ${money(row.hour_rate, false)}`;
   if (row.fare_days !== null) out.fare = `${g(row.fare_days)} days × ${money(row.fare_rate, false)}`;
   if (row.statutory_basic) {
@@ -144,7 +147,7 @@ function payeFormula(taxable) {
 // The business's sheet with the inputs behind it and live formulas.
 async function payrollExcel(rows, period, draft, hours) {
   const layout = [['name', 'NAME'], ['phone', 'Phone No'], ['leave_days', 'Leave days'], ['days_worked', 'Days'], ['daily_rate', 'Day rate'],
-    ['ot_hours', 'O.T hours'], ['ot_rate', 'O.T rate'], ['et_hours', 'E.T hours'], ['hour_rate', 'Hour rate'], ['fare_days', 'Fare days'], ['fare_rate', 'Fare rate'],
+    ['sundays', 'Sundays'], ['ot_hours', 'O.T hours'], ['ot_rate', 'O.T rate'], ['et_hours', 'E.T hours'], ['hour_rate', 'Hour rate'], ['fare_days', 'Fare days'], ['fare_rate', 'Fare rate'],
     ...EARNINGS.map((c) => [c, LABELS[c]]), ['total', LABELS.total], ['statutory_basic', 'Statutory basic'],
     ...DEDUCTIONS.map((c) => [c, LABELS[c]]), ['amount_due', LABELS.amount_due]];
   const keys = layout.map(([k]) => k);
@@ -166,7 +169,10 @@ async function payrollExcel(rows, period, draft, hours) {
     line.total = f(`SUM(${at[EARNINGS[0]]}:${at[EARNINGS[EARNINGS.length - 1]]})`);
     line.amount_due = f(`IF(${at.total}=0,0,ROUND(${at.total}-SUM(${at[DEDUCTIONS[0]]}:${at[DEDUCTIONS[DEDUCTIONS.length - 1]]}),0))`);
     if (r.daily_rate && r.days_worked !== null) line.wages = f(`${at.days_worked}*${at.daily_rate}`);
-    if (r.ot_hours !== null) line.ot = f(`${at.ot_hours}*${at.ot_rate}`);
+    const ot = [];
+    if (r.daily_rate && r.sundays !== null) ot.push(`${at.sundays}*${at.daily_rate}*2`);
+    if (r.ot_hours !== null) ot.push(`${at.ot_hours}*${at.ot_rate}`);
+    if (ot.length) line.ot = f(ot.join('+'));
     if (r.et_hours !== null) line.et = f(`${at.et_hours}*${at.hour_rate}`);
     if (r.fare_days !== null) line.fare = f(`${at.fare_days}*${at.fare_rate}`);
     if (r.statutory_basic) {

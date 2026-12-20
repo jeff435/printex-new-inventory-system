@@ -365,7 +365,7 @@ export default function Timesheet({ saved, rows, canEdit, refresh, flush }: {
                                 {saving && <p className="text-[11px] text-white/45">Wait for saving to finish first.</p>}
                             </div>
                         )}
-                        <p className="border-t border-white/10 pt-3 text-xs text-white/45">The timesheet is kept on its own. It does not change the payroll: fill in days, overtime hours and extra hours on each person&apos;s pay.</p>
+                        <p className="border-t border-white/10 pt-3 text-xs text-white/45">The timesheet is kept on its own. It does not change the payroll: fill in days, Sundays, overtime hours and extra hours on each person&apos;s pay.</p>
                     </Step>
                 </>
             ) : (

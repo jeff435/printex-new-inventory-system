@@ -39,7 +39,7 @@ const canEdit = (user) => Boolean(user && (['super_admin', 'director', 'secretar
 const NOT_ALLOWED = { error: 'Only a secretary, director or the administrator can create or change a payroll.' };
 const link = (period) => `/admin/payroll?month=${period}`;
 const brief = (r) => ({
-  name: r.name, days_worked: r.days_worked, overtime_hours: r.ot_hours, leave_days: r.leave_days,
+  name: r.name, days_worked: r.days_worked, sundays: r.sundays, overtime_hours: r.ot_hours, leave_days: r.leave_days,
   day_rate: r.daily_rate / 100, gross: r.total / 100, advance: r.advance / 100, loan: r.loan / 100,
   take_home: r.amount_due / 100,
 });
@@ -106,7 +106,7 @@ const createPayroll = ({ user_id: userId, month = null }) => guard(async () => {
 });
 
 const setPayrollPerson = ({
-  user_id: userId, person, month = null, days_worked: daysWorked = null, overtime_hours: overtimeHours = null, extra_hours: extraHours = null,
+  user_id: userId, person, month = null, days_worked: daysWorked = null, sundays = null, overtime_hours: overtimeHours = null, extra_hours: extraHours = null,
   fare_days: fareDays = null, leave_days: leaveDays = null, advance = null, loan = null, savings = null,
   day_rate: dayRate = null, monthly_wage: monthlyWage = null, statutory_basic: statutoryBasic = null, overtime_rate: overtimeRate = null,
 }) => guard(async () => {
@@ -123,12 +123,12 @@ const setPayrollPerson = ({
     };
   }
   const [row] = found;
-  if (Number(daysWorked) && !(Number(dayRate) || row.daily_rate)) {
+  if ((Number(daysWorked) || Number(sundays)) && !(Number(dayRate) || row.daily_rate)) {
     return { error: `${row.name} has no day rate yet. Ask for their day rate.` };
   }
   const cents = (value) => py.pyRound(Number(value) * 100, 0);
   const change = {};
-  for (const [field, value] of [['days_worked', daysWorked], ['ot_hours', overtimeHours], ['et_hours', extraHours],
+  for (const [field, value] of [['days_worked', daysWorked], ['sundays', sundays], ['ot_hours', overtimeHours], ['et_hours', extraHours],
     ['fare_days', fareDays], ['leave_days', leaveDays]]) {
     if (value !== null) change[field] = value;
   }
@@ -136,10 +136,10 @@ const setPayrollPerson = ({
     ['daily_rate', dayRate], ['statutory_basic', statutoryBasic], ['ot_rate', overtimeRate]]) {
     if (value !== null) change[field] = cents(value);
   }
-  if (monthlyWage !== null) Object.assign(change, { wages: cents(monthlyWage), daily_rate: 0, days_worked: null });
+  if (monthlyWage !== null) Object.assign(change, { wages: cents(monthlyWage), daily_rate: 0, days_worked: null, sundays: null });
   if (!Object.keys(change).length) {
     return {
-      error: 'Tell me what to change: days, overtime hours, extra hours, fare days, leave days, '
+      error: 'Tell me what to change: days, Sundays, overtime hours, extra hours, fare days, leave days, '
         + 'advance, loan, savings, day rate or monthly wage.',
     };
   }
@@ -147,7 +147,7 @@ const setPayrollPerson = ({
   return {
     done: true, month: monthLabel(period), person: { ...brief(out), extra_hours: out.et_hours, fare_days: out.fare_days },
     open_in_app: link(period),
-    reply_with: 'List each figure saved (days, overtime hours, extra hours, fare days, leave days, advance, '
+    reply_with: 'List each figure saved (days, Sundays, overtime hours, extra hours, fare days, leave days, advance, '
       + 'loan) and the take-home pay. If one the user gave is missing, call this tool again.',
   };
 });
@@ -173,11 +173,12 @@ const SCHEMAS = [
     + 'staff list. Directors and the administrator only. Do it as soon as the user asks.',
   { month: { type: 'string', description: 'Month to create. Omit for the current month.' } }),
   tool('set_payroll_person', "Fill in or change one person's line on a draft payroll. Amounts are whole KSh. "
-    + "Pass EVERY figure the user gave, and nothing they didn't. Example: '22 days, 6 overtime hours, 4 extra hours, "
-    + "2 days leave' -> days_worked 22, overtime_hours 6, extra_hours 4, leave_days 2.", {
+    + "Pass EVERY figure the user gave, and nothing they didn't. Example: '22 days, 1 Sunday, 6 overtime hours, 4 extra hours, "
+    + "2 days leave' -> days_worked 22, sundays 1, overtime_hours 6, extra_hours 4, leave_days 2.", {
     person: { type: 'string' }, month: MONTH,
     days_worked: number('Ordinary days worked.'),
-    overtime_hours: number("Overtime (O.T) hours, e.g. '6 overtime hours' -> 6. Paid at the person's O.T rate."),
+    sundays: number("Number of Sundays worked, e.g. '1 Sunday' -> 1. Sundays are paid double the day rate, as O.T."),
+    overtime_hours: number("Other overtime hours, e.g. '6 overtime hours' -> 6. Paid at the person's O.T rate, added to O.T."),
     overtime_rate: number('Pay per overtime hour (O.T rate).'),
     extra_hours: number('Extra-time (E.T) hours, paid at the hour rate.'),
     fare_days: number('Days that fare is paid for.'),

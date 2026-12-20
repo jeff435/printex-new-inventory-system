@@ -51,8 +51,13 @@ def _working(row: dict) -> dict:
     out = {}
     if row["daily_rate"] and row["days_worked"] is not None:
         out["wages"] = f"{row['days_worked']:g} days × {_n(row['daily_rate'], dash=False)}"
+    ot = []
+    if row["daily_rate"] and row["sundays"] is not None:
+        ot.append(f"{row['sundays']:g} Sun × {_n(row['daily_rate'], dash=False)} × 2")
     if row["ot_hours"] is not None:
-        out["ot"] = f"{row['ot_hours']:g} hrs × {_n(row['ot_rate'], dash=False)}"
+        ot.append(f"{row['ot_hours']:g} hrs × {_n(row['ot_rate'], dash=False)}")
+    if ot:
+        out["ot"] = " + ".join(ot)
     if row["et_hours"] is not None:
         out["et"] = f"{row['et_hours']:g} hrs × {_n(row['hour_rate'], dash=False)}"
     if row["fare_days"] is not None:
@@ -187,7 +192,7 @@ def render_payroll_excel(rows: list[dict], period: str, draft: bool = False, hou
     """The business's sheet with the inputs behind it and live formulas, so
     changing the days or a rate in Excel works the pay out again."""
     layout = (("name", "NAME"), ("phone", "Phone No"), ("leave_days", "Leave days"), ("days_worked", "Days"), ("daily_rate", "Day rate"),
-              ("ot_hours", "O.T hours"), ("ot_rate", "O.T rate"), ("et_hours", "E.T hours"), ("hour_rate", "Hour rate"),
+              ("sundays", "Sundays"), ("ot_hours", "O.T hours"), ("ot_rate", "O.T rate"), ("et_hours", "E.T hours"), ("hour_rate", "Hour rate"),
               ("fare_days", "Fare days"), ("fare_rate", "Fare rate"), *((c, LABELS[c]) for c in EARNINGS),
               ("total", LABELS["total"]), ("statutory_basic", "Statutory basic"),
               *((c, LABELS[c]) for c in DEDUCTIONS), ("amount_due", LABELS["amount_due"]))
@@ -212,8 +217,13 @@ def render_payroll_excel(rows: list[dict], period: str, draft: bool = False, hou
                               f"-SUM({at[DEDUCTIONS[0]]}:{at[DEDUCTIONS[-1]]}),0))")
         if r["daily_rate"] and r["days_worked"] is not None:
             line["wages"] = f"={at['days_worked']}*{at['daily_rate']}"
+        ot = []
+        if r["daily_rate"] and r["sundays"] is not None:
+            ot.append(f"{at['sundays']}*{at['daily_rate']}*2")
         if r["ot_hours"] is not None:
-            line["ot"] = f"={at['ot_hours']}*{at['ot_rate']}"
+            ot.append(f"{at['ot_hours']}*{at['ot_rate']}")
+        if ot:
+            line["ot"] = "=" + "+".join(ot)
         if r["et_hours"] is not None:
             line["et"] = f"={at['et_hours']}*{at['hour_rate']}"
         if r["fare_days"] is not None:

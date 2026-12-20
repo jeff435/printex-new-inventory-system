@@ -9,9 +9,10 @@ const { pyRound } = require('../lib/py');
 const EARNINGS = ['et', 'ot', 'wages', 'fare'];
 const DEDUCTIONS = ['housing_levy', 'nssf', 'shif', 'advance', 'loan', 'savings', 'paye'];
 const MONEY_FIELDS = [...EARNINGS, ...DEDUCTIONS];
-const QUANTITIES = ['days_worked', 'sundays', 'et_hours', 'fare_days'];
-const RATES = ['daily_rate', 'hour_rate', 'fare_rate', 'statutory_basic'];
+const QUANTITIES = ['days_worked', 'ot_hours', 'et_hours', 'fare_days'];
+const RATES = ['daily_rate', 'hour_rate', 'ot_rate', 'fare_rate', 'statutory_basic'];
 const HOUR_RATE = 15000; // KSh 150
+const OT_RATE = 15000; // KSh 150 an overtime hour until it is changed
 const FARE_RATE = 20000; // KSh 200
 
 const LABELS = {
@@ -48,12 +49,11 @@ function statutory(basic) {
 const has = (v) => v !== null && v !== undefined;
 
 // Writes the worked-out amounts onto a line. A quantity of null leaves that
-// amount as typed; so does a day rate or statutory basic of zero.
+// amount as typed; so does a day rate or statutory basic of zero. O.T is the
+// overtime hours times the O.T rate; E.T is untouched.
 function calculate(e) {
-  if (e.daily_rate) {
-    if (has(e.days_worked)) e.wages = times(e.days_worked, e.daily_rate);
-    if (has(e.sundays)) e.ot = times(e.sundays, e.daily_rate * 2);
-  }
+  if (e.daily_rate && has(e.days_worked)) e.wages = times(e.days_worked, e.daily_rate);
+  if (has(e.ot_hours)) e.ot = times(e.ot_hours, has(e.ot_rate) ? e.ot_rate : OT_RATE);
   if (has(e.et_hours)) e.et = times(e.et_hours, e.hour_rate);
   if (has(e.fare_days)) e.fare = times(e.fare_days, e.fare_rate);
   if (e.statutory_basic) Object.assign(e, statutory(e.statutory_basic));
@@ -101,10 +101,14 @@ function dayHours(cell, sunday, normal, rest) {
   return null;
 }
 
-// Days are Monday to Saturday present; Sundays are counted apart because they
-// are paid double. weekday_overtime is what payroll pays as extra time.
+// Days are Monday to Saturday present; a Sunday worked is not a day on the pay,
+// its hours are all overtime. Payroll pays the overtime in two parts so nothing
+// is paid twice: weekday_overtime is the extra time (E.T), sunday_overtime the
+// overtime (O.T).
 function sheetTotals(sheet, period, normal, rest) {
-  const out = { days: 0, sundays: 0, leave: 0, absent: 0, regular: 0, overtime: 0, total: 0, weekday_overtime: 0 };
+  const out = {
+    days: 0, sundays: 0, leave: 0, absent: 0, regular: 0, overtime: 0, total: 0, weekday_overtime: 0, sunday_overtime: 0,
+  };
   for (const { day, sunday } of daysIn(period)) {
     const cell = (sheet || {})[String(day)] || {};
     if (cell.m === 'P') out[sunday ? 'sundays' : 'days'] += 1;
@@ -115,15 +119,15 @@ function sheetTotals(sheet, period, normal, rest) {
       out.regular += hours.regular;
       out.overtime += hours.overtime;
       out.total += hours.total;
-      if (!sunday) out.weekday_overtime += hours.overtime;
+      out[sunday ? 'sunday_overtime' : 'weekday_overtime'] += hours.overtime;
     }
   }
-  for (const key of ['regular', 'overtime', 'total', 'weekday_overtime']) out[key] = pyRound(out[key]);
+  for (const key of ['regular', 'overtime', 'total', 'weekday_overtime', 'sunday_overtime']) out[key] = pyRound(out[key]);
   return out;
 }
 
 module.exports = {
-  EARNINGS, DEDUCTIONS, MONEY_FIELDS, QUANTITIES, RATES, HOUR_RATE, FARE_RATE, LABELS, NSSF_CEILING,
+  EARNINGS, DEDUCTIONS, MONEY_FIELDS, QUANTITIES, RATES, HOUR_RATE, OT_RATE, FARE_RATE, LABELS, NSSF_CEILING,
   PAYE_BANDS, PAYE_RELIEF, SHIF_MINIMUM, LONG_DAY, statutory, calculate, figures, daysIn, dayHours,
   sheetTotals, pyRound,
 };

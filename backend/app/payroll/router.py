@@ -17,7 +17,7 @@ from app.auth.models import User
 from app.core.deps import require_secretary
 from app.database import get_db
 from app.payroll import exports, timesheet
-from app.payroll.models import (FARE_RATE, HOUR_RATE, MONEY_FIELDS, QUANTITIES, RATES, PayrollEmployee,
+from app.payroll.models import (FARE_RATE, HOUR_RATE, MONEY_FIELDS, OT_RATE, QUANTITIES, RATES, PayrollEmployee,
                                 PayrollEntry, PayrollRun, calculate, figures)
 
 router = APIRouter(prefix="/payroll", tags=["Payroll"])
@@ -99,7 +99,8 @@ def _new_line(person: PayrollEmployee, period: str) -> PayrollEntry:
     line = PayrollEntry(
         employee_id=person.id, period=period,
         daily_rate=person.daily_rate or 0, hour_rate=person.hour_rate, fare_rate=person.fare_rate,
-        days_worked=0 if by_day else None, sundays=0 if by_day else None,
+        ot_rate=OT_RATE if person.ot_rate is None else person.ot_rate,
+        days_worked=0 if by_day else None, ot_hours=0 if by_day else None,
         wages=0 if by_day else (person.fixed_wage or 0),
         statutory_basic=person.statutory_basic or 0, loan=person.loan or 0, savings=person.savings or 0,
         leave_days=0)
@@ -117,6 +118,7 @@ async def _remember(db: AsyncSession, e: PayrollEntry, person: PayrollEmployee) 
     person.daily_rate = e.daily_rate or 0
     person.hour_rate = HOUR_RATE if e.hour_rate is None else e.hour_rate
     person.fare_rate = FARE_RATE if e.fare_rate is None else e.fare_rate
+    person.ot_rate = OT_RATE if e.ot_rate is None else e.ot_rate
     person.fixed_wage = 0 if e.daily_rate else (e.wages or 0)
     person.statutory_basic = e.statutory_basic or 0
     person.savings = e.savings or 0
@@ -318,21 +320,24 @@ async def set_hours_rule(period: str, body: HoursRule, db: AsyncSession = Depend
 
 @router.post("/periods/{period}/timesheet/apply")
 async def apply_timesheet(period: str, db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
-    """Works out the pay from the timesheet: days, Sundays, extra hours and leave
-    are taken from it for everyone who has anything marked."""
+    """Works out the pay from the timesheet: days, overtime hours (Sunday hours),
+    extra hours (weekday overtime) and leave are taken from it for everyone who
+    has anything marked."""
     run = await _draft(db, period)
     updated, no_rate = 0, []
     for e in await _entries(db, period):
         if not any(c.get("m") for c in (e.timesheet or {}).values()):
             continue
         t = timesheet.sheet_totals(e.timesheet, period, float(run.day_hours), float(run.break_hours))
-        e.days_worked, e.sundays, e.leave_days = t["days"], t["sundays"], t["leave"]
+        e.days_worked, e.leave_days = t["days"], t["leave"]
         timed = any(c.get("out") or c.get("h") for c in e.timesheet.values())
         if timed or e.et_hours is not None:
             e.et_hours = t["weekday_overtime"]
+        if timed or e.ot_hours is not None:
+            e.ot_hours = t["sunday_overtime"]
         calculate(e)
         updated += 1
-        if not e.daily_rate and (t["days"] or t["sundays"]):
+        if not e.daily_rate and t["days"]:
             no_rate.append(e.employee.name)
     if not updated:
         raise HTTPException(status_code=400, detail="Nothing is marked on the timesheet yet.")
@@ -380,11 +385,12 @@ class Figures(BaseModel):
     savings: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     paye: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     days_worked: Optional[float] = Field(None, ge=0, le=31)
-    sundays: Optional[float] = Field(None, ge=0, le=5)
+    ot_hours: Optional[float] = Field(None, ge=0, le=744)
     et_hours: Optional[float] = Field(None, ge=0, le=744)
     fare_days: Optional[float] = Field(None, ge=0, le=31)
     daily_rate: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     hour_rate: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
+    ot_rate: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     fare_rate: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     statutory_basic: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     leave_days: Optional[float] = Field(None, ge=0, le=31)
@@ -452,7 +458,7 @@ async def add_person(body: NewPerson, db: AsyncSession = Depends(get_db), _: Use
     else:
         last = (await db.execute(select(func.coalesce(func.max(PayrollEmployee.sort_order), 0)))).scalar_one()
         person = PayrollEmployee(name=name, sort_order=last + 1, status="active",
-                                 hour_rate=HOUR_RATE, fare_rate=FARE_RATE)
+                                 hour_rate=HOUR_RATE, fare_rate=FARE_RATE, ot_rate=OT_RATE)
         db.add(person)
     if body.phone and body.phone.strip():
         person.phone = body.phone.strip()

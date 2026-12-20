@@ -257,7 +257,7 @@ async function run({ step, set, vars, sql, stats, model }) {
   await tool(director, 'create_payroll', { month: 'february' });
   await tool(director, 'create_payroll', { month: 'february' }, 'create_payroll twice');
   const person = both('SELECT name FROM payroll_employees ORDER BY sort_order LIMIT 1');
-  await tool(director, 'set_payroll_person', { person, month: 'february', day_rate: 800, days_worked: 22, sundays: 1, extra_hours: 4, leave_days: 2, advance: 500 });
+  await tool(director, 'set_payroll_person', { person, month: 'february', day_rate: 800, days_worked: 22, overtime_hours: 6, overtime_rate: 200, extra_hours: 4, leave_days: 2, advance: 500 });
   await tool(director, 'set_payroll_person', { person: 'nobody at all', month: 'february', days_worked: 1 });
   await tool(director, 'set_payroll_person', { person, month: 'february' });
   await tool(director, 'set_payroll_person', { person, month: 'february', monthly_wage: 30000 });
@@ -273,7 +273,7 @@ async function run({ step, set, vars, sql, stats, model }) {
   same(`SELECT name, price_kes, buying_price_usd, status, description, short_description FROM products WHERE id = '${one.id}'`);
   same(`SELECT sku, name, part_number, price_kes, status FROM products WHERE name LIKE 'Parity%' ORDER BY name`);
   same(`SELECT period, status, finalised_by FROM payroll_runs ORDER BY period`);
-  same(`SELECT period, employee_id, days_worked, sundays, et_hours, leave_days, advance, daily_rate, wages FROM payroll_entries ORDER BY period, employee_id`);
+  same(`SELECT period, employee_id, days_worked, ot_hours, ot_rate, et_hours, leave_days, advance, daily_rate, wages FROM payroll_entries ORDER BY period, employee_id`);
   same('SELECT content FROM admin_ai_memories ORDER BY created_at');
 
   // Failures from the model, and the loop limit.

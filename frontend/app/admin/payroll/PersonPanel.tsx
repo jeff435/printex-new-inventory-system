@@ -9,7 +9,7 @@ import { downloadBlob } from "@/lib/file-export";
 import SharePdfButton from "@/components/admin/SharePdfButton";
 import {
     Field, GREEN, MONEY, Sheet, cell, errorText, exact, field, formPayload, formValues, ksh, mint, monthName, pill,
-    plural, toCents, work, workings, type Money, type Quantity, type Row, type Values,
+    plural, work, workings, type Money, type Quantity, type Row, type Values,
 } from "./pay";
 
 const STATUTORY: [Money, string][] = [["housing_levy", "Housing levy 1.5%"], ["nssf", "NSSF 6%"], ["shif", "SHIF 2.75%"], ["paye", "PAYE"]];
@@ -43,8 +43,7 @@ function PayForm({ values, set }: { values: Values; set: (k: string, v: string) 
             <fieldset className="space-y-2">
                 <legend className={legend}>What they earned (KSh)</legend>
                 {line("Days worked × day rate", "wages", "days_worked", "Days", input("daily_rate", "Day rate", "Day rate"))}
-                {line("Sundays × day rate × 2 (O.T)", "ot", "sundays", "Sundays",
-                    <span className="block truncate px-1 text-center text-sm tabular-nums text-white/60">{exact(toCents(values.daily_rate) * 2)}</span>)}
+                {line("Overtime hours × rate (O.T)", "ot", "ot_hours", "Hours", input("ot_rate", "Overtime rate", "Rate"))}
                 {line("Extra-time hours × rate (E.T)", "et", "et_hours", "Hours", input("hour_rate", "Hour rate", "Rate"))}
                 {line("Fare days × rate", "fare", "fare_days", "Fare days", input("fare_rate", "Fare rate", "Rate"))}
                 <p className="flex justify-between border-t border-white/10 pt-2 text-sm font-semibold"><span>Gross</span><span className="tabular-nums">{exact(w.total)}</span></p>

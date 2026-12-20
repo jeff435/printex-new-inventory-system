@@ -2,7 +2,7 @@
 Payroll tables (migrations 024 to 026) and the pay calculation. Money in KSh cents.
 
 A pay line follows the business's own pay slip:
-  wages = days worked x day rate          O.T  = Sundays x day rate x 2
+  wages = days worked x day rate          O.T  = overtime hours x O.T rate
   E.T   = extra-time hours x hour rate    fare = fare days x fare rate
 then less advance, loan, savings and the statutory deductions.
 """
@@ -18,9 +18,10 @@ from app.database import Base
 EARNINGS = ("et", "ot", "wages", "fare")
 DEDUCTIONS = ("housing_levy", "nssf", "shif", "advance", "loan", "savings", "paye")
 MONEY_FIELDS = EARNINGS + DEDUCTIONS
-QUANTITIES = ("days_worked", "sundays", "et_hours", "fare_days")
-RATES = ("daily_rate", "hour_rate", "fare_rate", "statutory_basic")
+QUANTITIES = ("days_worked", "ot_hours", "et_hours", "fare_days")
+RATES = ("daily_rate", "hour_rate", "ot_rate", "fare_rate", "statutory_basic")
 HOUR_RATE = 15_000   # KSh 150
+OT_RATE = 15_000     # KSh 150 an overtime hour until it is changed
 FARE_RATE = 20_000   # KSh 200
 
 # The business's own column headings, in the order of its pay sheet.
@@ -68,11 +69,10 @@ def calculate(entry) -> None:
     def times(quantity, rate):
         return _cents(Decimal(str(quantity)) * Decimal(rate))
 
-    if entry.daily_rate:
-        if entry.days_worked is not None:
-            entry.wages = times(entry.days_worked, entry.daily_rate)
-        if entry.sundays is not None:
-            entry.ot = times(entry.sundays, entry.daily_rate * 2)
+    if entry.daily_rate and entry.days_worked is not None:
+        entry.wages = times(entry.days_worked, entry.daily_rate)
+    if entry.ot_hours is not None:
+        entry.ot = times(entry.ot_hours, OT_RATE if entry.ot_rate is None else entry.ot_rate)
     if entry.et_hours is not None:
         entry.et = times(entry.et_hours, entry.hour_rate)
     if entry.fare_days is not None:
@@ -103,6 +103,7 @@ class PayrollEmployee(Base):
     daily_rate = _money()
     hour_rate = Column(BigInteger, nullable=False, default=HOUR_RATE, server_default=str(HOUR_RATE))
     fare_rate = Column(BigInteger, nullable=False, default=FARE_RATE, server_default=str(FARE_RATE))
+    ot_rate = Column(BigInteger, nullable=False, default=OT_RATE, server_default=str(OT_RATE))
     fixed_wage = _money()
     statutory_basic = _money()
     savings = _money()
@@ -142,7 +143,9 @@ class PayrollEntry(Base):
     paye = _money()
     days_worked = Column(Numeric(5, 2), nullable=True)
     daily_rate = _money()
-    sundays = Column(Numeric(4, 2), nullable=True)
+    sundays = Column(Numeric(4, 2), nullable=True)  # old months only: O.T was Sundays x day rate x 2
+    ot_hours = Column(Numeric(6, 2), nullable=True)
+    ot_rate = Column(BigInteger, nullable=False, default=OT_RATE, server_default=str(OT_RATE))
     et_hours = Column(Numeric(6, 2), nullable=True)
     hour_rate = Column(BigInteger, nullable=False, default=HOUR_RATE, server_default=str(HOUR_RATE))
     fare_days = Column(Numeric(5, 2), nullable=True)

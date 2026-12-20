@@ -12,7 +12,7 @@ const exportsLib = require('../payroll/exports');
 const timesheet = require('../payroll/timesheet');
 
 const {
-  MONEY_FIELDS, QUANTITIES, RATES, HOUR_RATE, FARE_RATE, calculate, figures, daysIn, sheetTotals,
+  MONEY_FIELDS, QUANTITIES, RATES, HOUR_RATE, OT_RATE, FARE_RATE, calculate, figures, daysIn, sheetTotals,
 } = calc;
 
 const PERIOD = '^20\\d{2}-(0[1-9]|1[0-2])$';
@@ -87,7 +87,8 @@ function newLine(person, period) {
   return calculate({
     employee_id: person.id, period,
     daily_rate: Number(person.daily_rate || 0), hour_rate: Number(person.hour_rate), fare_rate: Number(person.fare_rate),
-    days_worked: byDay ? 0 : null, sundays: byDay ? 0 : null,
+    ot_rate: person.ot_rate === null || person.ot_rate === undefined ? OT_RATE : Number(person.ot_rate),
+    days_worked: byDay ? 0 : null, ot_hours: byDay ? 0 : null,
     wages: byDay ? 0 : Number(person.fixed_wage || 0),
     statutory_basic: Number(person.statutory_basic || 0), loan: Number(person.loan || 0), savings: Number(person.savings || 0),
     leave_days: 0,
@@ -104,6 +105,7 @@ async function remember(conn, e, personId) {
     daily_rate: Number(e.daily_rate || 0),
     hour_rate: e.hour_rate === null || e.hour_rate === undefined ? HOUR_RATE : Number(e.hour_rate),
     fare_rate: e.fare_rate === null || e.fare_rate === undefined ? FARE_RATE : Number(e.fare_rate),
+    ot_rate: e.ot_rate === null || e.ot_rate === undefined ? OT_RATE : Number(e.ot_rate),
     fixed_wage: Number(e.daily_rate) ? 0 : Number(e.wages || 0),
     statutory_basic: Number(e.statutory_basic || 0),
     savings: Number(e.savings || 0),
@@ -139,8 +141,8 @@ const quantity = (max) => v.opt(v.float({ ge: 0, le: max }));
 const FIGURES = {
   et: amount, ot: amount, wages: amount, fare: amount, housing_levy: amount, nssf: amount, shif: amount,
   advance: amount, loan: amount, savings: amount, paye: amount,
-  days_worked: quantity(31), sundays: quantity(5), et_hours: quantity(744), fare_days: quantity(31),
-  daily_rate: amount, hour_rate: amount, fare_rate: amount, statutory_basic: amount, leave_days: quantity(31),
+  days_worked: quantity(31), ot_hours: quantity(744), et_hours: quantity(744), fare_days: quantity(31),
+  daily_rate: amount, hour_rate: amount, ot_rate: amount, fare_rate: amount, statutory_basic: amount, leave_days: quantity(31),
 };
 const periodField = v.str({ pattern: PERIOD });
 // The fields the request actually contained (Pydantic's exclude_unset).
@@ -333,14 +335,14 @@ module.exports = (r) => {
         const sum = sheetTotals(sheet, period, Number(run.day_hours), Number(run.break_hours));
         const e = { ...stored, ...figuresInput(stored) };
         e.days_worked = sum.days;
-        e.sundays = sum.sundays;
         e.leave_days = sum.leave;
         const timed = Object.values(sheet).some((c) => c.out || c.h);
         if (timed || e.et_hours !== null) e.et_hours = sum.weekday_overtime;
+        if (timed || e.ot_hours !== null) e.ot_hours = sum.sunday_overtime;
         calculate(e);
         await saveLine(t, stored, e);
         updated += 1;
-        if (!e.daily_rate && (sum.days || sum.sundays)) noRate.push(stored.employee_name);
+        if (!e.daily_rate && sum.days) noRate.push(stored.employee_name);
       }
       if (!updated) throw new HttpError(400, 'Nothing is marked on the timesheet yet.');
       return { updated, no_rate: noRate };

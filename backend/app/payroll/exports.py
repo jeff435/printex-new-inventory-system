@@ -49,11 +49,10 @@ def _n(cents: int, dash: bool = True) -> str:
 def _working(row: dict) -> dict:
     """The sum behind each worked-out amount, written as on the pay slip."""
     out = {}
-    if row["daily_rate"]:
-        if row["days_worked"] is not None:
-            out["wages"] = f"{row['days_worked']:g} days × {_n(row['daily_rate'], dash=False)}"
-        if row["sundays"] is not None:
-            out["ot"] = f"{row['sundays']:g} Sun × {_n(row['daily_rate'], dash=False)} × 2"
+    if row["daily_rate"] and row["days_worked"] is not None:
+        out["wages"] = f"{row['days_worked']:g} days × {_n(row['daily_rate'], dash=False)}"
+    if row["ot_hours"] is not None:
+        out["ot"] = f"{row['ot_hours']:g} hrs × {_n(row['ot_rate'], dash=False)}"
     if row["et_hours"] is not None:
         out["et"] = f"{row['et_hours']:g} hrs × {_n(row['hour_rate'], dash=False)}"
     if row["fare_days"] is not None:
@@ -188,13 +187,13 @@ def render_payroll_excel(rows: list[dict], period: str, draft: bool = False, hou
     """The business's sheet with the inputs behind it and live formulas, so
     changing the days or a rate in Excel works the pay out again."""
     layout = (("name", "NAME"), ("phone", "Phone No"), ("leave_days", "Leave days"), ("days_worked", "Days"), ("daily_rate", "Day rate"),
-              ("sundays", "Sundays"), ("et_hours", "E.T hours"), ("hour_rate", "Hour rate"),
+              ("ot_hours", "O.T hours"), ("ot_rate", "O.T rate"), ("et_hours", "E.T hours"), ("hour_rate", "Hour rate"),
               ("fare_days", "Fare days"), ("fare_rate", "Fare rate"), *((c, LABELS[c]) for c in EARNINGS),
               ("total", LABELS["total"]), ("statutory_basic", "Statutory basic"),
               *((c, LABELS[c]) for c in DEDUCTIONS), ("amount_due", LABELS["amount_due"]))
     keys = [k for k, _ in layout]
     col = {k: get_column_letter(i) for i, k in enumerate(keys, start=1)}
-    money = set(EARNINGS + DEDUCTIONS) | {"daily_rate", "hour_rate", "fare_rate", "statutory_basic",
+    money = set(EARNINGS + DEDUCTIONS) | {"daily_rate", "hour_rate", "ot_rate", "fare_rate", "statutory_basic",
                                           "total", "amount_due"}
     wb = Workbook()
     ws = wb.active
@@ -213,8 +212,8 @@ def render_payroll_excel(rows: list[dict], period: str, draft: bool = False, hou
                               f"-SUM({at[DEDUCTIONS[0]]}:{at[DEDUCTIONS[-1]]}),0))")
         if r["daily_rate"] and r["days_worked"] is not None:
             line["wages"] = f"={at['days_worked']}*{at['daily_rate']}"
-        if r["daily_rate"] and r["sundays"] is not None:
-            line["ot"] = f"={at['sundays']}*{at['daily_rate']}*2"
+        if r["ot_hours"] is not None:
+            line["ot"] = f"={at['ot_hours']}*{at['ot_rate']}"
         if r["et_hours"] is not None:
             line["et"] = f"={at['et_hours']}*{at['hour_rate']}"
         if r["fare_days"] is not None:

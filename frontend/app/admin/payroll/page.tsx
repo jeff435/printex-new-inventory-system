@@ -29,7 +29,7 @@ import {
 const inAddress = (key: string) => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(key));
 type View = "people" | "timesheet" | "statistics" | "preview";
 // The timesheet is set aside for now: the payroll is worked out from the days,
-// Sundays and extra hours typed on each person, and never needs a timesheet.
+// overtime hours and extra hours typed on each person, and never needs a timesheet.
 // Everything for it is still in the code (Timesheet.tsx and the API) - set this
 // to true to bring its tab and buttons back.
 const SHOW_TIMESHEET = false;
@@ -164,7 +164,7 @@ const summary = (r: Row) => {
     if (r.daily_rate) parts.push(r.days_worked ? `${r.days_worked} days × ${exact(r.daily_rate)}` : `Day rate ${exact(r.daily_rate)}, days not filled in`);
     else if (r.wages) parts.push(`Wage ${exact(r.wages)}`);
     else parts.push("No day rate or wage yet");
-    if (r.sundays) parts.push(plural(r.sundays, "Sunday"));
+    if (r.ot_hours) parts.push(`${r.ot_hours} overtime hrs`);
     if (r.et_hours) parts.push(`${r.et_hours} extra hrs`);
     if (r.advance) parts.push(`advance ${exact(r.advance)}`);
     return parts.join(" · ");

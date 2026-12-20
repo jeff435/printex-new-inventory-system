@@ -2,8 +2,8 @@
 /**
  * What the payroll screens share: types, the pay sums and small pieces of UI.
  *
- * Pay follows the business's own pay slip: days x day rate, Sundays x day rate
- * x 2, extra-time hours x 150, fare days x 200, less advance, loan, savings and
+ * Pay follows the business's own pay slip: days x day rate, overtime hours x
+ * O.T rate, extra-time hours x 150, fare days x 200, less advance, loan, savings and
  * the statutory deductions on a basic figure. The same sums are in
  * backend/app/payroll/models.py, which has the final word on what is saved.
  */
@@ -11,8 +11,8 @@ import { useEffect } from "react";
 import { X } from "lucide-react";
 
 export type Money = "et" | "ot" | "wages" | "fare" | "housing_levy" | "nssf" | "shif" | "advance" | "loan" | "savings" | "paye";
-export type Quantity = "days_worked" | "sundays" | "et_hours" | "fare_days";
-export type Rate = "daily_rate" | "hour_rate" | "fare_rate" | "statutory_basic";
+export type Quantity = "days_worked" | "ot_hours" | "et_hours" | "fare_days";
+export type Rate = "daily_rate" | "hour_rate" | "ot_rate" | "fare_rate" | "statutory_basic";
 export type Totals = Record<Money | "total" | "deductions" | "amount_due" | "leave_days", number>;
 /** One day on the timesheet: m is P, L or A; times are "HH:MM"; w is the work done; h is extra hours typed without times. */
 export type DayCell = { m?: string; in?: string; out?: string; w?: string; h?: number };
@@ -35,8 +35,8 @@ export const DEDUCTIONS: [Money, string][] = [
     ["advance", "Advance"], ["loan", "Loan"], ["savings", "Savings"], ["paye", "PAYE"],
 ];
 export const MONEY = [...EARNINGS, ...DEDUCTIONS];
-const QUANTITIES: Quantity[] = ["days_worked", "sundays", "et_hours", "fare_days"];
-const RATES: Rate[] = ["daily_rate", "hour_rate", "fare_rate", "statutory_basic"];
+const QUANTITIES: Quantity[] = ["days_worked", "ot_hours", "et_hours", "fare_days"];
+const RATES: Rate[] = ["daily_rate", "hour_rate", "ot_rate", "fare_rate", "statutory_basic"];
 
 // Amounts arrive in cents.
 export const exact = (cents: number) => (cents / 100).toLocaleString("en-KE", { maximumFractionDigits: 2 });
@@ -77,9 +77,9 @@ export function work(v: Values) {
     const auto = new Set<Money>();
     const put = (k: Money, cents: number) => { amount[k] = Math.round(cents); auto.add(k); };
     const rate = toCents(v.daily_rate);
-    const days = quantity(v.days_worked), sundays = quantity(v.sundays), hours = quantity(v.et_hours), fares = quantity(v.fare_days);
+    const days = quantity(v.days_worked), overtime = quantity(v.ot_hours), hours = quantity(v.et_hours), fares = quantity(v.fare_days);
     if (rate && days !== null) put("wages", days * rate);
-    if (rate && sundays !== null) put("ot", sundays * rate * 2);
+    if (overtime !== null) put("ot", overtime * toCents(v.ot_rate));
     if (hours !== null) put("et", hours * toCents(v.hour_rate));
     if (fares !== null) put("fare", fares * toCents(v.fare_rate));
     const basic = toCents(v.statutory_basic);
@@ -93,7 +93,7 @@ export function work(v: Values) {
 export function workings(r: Row): Partial<Record<Money, string>> {
     const out: Partial<Record<Money, string>> = {};
     if (r.daily_rate && r.days_worked !== null) out.wages = `${r.days_worked} days × ${exact(r.daily_rate)}`;
-    if (r.daily_rate && r.sundays !== null) out.ot = `${r.sundays} Sun × ${exact(r.daily_rate)} × 2`;
+    if (r.ot_hours !== null) out.ot = `${r.ot_hours} hrs × ${exact(r.ot_rate)}`;
     if (r.et_hours !== null) out.et = `${r.et_hours} hrs × ${exact(r.hour_rate)}`;
     if (r.fare_days !== null) out.fare = `${r.fare_days} days × ${exact(r.fare_rate)}`;
     if (r.statutory_basic) {

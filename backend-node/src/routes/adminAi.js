@@ -13,6 +13,7 @@ const tools = require('../ai/tools');
 const { runMock, fastReply } = require('../ai/mockEngine');
 const { addProduct } = require('../ai/actions');
 const { pdfText } = require('../ai/pdfText');
+const attachments = require('../ai/attachments');
 
 const MAX_TOOL_HOPS = 8;
 const SESSION_TTL = 3600;
@@ -127,17 +128,43 @@ const readUpload = (req, res) => new Promise((resolve, reject) => {
   });
 });
 
-module.exports = (r) => {
-  r.get('/admin-ai/providers', 'staff', async () => providers.providerStatus());
+const receiveMany = multer({ storage: multer.memoryStorage(), limits: { fileSize: attachments.MAX_FILE_BYTES, files: attachments.MAX_FILES } }).array('files', attachments.MAX_FILES);
+const readUploads = (req, res) => new Promise((resolve, reject) => {
+  receiveMany(req, res, (err) => {
+    if (!err) resolve(req.files || []);
+    else if (err.code === 'LIMIT_FILE_SIZE') reject(new HttpError(413, 'One of those files is larger than 10 MB.'));
+    else if (err.code === 'LIMIT_UNEXPECTED_FILE' || err.code === 'LIMIT_FILE_COUNT') reject(new HttpError(400, `Attach up to ${attachments.MAX_FILES} things at a time.`));
+    else reject(invalid('files: Field required'));
+  });
+});
 
-  r.post('/admin-ai', 'staff', async (req) => {
-    const body = v.body(req, { message: v.str(), session_id: v.opt(v.str()), provider: v.def(v.str(), 'groq') });
-    const { id: userId, full_name: userName, role } = req.user;
-    let provider = [...MODEL_PROVIDERS, 'mock'].includes(body.provider) ? body.provider : 'gemini';
-    const sessionId = body.session_id || crypto.randomUUID();
+// One turn of the chat. `content` is what the model gets (text, or text plus photos / audio),
+// `stored` the short text kept in the conversation, `parsed` null for a plain message.
+async function converse(user, text, sessionIdIn, providerIn, content, stored, parsed) {
+  {
+    const { id: userId, full_name: userName, role } = user;
+    let provider = [...MODEL_PROVIDERS, 'mock'].includes(providerIn) ? providerIn : 'gemini';
+    const sessionId = sessionIdIn || crypto.randomUUID();
+    const body = { message: text };
+
+    let note = '';
+    if (parsed) {
+      // Photos and voice need a model that can see or hear; documents need any real model.
+      const senses = attachments.needsVisionOrHearing(parsed);
+      const good = parsed.audio.length ? ['gemini'] : parsed.images.length ? ['gemini', 'xai'] : ['gemini', 'groq', 'xai', 'ollama'];
+      if (!good.includes(provider) || !providers.providerAvailable(provider)) {
+        const fallback = good.find((p) => providers.providerAvailable(p));
+        if (!fallback) {
+          throw new HttpError(400, senses
+            ? 'Reading photos and voice notes needs Gemini. Add GEMINI_API_KEY on the server first.'
+            : 'Reading a file needs a real AI model. Set up Gemini, Groq or xAI first.');
+        }
+        note = `(I used ${providers.PROVIDERS[fallback]} for this, because it can read what you sent.)\n\n`;
+        provider = fallback;
+      }
+    }
 
     // A model with no key would only fail: answer from the system's data instead.
-    let note = '';
     if (provider !== 'mock' && !providers.providerAvailable(provider)) {
       const [label, key] = UNAVAILABLE[provider];
       note = `(${label} isn't set up on this server`
@@ -156,11 +183,12 @@ module.exports = (r) => {
       }
       history = [{ role: 'system', content: systemPrompt(memories, userName, role) }];
     }
-    history.push({ role: 'user', content: body.message });
+    const turn = { role: 'user', content };
+    history.push(turn);
 
-    // Clear commands are answered instantly from the database.
+    // Clear commands are answered instantly from the database (never with something attached).
     let fast = null;
-    if (provider !== 'mock') {
+    if (provider !== 'mock' && !parsed) {
       try {
         fast = await fastReply(body.message, userId);
       } catch (e) {
@@ -183,6 +211,8 @@ module.exports = (r) => {
       if (e instanceof HttpError) throw e;
       // The model failed: answer from live data rather than show a raw error.
       console.error(`Admin AI error for session ${sessionId} (user ${userId}):`, e);
+      // The offline assistant can't read a photo or a voice note, so say what went wrong.
+      if (parsed) throw new HttpError(502, `The AI model couldn't read that — ${providers.describeModelError(e)}. Please try again.`);
       try {
         reply = `(The AI model couldn't answer — ${providers.describeModelError(e)}. I answered from your system's data instead.)\n\n`
           + await runMock(body.message, userId);
@@ -194,8 +224,30 @@ module.exports = (r) => {
       }
     }
 
+    // Keep a short note of what was attached, never the photo or the sound itself.
+    turn.content = stored;
     await store.set(sessionKey(sessionId), trimHistory(history), SESSION_TTL);
     return { reply: note + reply, session_id: sessionId, provider };
+  }
+}
+
+module.exports = (r) => {
+  r.get('/admin-ai/providers', 'staff', async () => providers.providerStatus());
+
+  r.post('/admin-ai', 'staff', async (req) => {
+    const body = v.body(req, { message: v.str(), session_id: v.opt(v.str()), provider: v.def(v.str(), 'groq') });
+    return converse(req.user, body.message, body.session_id, body.provider, body.message, body.message, null);
+  });
+
+  // Chat with photos, a voice note or files attached (see ai/attachments.js).
+  r.post('/admin-ai/attach', 'staff', async (req, res) => {
+    const files = await readUploads(req, res);
+    const fields = v.body({ body: req.body || {} }, {
+      message: v.def(v.str(), ''), session_id: v.opt(v.str()), provider: v.def(v.str(), 'gemini'),
+    });
+    const parsed = await attachments.read(files);
+    const [content, stored] = attachments.build(fields.message, parsed);
+    return converse(req.user, fields.message, fields.session_id, fields.provider, content, stored, parsed);
   });
 
   // Upload a supplier's PDF invoice and get back the parts on it. Preview only

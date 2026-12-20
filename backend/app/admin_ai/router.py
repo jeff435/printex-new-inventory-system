@@ -29,7 +29,8 @@ from app.database import get_db
 from app.core.deps import require_staff
 from app.core.redis import redis_get, redis_set
 from app.auth.models import User
-from app.admin_ai.providers import create_completion, provider_status, provider_available, describe_model_error
+from app.admin_ai import attachments
+from app.admin_ai.providers import PROVIDERS, create_completion, provider_status, provider_available, describe_model_error
 from app.admin_ai.tools import TOOL_SCHEMAS, TOOL_IMPLEMENTATIONS, add_product, get_memories
 from app.admin_ai.mock_engine import run_mock, fast_reply
 
@@ -135,17 +136,55 @@ async def admin_chat(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_staff),
 ):
+    return await _converse(db, current_user, payload.message, payload.session_id, payload.provider,
+                           payload.message, payload.message, None)
+
+
+@router.post("/attach", response_model=AdminChatResponse)
+async def admin_chat_attach(
+    message: str = Form(""),
+    session_id: str | None = Form(None),
+    provider: str = Form("gemini"),
+    files: list[UploadFile] = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    """Chat with photos, a voice note or files attached (see admin_ai.attachments)."""
+    if len(files) > attachments.MAX_FILES:
+        raise HTTPException(status_code=400, detail=f"Attach up to {attachments.MAX_FILES} things at a time.")
+    raw = [(f.filename or "file", await f.read(attachments.MAX_FILE_BYTES + 1)) for f in files]
+    parsed = await attachments.read(raw)
+    content, stored = attachments.build(message, parsed)
+    return await _converse(db, current_user, message, session_id, provider, content, stored, parsed)
+
+
+async def _converse(db, current_user, text, session_id_in, provider_in, content, stored, parsed):
+    """One turn of the chat. `content` is what the model gets (text, or text plus photos / audio),
+    `stored` is the short text kept in the conversation, `parsed` is None for a plain message."""
     # Read what we need from the signed-in user NOW, as plain values. Any db.rollback()
     # below (a failed action, a failed model call) expires ORM objects, and reading
     # an expired attribute inside async code raises MissingGreenlet.
     uid = current_user.id
     uname = current_user.full_name
     urole = getattr(current_user.role, "value", str(current_user.role))
-    provider = payload.provider if payload.provider in ("groq", "xai", "gemini", "ollama", "mock") else "gemini"
-    session_id = payload.session_id or str(uuid.uuid4())
+    provider = provider_in if provider_in in ("groq", "xai", "gemini", "ollama", "mock") else "gemini"
+    session_id = session_id_in or str(uuid.uuid4())
+    unavailable_note = ""
+    if parsed is not None:
+        # Photos and voice need a model that can see or hear; documents need any real model.
+        senses = attachments.needs_vision_or_hearing(parsed)
+        good = ("gemini",) if parsed["audio"] else ("gemini", "xai") if parsed["images"] else ("gemini", "groq", "xai", "ollama")
+        if provider not in good or not provider_available(provider):
+            fallback = next((p for p in good if provider_available(p)), None)
+            if fallback is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail=("Reading photos and voice notes needs Gemini. Add GEMINI_API_KEY on the server first."
+                            if senses else "Reading a file needs a real AI model. Set up Gemini, Groq or xAI first."))
+            unavailable_note = f"(I used {PROVIDERS[fallback]} for this, because it can read what you sent.)\n\n"
+            provider = fallback
     # A provider with no key/endpoint configured would just fail. Fall back to the
     # offline assistant (real data, no key needed) so the chat always answers.
-    unavailable_note = ""
     if provider != "mock" and not provider_available(provider):
         label = {"gemini": "Gemini", "groq": "Groq", "xai": "xAI Grok", "ollama": "The local model"}.get(provider, provider)
         key = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY", "xai": "XAI_API_KEY"}.get(provider)
@@ -179,15 +218,16 @@ async def admin_chat(
             await db.rollback()
             memories = []
         history = [{"role": "system", "content": _build_system_prompt(memories, uname, urole)}]
-    history.append({"role": "user", "content": payload.message})
+    history.append({"role": "user", "content": content})
+    turn = history[-1]
 
     # Clear, unambiguous commands ("add 3 units to PTX-B004", "what's running low")
     # are answered instantly from the database; everything open-ended or
-    # conversational goes to the AI model below.
+    # conversational goes to the AI model below. Never when something is attached.
     fast_text = None
-    if provider != "mock":
+    if provider != "mock" and parsed is None:
         try:
-            fast_text = await fast_reply(payload.message, db, uid)
+            fast_text = await fast_reply(text, db, uid)
         except Exception:  # noqa: BLE001 - never let the shortcut break the chat
             logger.exception("fast path failed for user %s", uid)
             await db.rollback()
@@ -202,25 +242,31 @@ async def admin_chat(
             # History is still recorded so switching providers mid-session
             # doesn't lose context, but the mock engine itself is
             # stateless/rule-based per message, not a conversation.
-            reply_text = await run_mock(payload.message, db, uid)
+            reply_text = await run_mock(text, db, uid)
             history.append({"role": "assistant", "content": reply_text})
         else:
             reply_text = await _run_admin_chat_loop(history, db, provider, uid)
     except HTTPException:
         raise
     except Exception as exc:
+        if parsed is not None:
+            # The offline assistant can't read a photo or a voice note, so say what went wrong.
+            logger.exception("Admin AI attachment error for session %s (user %s)", session_id, uid)
+            raise HTTPException(status_code=502, detail=f"The AI model couldn't read that — {describe_model_error(exc)}. Please try again.") from exc
         # The chosen model failed (retired model, quota, outage). Answer from live data
         # with the offline assistant instead of showing the user a raw error.
         logger.exception("Admin AI error for session %s (user %s)", session_id, uid)
         try:
             await db.rollback()
             reply_text = (f"(The AI model couldn't answer — {describe_model_error(exc)}. I answered from your system's data instead.)\n\n"
-                          + await run_mock(payload.message, db, uid))
+                          + await run_mock(text, db, uid))
             history.append({"role": "assistant", "content": reply_text})
             provider = "mock"
         except Exception:
             raise HTTPException(status_code=502, detail=f"admin_ai_error: {exc}") from exc
 
+    # Keep a short note of what was attached, never the photo or the sound itself.
+    turn["content"] = stored
     await redis_set(_session_key(session_id), _trim_history(history), ttl=SESSION_TTL)
     return AdminChatResponse(reply=unavailable_note + reply_text, session_id=session_id, provider=provider)
 

@@ -268,5 +268,5 @@ async function probeGemini() {
 }
 
 module.exports = {
-  providerStatus, providerAvailable, createCompletion, groqCompletion, describeModelError, probeGemini,
+  providerStatus, providerAvailable, createCompletion, groqCompletion, describeModelError, probeGemini, PROVIDERS,
 };

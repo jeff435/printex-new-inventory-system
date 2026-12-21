@@ -33,7 +33,7 @@ from sqlalchemy.orm import selectinload
 from app.auth.models import User
 from app.core.deps import require_secretary
 from app.database import get_db
-from app.proforma.models import ProformaInvoice, ProformaStatus
+from app.proforma.models import ProformaInvoice, ProformaInvoiceItem, ProformaStatus
 from app.analytics.demand import summarise_lines
 from app.core.exceptions import ForbiddenError, NotFoundError, ValidationError
 from app.proforma.router import _FULL_VISIBILITY_ROLES, _restore_stock_for_pi, paid_and_balance
@@ -333,6 +333,76 @@ def only_company(data: dict, name: str) -> dict:
             "companies": 1, "invoices": sum(c["invoice_count"] for c in rows),
         },
     }
+
+
+class StatementLine(BaseModel):
+    customer_name: str = Field(min_length=1, max_length=200)
+    pi_number: str = Field(min_length=1, max_length=20)
+    invoice_date: date
+    total_kes: int = Field(gt=0, le=2_000_000_000)        # KES cents, VAT included (the statement balance)
+
+
+class StatementLoad(BaseModel):
+    invoices: list[StatementLine] = Field(min_length=1, max_length=400)
+    clear_old: bool = False
+
+
+@router.post("/statement-load", status_code=201)
+async def load_statement(body: StatementLoad, db: AsyncSession = Depends(get_db),
+                         current_user: User = Depends(require_secretary)):
+    """Puts the invoices from companies' statements of account onto the Debts page.
+
+    Each line becomes a SENT proforma invoice with the statement's own invoice
+    number, one line, VAT (16%) split out of the amount. No stock is touched.
+    With clear_old, every invoice that is owed right now (sent / accepted) first
+    goes back to DRAFT so the page shows only the new records; nothing is deleted.
+    All or nothing: if any line is wrong, nothing is changed.
+    Directors and the administrator only."""
+    if current_user.role not in _FULL_VISIBILITY_ROLES:
+        raise ForbiddenError("Only a director or the administrator can load statements")
+
+    rows = []
+    seen: set[str] = set()
+    for n, ln in enumerate(body.invoices, start=1):
+        no = re.sub(r"\s+", " ", ln.pi_number.strip())
+        name = re.sub(r"\s+", " ", ln.customer_name.strip())
+        if not no or not name:
+            raise ValidationError(f"Line {n}: the company and the invoice number cannot be empty")
+        if no.casefold() in seen:
+            raise ValidationError(f"Invoice number {no} is in the list twice. Remove one of them.")
+        seen.add(no.casefold())
+        rows.append((name, no, ln))
+
+    existing = {(x or "").casefold() for (x,) in (await db.execute(select(ProformaInvoice.pi_number))).all()}
+    clash = sorted(no for _, no, _ in rows if no.casefold() in existing)
+    if clash:
+        shown = ", ".join(clash[:10]) + (f" and {len(clash) - 10} more" if len(clash) > 10 else "")
+        raise ValidationError(
+            f"These invoice numbers already exist in the system: {shown}. "
+            "Change them, or remove the lines that were loaded before.")
+
+    drafted = 0
+    if body.clear_old:
+        owed = (await db.execute(select(ProformaInvoice).where(ProformaInvoice.status.in_(OWING)))).scalars().all()
+        for inv in owed:
+            inv.status = ProformaStatus.DRAFT
+        drafted = len(owed)
+
+    total = 0
+    for name, no, ln in rows:
+        gross = ln.total_kes
+        subtotal = (gross * 100 + 58) // 116          # gross / 1.16, rounded half-up
+        inv = ProformaInvoice(
+            pi_number=no, customer_name=name, status=ProformaStatus.SENT, invoice_date=ln.invoice_date,
+            notes="Loaded from the company's statement of account", subtotal_kes=subtotal, discount_pct=0,
+            discount_kes=0, tax_kes=gross - subtotal, total_kes=gross, created_by_id=current_user.id)
+        inv.items.append(ProformaInvoiceItem(
+            description=f"Invoice {no} (statement balance)", kind="PART", quantity=1,
+            unit_price_kes=subtotal, line_total_kes=subtotal))
+        db.add(inv)
+        total += gross
+    await db.commit()
+    return {"created": len(rows), "drafted": drafted, "total_kes": total}
 
 
 @router.delete("/invoices/{pi_id}", status_code=204)

@@ -312,6 +312,11 @@ export const debtsApi = {
     api.post("/debts/rename-company", { old_name: oldName, new_name: newName }),
   // Delete a wrong proforma invoice of any status (director / administrator).
   deleteInvoice: (id: string) => api.delete(`/debts/invoices/${id}`),
+  // Load invoices from companies' statements of account (director / administrator).
+  loadStatement: (payload: {
+    invoices: { customer_name: string; pi_number: string; invoice_date: string; total_kes: number }[];
+    clear_old: boolean;
+  }) => api.post("/debts/statement-load", payload),
 };
 
 // ── Analytics (director / admin full view, secretary: stock-status only) ──

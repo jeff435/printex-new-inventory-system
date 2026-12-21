@@ -20,7 +20,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     AlertTriangle, BadgeCheck, CalendarDays, Check, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText,
-    Landmark, Lightbulb, Loader2, Pencil, Printer, RefreshCw, Search, Trash2, Wallet, X,
+    FileUp, Landmark, Lightbulb, Loader2, Pencil, Printer, RefreshCw, Search, Trash2, Wallet, X,
 } from "lucide-react";
 import {
     Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -31,6 +31,7 @@ import { useAuthStore } from "@/stores";
 import { downloadBlob, printPdfBlob } from "@/lib/file-export";
 import SharePdfButton from "@/components/admin/SharePdfButton";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
+import StatementLoader from "./StatementLoader";
 
 const INK = "#14151a";
 const PAY_METHODS = [["MPESA", "M-Pesa"], ["BANK", "Bank transfer"], ["CASH", "Cash"], ["CHEQUE", "Cheque"], ["OTHER", "Other"]];
@@ -546,6 +547,7 @@ export default function DebtsPage() {
     const [q, setQ] = useState("");
     const [who, setWho] = useState("all"); // "all" or a company's nameKey
     const [menu, setMenu] = useState(false);
+    const [loadOpen, setLoadOpen] = useState(false);
     const [busy, setBusy] = useState<"" | "xlsx" | "pdf" | "print">("");
     const [paying, setPaying] = useState<{ inv: any; company: string } | null>(null);
     const [cheque, setCheque] = useState<{ company: string; owed: number } | null>(null);
@@ -909,6 +911,12 @@ export default function DebtsPage() {
                         className="flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-[#14151a] ring-1 ring-[#e6e8eb] disabled:opacity-60">
                         <RefreshCw size={14} className={debts.isFetching ? "animate-spin" : ""} /> Refresh
                     </button>
+                    {canDelete && (
+                        <button onClick={() => setLoadOpen(true)}
+                            className="flex items-center gap-2 whitespace-nowrap rounded-full bg-[#14151a] px-4 py-2.5 text-sm font-semibold text-white hover:bg-black">
+                            <FileUp size={15} /> Load statements
+                        </button>
+                    )}
                     <SharePdfButton getPdf={() => debtsApi.pdfBlob()} filename={`printex-debts-${stamp}.pdf`} title="Printex outstanding debts"
                         disabled={debts.isLoading} iconSize={15}
                         className="flex items-center gap-2 rounded-full bg-[#e7f8ee] px-4 py-2.5 text-sm font-semibold text-[#0b6b3a] hover:bg-[#d5f2e1] disabled:opacity-60" />
@@ -1443,6 +1451,7 @@ export default function DebtsPage() {
 
             <RecordPaymentModal key={paying?.inv?.id ?? "none"} inv={paying?.inv ?? null} company={paying?.company ?? ""} onClose={() => setPaying(null)} />
             <EditPaymentModal key={`${editing?.inv?.id ?? "none"}-${editing?.firstId ?? ""}`} inv={editing?.inv ?? null} company={editing?.company ?? ""} firstId={editing?.firstId ?? null} onClose={() => setEditing(null)} />
+            <StatementLoader open={loadOpen} onClose={() => setLoadOpen(false)} />
             <ChequeModal key={cheque?.company ?? "none"} company={cheque?.company ?? null} owed={cheque?.owed ?? 0} onClose={() => setCheque(null)} />
             <ConfirmDialog
                 open={!!askPay}

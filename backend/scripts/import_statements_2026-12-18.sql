@@ -1,7 +1,13 @@
 -- One-off load of the statements of account as at 18 December 2026 (Carton Experts, Elite Offset, Ipress, Modernlitho, Ramco, Smart Printers, Regal Press).
 -- Each unpaid invoice becomes a SENT proforma invoice (one line, VAT included in the gross), so it shows on the Debts page.
 -- Safe to run twice: an invoice number that already exists is skipped. No stock is touched (no catalogue part is linked).
+-- STEP 1 moves every proforma invoice that is currently owed (SENT / ACCEPTED) back to DRAFT, so the Debts page no longer shows the old data.
+--        Nothing is deleted; each one stays on the Proforma page as a draft. Its payments are kept.
+-- STEP 3 stops with an error (and changes nothing) unless exactly 64 statement invoices totalling KES 4,113,217.60 are in place.
 BEGIN;
+UPDATE proforma_invoices SET status = 'DRAFT'
+ WHERE status IN ('SENT', 'ACCEPTED')
+   AND COALESCE(notes, '') NOT LIKE 'Statement of account as at 18 December 2026%';
 INSERT INTO proforma_invoices (id, pi_number, customer_name, status, notes, invoice_date, subtotal_kes, discount_pct, discount_kes, tax_kes, total_kes, created_by_id)
 SELECT gen_random_uuid(), '1505', 'Carton Experts Ltd', 'SENT', 'Statement of account as at 18 December 2026, invoice 1505', DATE '2026-10-19', 9720000, 0, 0, 1555200, 11275200, (SELECT id FROM users WHERE lower(role::text) = 'super_admin' ORDER BY created_at LIMIT 1)
  WHERE NOT EXISTS (SELECT 1 FROM proforma_invoices WHERE upper(pi_number) = upper('1505'));
@@ -386,4 +392,13 @@ SELECT gen_random_uuid(), '1572', 'Regal Press', 'SENT', 'Statement of account a
 INSERT INTO proforma_invoice_items (id, proforma_invoice_id, description, kind, quantity, unit_price_kes, line_total_kes)
 SELECT gen_random_uuid(), p.id, 'Invoice 1572 (statement balance)', 'PART', 1, 11136000, 11136000 FROM proforma_invoices p
  WHERE p.pi_number = '1572' AND p.notes = 'Statement of account as at 18 December 2026, invoice 1572' AND NOT EXISTS (SELECT 1 FROM proforma_invoice_items i WHERE i.proforma_invoice_id = p.id);
+DO $$
+DECLARE n int; s bigint;
+BEGIN
+  SELECT count(*), COALESCE(sum(total_kes), 0) INTO n, s FROM proforma_invoices
+   WHERE status = 'SENT' AND notes LIKE 'Statement of account as at 18 December 2026%';
+  IF n <> 64 OR s <> 411321760 THEN
+    RAISE EXCEPTION 'Expected 64 statement invoices totalling 411321760 cents, found % totalling % - nothing was changed (an invoice number may already exist on another invoice)', n, s;
+  END IF;
+END $$;
 COMMIT;

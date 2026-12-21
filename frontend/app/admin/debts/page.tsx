@@ -911,12 +911,10 @@ export default function DebtsPage() {
                         className="flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-[#14151a] ring-1 ring-[#e6e8eb] disabled:opacity-60">
                         <RefreshCw size={14} className={debts.isFetching ? "animate-spin" : ""} /> Refresh
                     </button>
-                    {canDelete && (
-                        <button onClick={() => setLoadOpen(true)}
-                            className="flex items-center gap-2 whitespace-nowrap rounded-full bg-[#14151a] px-4 py-2.5 text-sm font-semibold text-white hover:bg-black">
-                            <FileUp size={15} /> Load statements
-                        </button>
-                    )}
+                    <button onClick={() => setLoadOpen(true)}
+                        className="flex items-center gap-2 whitespace-nowrap rounded-full bg-[#14151a] px-4 py-2.5 text-sm font-semibold text-white hover:bg-black">
+                        <FileUp size={15} /> Load statements
+                    </button>
                     <SharePdfButton getPdf={() => debtsApi.pdfBlob()} filename={`printex-debts-${stamp}.pdf`} title="Printex outstanding debts"
                         disabled={debts.isLoading} iconSize={15}
                         className="flex items-center gap-2 rounded-full bg-[#e7f8ee] px-4 py-2.5 text-sm font-semibold text-[#0b6b3a] hover:bg-[#d5f2e1] disabled:opacity-60" />

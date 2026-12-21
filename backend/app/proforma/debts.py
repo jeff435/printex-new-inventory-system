@@ -357,10 +357,7 @@ async def load_statement(body: StatementLoad, db: AsyncSession = Depends(get_db)
     With clear_old, every invoice that is owed right now (sent / accepted) first
     goes back to DRAFT so the page shows only the new records; nothing is deleted.
     All or nothing: if any line is wrong, nothing is changed.
-    Directors and the administrator only."""
-    if current_user.role not in _FULL_VISIBILITY_ROLES:
-        raise ForbiddenError("Only a director or the administrator can load statements")
-
+    Any signed-in staff member (secretary, director, administrator) may do this."""
     rows = []
     seen: set[str] = set()
     for n, ln in enumerate(body.invoices, start=1):

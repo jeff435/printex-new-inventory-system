@@ -1,0 +1,64 @@
+Carton Experts Ltd | 1505 | 2026-10-19 | 112752.00
+Carton Experts Ltd | 1506 | 2026-10-19 | 99760.00
+Carton Experts Ltd | 1508 | 2026-10-26 | 32190.00
+Carton Experts Ltd | 1513 | 2026-10-27 | 34846.40
+Carton Experts Ltd | 1524 | 2026-11-07 | 41122.00
+Carton Experts Ltd | 1525 | 2026-11-10 | 202025.60
+Carton Experts Ltd | 1533 | 2026-11-13 | 41238.00
+Carton Experts Ltd | 1538 | 2026-11-17 | 11924.80
+Carton Experts Ltd | 1540 | 2026-11-18 | 8468.00
+Carton Experts Ltd | 1542 | 2026-11-23 | 184150.00
+Carton Experts Ltd | 1545 | 2026-11-25 | 28420.00
+Carton Experts Ltd | 1573 | 2026-12-16 | 29580.00
+Elite Offset | 1544 | 2026-11-25 | 33640.00
+Elite Offset | 1575 | 2026-12-17 | 55680.00
+Ipress Ltd | 1431 | 2026-08-07 | 398637.40
+Ipress Ltd | 1456 | 2026-09-01 | 58649.60
+Ipress Ltd | 1465 | 2026-09-10 | 98455.00
+Ipress Ltd | 1474 | 2026-09-23 | 35235.00
+Ipress Ltd | 1485 | 2026-10-08 | 60900.00
+Ipress Ltd | 1518 | 2026-11-03 | 107590.00
+Ipress Ltd | 1522 | 2026-11-06 | 73312.00
+Ipress Ltd | 1523 | 2026-11-06 | 136607.40
+Ipress Ltd | 1530 | 2026-11-12 | 38836.80
+Ipress Ltd | 1539 | 2026-11-18 | 20300.00
+Ipress Ltd | 1541 | 2026-11-19 | 34394.00
+Ipress Ltd | 1550 | 2026-11-27 | 49300.00
+Ipress Ltd | 1554 | 2026-12-02 | 32480.00
+Ipress Ltd | 1555 | 2026-12-02 | 17052.00
+Ipress Ltd | 1560 | 2026-12-04 | 11339.00
+Ipress Ltd | 1567 | 2026-12-11 | 38106.00
+Ipress Ltd | 1570 | 2026-12-15 | 5800.00
+Ipress Ltd | 1571 | 2026-12-15 | 87406.00
+Modernlitho Ltd | 1558 | 2026-12-07 | 15103.20
+Modernlitho Ltd | 1564 | 2026-12-10 | 34800.00
+Modernlitho Ltd | 1566 | 2026-12-11 | 122124.80
+Modernlitho Ltd | 1568 | 2026-12-11 | 230550.00
+Modernlitho Ltd | 1577 | 2026-12-18 | 313200.00
+Modernlitho Ltd | 1578 | 2026-12-18 | 17400.00
+Modernlitho Ltd | 159 | 2026-12-18 | 54520.00
+Ramco Printing Works | 1263 | 2026-06-03 | 9628.00
+Ramco Printing Works | 1268 | 2026-06-08 | 9941.20
+Ramco Printing Works | 1280 | 2026-06-22 | 67599.00
+Ramco Printing Works | 1285 | 2026-06-24 | 12528.00
+Ramco Printing Works | 1286 | 2026-06-24 | 4176.00
+Ramco Printing Works | 1297 | 2026-07-06 | 8700.00
+Ramco Printing Works | 1408 | 2026-07-16 | 38918.00
+Ramco Printing Works | 1421 | 2026-07-25 | 17400.00
+Ramco Printing Works | 1466 | 2026-09-12 | 58150.00
+Ramco Printing Works | 1469 | 2026-09-15 | 22620.00
+Ramco Printing Works | 1471 | 2026-09-21 | 5452.00
+Ramco Printing Works | 1481 | 2026-09-29 | 12760.00
+Ramco Printing Works | 1520 | 2026-11-03 | 6844.00
+Ramco Printing Works | 1562 | 2026-12-07 | 12180.00
+Ramco Printing Works | 1574 | 2026-12-16 | 11136.00
+Smart Printers Ltd | 1553 | 2026-11-30 | 115130.00
+Smart Printers Ltd | 1559 | 2026-12-07 | 9744.00
+Smart Printers Ltd | 1565 | 2026-12-11 | 18270.00
+Smart Printers Ltd | 1576 | 2026-12-17 | 249400.00
+Regal Press | 1526 | 2026-11-10 | 5800.00
+Regal Press | 1543 | 2026-11-24 | 44288.80
+Regal Press | 1561 | 2026-12-04 | 84680.00
+Regal Press | 1563 | 2026-12-08 | 34800.00
+Regal Press | 1569 | 2026-12-15 | 116000.00
+Regal Press | 1572 | 2026-12-16 | 129177.60

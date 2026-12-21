@@ -1007,3 +1007,47 @@ html.dark .admin-root a.bg-\[\#14151a\] [class*="text-white/"],
   /* Group headings and "nothing here" messages take the whole row. */
   .admin-root table[data-stack] > tbody > tr:has(> td[colspan]) { grid-column: 1 / -1; }
 }
+
+
+/* ── Load statements (Debts page) ───────────────────────────────────────────
+   One light set and one dark set of colours, no blue. Every text colour sits on a
+   background it was chosen for, so nothing can turn pale-on-pale or dark-on-dark. */
+.stmt-ui {
+  --s-bg: #ffffff; --s-fg: #14151a; --s-mut: #565c68; --s-line: #c9cdd5; --s-soft: #f1f2f5; --s-zone: #f8f9fb;
+  --s-ok: #0b6b3a; --s-bad: #a5200f; --s-badbg: #fdecea; --s-warn: #6b4600; --s-warnbg: #fff3cf;
+  --s-btn: #14151a; --s-btnfg: #ffffff; --s-on: #e8e9ee;
+  color: var(--s-fg);
+}
+html.dark .stmt-ui {
+  --s-bg: #262a36; --s-fg: #f3f4f8; --s-mut: #c0c5d2; --s-line: #707893; --s-soft: #333847; --s-zone: #1f222b;
+  --s-ok: #86efac; --s-bad: #fecaca; --s-badbg: rgba(248,113,113,.18); --s-warn: #fde68a; --s-warnbg: rgba(250,204,21,.16);
+  --s-btn: #f3f4f8; --s-btnfg: #14151a; --s-on: #3c4256;
+}
+.stmt-back { background: rgba(8, 9, 14, .6); }
+.stmt-card { background: var(--s-bg); color: var(--s-fg); border: 1px solid var(--s-line); box-shadow: 0 24px 60px rgba(0,0,0,.35); }
+.stmt-line { border-color: var(--s-line); }
+.stmt-mut { color: var(--s-mut); }
+.stmt-okc { color: var(--s-ok); }
+.stmt-soft { background: var(--s-soft); color: var(--s-fg); }
+.stmt-box { border: 1px solid var(--s-line); }
+.stmt-row { border-bottom: 1px solid var(--s-line); }
+.stmt-num { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 999px;
+  background: var(--s-btn); color: var(--s-btnfg); font-size: 12px; font-weight: 700; flex-shrink: 0; }
+.stmt-drop { border: 2px dashed var(--s-line); background: var(--s-zone); color: var(--s-fg); transition: background .15s, border-color .15s; }
+.stmt-drop.is-over { border-style: solid; border-color: var(--s-fg); background: var(--s-soft); }
+.stmt-btn { border: 1px solid var(--s-line); background: var(--s-bg); color: var(--s-fg); }
+.stmt-btn:hover:not(:disabled) { border-color: var(--s-fg); background: var(--s-soft); }
+.stmt-ghost { background: transparent; color: var(--s-mut); }
+.stmt-ghost:hover:not(:disabled) { background: var(--s-soft); color: var(--s-fg); }
+.stmt-primary { background: var(--s-btn); color: var(--s-btnfg); border: 1px solid var(--s-btn); }
+.stmt-primary:hover:not(:disabled) { filter: brightness(1.12); }
+.stmt-btn:disabled, .stmt-primary:disabled, .stmt-ghost:disabled { opacity: .45; cursor: not-allowed; }
+.stmt-input, html.dark .admin-root .stmt-input { background: var(--s-zone); color: var(--s-fg) !important; border: 1px solid var(--s-line); }
+html.dark .stmt-input { background: var(--s-zone); color: var(--s-fg); border: 1px solid var(--s-line); }
+.stmt-input::placeholder { color: var(--s-mut); opacity: .8; }
+.stmt-warn { background: var(--s-warnbg); color: var(--s-warn); border: 1px solid var(--s-warn); }
+.stmt-bad { background: var(--s-badbg); color: var(--s-bad); border: 1px solid var(--s-bad); }
+.stmt-choice { border: 2px solid var(--s-line); background: var(--s-bg); }
+.stmt-choice.is-on { border-color: var(--s-fg); background: var(--s-on); }
+.stmt-ui input[type="checkbox"] { accent-color: var(--s-fg); }
+.stmt-ui :focus-visible { outline: 2px solid var(--s-fg); outline-offset: 2px; }

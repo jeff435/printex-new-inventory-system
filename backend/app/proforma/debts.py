@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 import uuid
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from openpyxl import Workbook
@@ -33,6 +33,7 @@ from sqlalchemy.orm import selectinload
 from app.auth.models import User
 from app.core.deps import require_secretary
 from app.database import get_db
+from app.proforma import statement_reader
 from app.proforma.models import ProformaInvoice, ProformaInvoiceItem, ProformaStatus
 from app.analytics.demand import summarise_lines
 from app.core.exceptions import ForbiddenError, NotFoundError, ValidationError
@@ -345,6 +346,25 @@ class StatementLine(BaseModel):
 class StatementLoad(BaseModel):
     invoices: list[StatementLine] = Field(min_length=1, max_length=400)
     clear_old: bool = False
+
+
+@router.post("/statement-read")
+async def read_statement(files: list[UploadFile] = File(default=[]), text: str = Form(""), company: str = Form(""),
+                         db: AsyncSession = Depends(get_db), current_user: User = Depends(require_secretary)):
+    """Reads a statement of account (Word, Excel, PDF, WPS, a photo, or pasted text) and returns the
+    invoices found, for the person to check. Saves NOTHING: statement-load below is the only writer.
+    Invoice numbers already in the system come back separately so they are not loaded twice."""
+    if len(files) > statement_reader.MAX_FILES:
+        raise HTTPException(status_code=400, detail=f"Add up to {statement_reader.MAX_FILES} files at a time.")
+    raw = [(f.filename or "file", await f.read(statement_reader.MAX_FILE_BYTES + 1)) for f in files]
+    existing: dict[str, str] = {}
+    for no, name in (await db.execute(select(ProformaInvoice.pi_number, ProformaInvoice.customer_name))).all():
+        if no:
+            existing[no.casefold()] = (name or "").strip()
+    try:
+        return await statement_reader.read_statements(raw, text, company, existing)
+    except statement_reader.ReadError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message)
 
 
 @router.post("/statement-load", status_code=201)

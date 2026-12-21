@@ -312,7 +312,10 @@ export const debtsApi = {
     api.post("/debts/rename-company", { old_name: oldName, new_name: newName }),
   // Delete a wrong proforma invoice of any status (director / administrator).
   deleteInvoice: (id: string) => api.delete(`/debts/invoices/${id}`),
-  // Load invoices from companies' statements of account (director / administrator).
+  // Read a statement (Word, Excel, PDF, WPS, photo or pasted text) and list its invoices. Saves nothing.
+  readStatement: (form: FormData) =>
+    api.post("/debts/statement-read", form, { headers: { "Content-Type": "multipart/form-data" }, timeout: 120_000 }),
+  // Load invoices from companies' statements of account (any staff role).
   loadStatement: (payload: {
     invoices: { customer_name: string; pi_number: string; invoice_date: string; total_kes: number }[];
     clear_old: boolean;

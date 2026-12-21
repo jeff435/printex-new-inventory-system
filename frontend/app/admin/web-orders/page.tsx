@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { BarChart3, Bell, Bike, CalendarDays, ExternalLink, Globe, LayoutDashboard, RefreshCw, ShoppingBag, Tag, Users } from "lucide-react";
+import toast from "react-hot-toast";
+import { BarChart3, Bell, Bike, CalendarDays, Check, Copy, ExternalLink, Globe, LayoutDashboard, RefreshCw, ShoppingBag, Tag, Users } from "lucide-react";
 import type { WebOrder } from "./types";
 import { stage } from "./types";
 import DashboardTab from "./DashboardTab";
@@ -32,6 +33,37 @@ const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
 export default function SalesWebsitePage() {
     const [tab, setTab] = useState<Tab>("dashboard");
     const [alertState, setAlertState] = useState<NotificationPermission | "unsupported">("unsupported");
+    const [copied, setCopied] = useState(false);
+    // Copies the website address to the clipboard. Falls back to a hidden text box where the
+    // browser does not allow the clipboard API (an older browser or a page that is not https).
+    const copyLink = async () => {
+        let ok = false;
+        try {
+            await navigator.clipboard.writeText(SALES_URL);
+            ok = true;
+        } catch {
+            try {
+                const box = document.createElement("textarea");
+                box.value = SALES_URL;
+                box.setAttribute("readonly", "");
+                box.style.position = "fixed";
+                box.style.opacity = "0";
+                document.body.appendChild(box);
+                box.select();
+                ok = document.execCommand("copy");
+                document.body.removeChild(box);
+            } catch {
+                ok = false;
+            }
+        }
+        if (ok) {
+            setCopied(true);
+            toast.success("Website link copied. Paste it anywhere.");
+            setTimeout(() => setCopied(false), 2500);
+        } else {
+            toast.error(`Couldn't copy automatically. Select and copy this: ${SALES_URL}`);
+        }
+    };
     useEffect(() => {
         if (typeof Notification !== "undefined") setAlertState(Notification.permission);
     }, []);
@@ -57,6 +89,9 @@ export default function SalesWebsitePage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <a href={SALES_URL} target="_blank" rel="noopener noreferrer" className="glass-btn text-sm"><ExternalLink size={14} aria-hidden /> Open the website</a>
+                    <button onClick={copyLink} className="glass-btn whitespace-nowrap text-sm" title={`Copy ${SALES_URL} so you can paste it anywhere`} aria-live="polite">
+                        {copied ? <Check size={14} aria-hidden className="text-green-600" /> : <Copy size={14} aria-hidden />} {copied ? "Link copied" : "Copy link"}
+                    </button>
                     {alertState === "default" && (
                         <button onClick={() => Notification.requestPermission().then((p) => setAlertState(p))} className="glass-btn text-sm" title="Show a desktop alert when an order arrives, even while you are on another screen">
                             <Bell size={14} aria-hidden /> Turn on desktop alerts

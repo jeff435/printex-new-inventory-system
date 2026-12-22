@@ -95,13 +95,12 @@ async def _entry_or_404(db: AsyncSession, entry_id: str) -> PayrollEntry:
 
 def _new_line(person: PayrollEmployee, period: str) -> PayrollEntry:
     """A blank month for one person, carrying their standing pay settings."""
-    by_day = bool(person.daily_rate)
     line = PayrollEntry(
         employee_id=person.id, period=period,
         daily_rate=person.daily_rate or 0, hour_rate=person.hour_rate, fare_rate=person.fare_rate,
         ot_rate=OT_RATE if person.ot_rate is None else person.ot_rate,
-        days_worked=0 if by_day else None, sundays=0 if by_day else None, ot_hours=0 if by_day else None,
-        wages=0 if by_day else (person.fixed_wage or 0),
+        days_worked=None, sundays=None, ot_hours=None,   # nothing is worked out until days or hours are typed
+        wages=person.fixed_wage or 0,
         statutory_basic=person.statutory_basic or 0, loan=person.loan or 0, savings=person.savings or 0,
         leave_days=0)
     calculate(line)

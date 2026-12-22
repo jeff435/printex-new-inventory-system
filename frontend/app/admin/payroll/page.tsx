@@ -207,9 +207,12 @@ function SavedList({ payrolls, canEdit, onOpen, onDelete, onNew }: {
 
 const summary = (r: Row) => {
     const parts: string[] = [];
-    if (r.daily_rate) parts.push(r.days_worked ? `${r.days_worked} days × ${exact(r.daily_rate)}` : `Day rate ${exact(r.daily_rate)}, days not filled in`);
-    else if (r.wages) parts.push(`Wage ${exact(r.wages)}`);
-    else parts.push("No day rate or wage yet");
+    if (r.days_worked && r.daily_rate) parts.push(`${r.days_worked} days × ${exact(r.daily_rate)}`);
+    else if (r.wages) parts.push(`Wages ${exact(r.wages)}`);
+    else parts.push("Nothing filled in yet");
+    if (r.ot && !r.sundays && !r.ot_hours) parts.push(`O.T ${exact(r.ot)}`);
+    if (r.et && !r.et_hours) parts.push(`E.T ${exact(r.et)}`);
+    if (r.fare && !r.fare_days) parts.push(`fare ${exact(r.fare)}`);
     if (r.sundays) parts.push(plural(r.sundays, "Sunday"));
     if (r.ot_hours) parts.push(`${r.ot_hours} overtime hrs`);
     if (r.et_hours) parts.push(`${r.et_hours} extra hrs`);

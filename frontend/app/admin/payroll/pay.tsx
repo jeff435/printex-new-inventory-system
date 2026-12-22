@@ -122,7 +122,8 @@ export function workings(r: Row): Partial<Record<Money, string>> {
 
 export const formValues = (row: Row): Values => ({
     ...Object.fromEntries(MONEY.map(([k]) => [k, fromCents(row[k])])),
-    ...Object.fromEntries(QUANTITIES.map((k) => [k, row[k] == null ? "" : String(row[k])])),
+    // A quantity of 0 is shown empty: nothing was entered, so there is no 0 to clear.
+    ...Object.fromEntries(QUANTITIES.map((k) => [k, row[k] == null || row[k] === 0 ? "" : String(row[k])])),
     ...Object.fromEntries(RATES.map((k) => [k, fromCents(row[k])])),
     leave_days: row.leave_days ? String(row.leave_days) : "",
 });

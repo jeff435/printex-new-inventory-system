@@ -9,16 +9,29 @@ import { downloadBlob } from "@/lib/file-export";
 import SharePdfButton from "@/components/admin/SharePdfButton";
 import {
     Field, GREEN, MONEY, NumInput, STATUTORY_KEYS, Sheet, cell, errorText, exact, field, formPayload, formValues, isManual, ksh, mint,
-    monthName, pill, plain, plural, toCents, work, workings, type Money, type Quantity, type Row, type Values,
+    monthName, pill, plain, plural, toCents, work, workings, type Money, type Row, type Values,
 } from "./pay";
 
 const STATUTORY: [Money, string][] = [["housing_levy", "Housing levy 1.5%"], ["nssf", "NSSF 6%"], ["shif", "SHIF 2.75%"], ["paye", "PAYE"]];
 
-/** Quantity x rate = amount, then what comes off. Every box can be typed in, amounts included. */
+/** Which amount each days / hours / rate box belongs to. Typing in one takes that amount back to "worked out". */
+const BELONGS: Record<string, Money> = {
+    days_worked: "wages", daily_rate: "wages", sundays: "ot", ot_hours: "ot", ot_rate: "ot",
+    et_hours: "et", hour_rate: "et", fare_days: "fare", fare_rate: "fare",
+};
+const QTY_KEYS = ["days_worked", "sundays", "ot_hours", "et_hours", "fare_days"];
+
+/**
+ * What they earned: one amount per line, typed straight in. Days, hours and rates are an
+ * optional extra under "Work it out", for people who want the system to do the sum. Every
+ * box can be typed in. What comes off is below it.
+ */
 function PayForm({ values, set, setMany }: { values: Values; set: (k: string, v: string) => void; setMany: (o: Values) => void }) {
     const w = work(values);
     const input = (key: string, label: string, placeholder = "0") => (
-        <NumInput aria-label={label} placeholder={placeholder} value={values[key] ?? ""} onValue={(v) => set(key, v)} className={`${field} min-w-0 !px-2`} />
+        <NumInput aria-label={label} placeholder={placeholder} value={values[key] ?? ""}
+            onValue={(v) => (BELONGS[key] && QTY_KEYS.includes(key) ? setMany({ [key]: v, [`manual_${BELONGS[key]}`]: "" }) : set(key, v))}
+            className={`${field} min-w-0 !px-2`} />
     );
     // Typing over an amount keeps what was typed; the days / hours behind it stop counting for that line.
     const edit = (k: Money, text: string) => {
@@ -32,23 +45,44 @@ function PayForm({ values, set, setMany }: { values: Values; set: (k: string, v:
         <NumInput aria-label={label} placeholder="0" value={w.auto.has(k) ? plain(w.amount[k]) : (values[k] ?? "")}
             onValue={(v) => edit(k, v)} className={`${field} min-w-0 !px-2 text-right font-semibold tabular-nums`} />
     );
-    const again = (k: Money) => isManual(values, k) && (
-        <button type="button" className="ml-2 text-[11px] font-semibold text-[#4ee6b0] underline" onClick={() => setMany({ [`manual_${k}`]: "" })}>
-            typed by hand · work it out again
-        </button>
-    );
-    const line = (title: string, money: Money, qty: Quantity, qtyLabel: string, rate: React.ReactNode) => (
-        <div>
-            <p className="mb-1 text-[11px] text-white/55">{title}{again(money)}</p>
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1.25fr)] items-center gap-1.5">
-                {input(qty, qtyLabel, qtyLabel)}
-                <span className="text-xs text-white/40">×</span>
-                {rate}
-                <span className="text-xs text-white/40">=</span>
-                {amount(money, `${title}: amount`)}
-            </div>
+    const hasWorking = (k: Money) => QTY_KEYS.some((q) => BELONGS[q] === k && (values[q] ?? "") !== "");
+    const [open, setOpen] = useState<Record<string, boolean>>(() => ({ wages: hasWorking("wages"), ot: hasWorking("ot"), et: hasWorking("et"), fare: hasWorking("fare") }));
+    const toggle = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }));
+    const small = "text-[11px] text-white/55";
+    const sub = (label: string, box: React.ReactNode, result?: string) => (
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-end gap-2">
+            <Field label={label}>{box}</Field>
+            <span className="pb-2 text-right text-xs tabular-nums text-white/60">{result}</span>
         </div>
     );
+    // One earning: its amount, an optional way to work it out, and a plain-words note.
+    const earn = (k: Money, title: string, note: string, working: React.ReactNode) => (
+        <div className="rounded-2xl border border-white/10 p-3">
+            <Field label={title}>{amount(k, `${title}: amount`)}</Field>
+            <p className="mt-1 text-[11px] leading-relaxed text-white/45">{note}</p>
+            {working && (
+                <>
+                    <button type="button" aria-expanded={!!open[k]} onClick={() => toggle(k)} className="mt-2 text-[11px] font-semibold text-[#4ee6b0] underline">
+                        {open[k] ? "Hide the working" : "Work it out for me (days or hours × rate)"}
+                    </button>
+                    {open[k] && (
+                        <div className="mt-2 space-y-2 rounded-xl bg-white/[.05] p-2.5">
+                            {working}
+                            {isManual(values, k) && hasWorking(k) && (
+                                <p className="text-[11px] text-[#ffd479]">
+                                    You typed the amount above, so this working is not used.{" "}
+                                    <button type="button" className="font-semibold underline" onClick={() => setMany({ [`manual_${k}`]: "" })}>Use the working instead</button>
+                                </p>
+                            )}
+                        </div>
+                    )}
+                </>
+            )}
+        </div>
+    );
+    const rate = (key: string) => toCents(values[key]);
+    const sundayPay = Math.round(Number(values.sundays || 0) * rate("daily_rate") * 2);
+    const hoursPay = Math.round(Number(values.ot_hours || 0) * rate("ot_rate"));
     const legend = "mb-2 text-xs font-bold text-white/80";
     const [pays, setPays] = useState(() => ["statutory_basic", ...STATUTORY.map(([k]) => k)].some((k) => toCents(values[k]) > 0));
     const choose = (yes: boolean) => {
@@ -61,28 +95,31 @@ function PayForm({ values, set, setMany }: { values: Values; set: (k: string, v:
     };
     return (
         <div className="space-y-3">
-            <fieldset className="space-y-2">
+            <fieldset className="space-y-2.5">
                 <legend className={legend}>What they earned (KSh)</legend>
-                <p className="text-[11px] leading-relaxed text-white/45">Every box can be typed in. Type over an amount to put your own figure.</p>
-                {line("Days worked × day rate", "wages", "days_worked", "Days", input("daily_rate", "Day rate", "Day rate"))}
-                {line("Sundays × day rate × 2, plus overtime hours (O.T)", "ot", "sundays", "Sundays",
-                    <span className="block truncate px-1 text-center text-sm tabular-nums text-white/60">{exact(toCents(values.daily_rate) * 2)}</span>)}
-                <div>
-                    <p className="mb-1 text-[11px] text-white/55">Overtime hours × rate (added to O.T above)</p>
-                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1.25fr)] items-center gap-1.5">
-                        {input("ot_hours", "Overtime hours", "Hours")}
-                        <span className="text-xs text-white/40">×</span>
-                        {input("ot_rate", "Overtime rate", "Rate")}
-                        <span className="text-xs text-white/40">=</span>
-                        <output aria-label="Overtime hours: amount" className="block min-w-0 rounded-xl bg-white/[.06] px-2 py-2 text-right text-sm font-semibold tabular-nums">{exact(Math.round(Number(values.ot_hours || 0) * toCents(values.ot_rate)))}</output>
-                    </div>
-                </div>
-                {line("Extra-time hours × rate (E.T)", "et", "et_hours", "Hours", input("hour_rate", "Hour rate", "Rate"))}
-                {line("Fare days × rate", "fare", "fare_days", "Fare days", input("fare_rate", "Fare rate", "Rate"))}
-                <Field label="Bonus for this month">{input("bonus", "Bonus")}</Field>
+                <p className="text-[11px] leading-relaxed text-white/55">Type the amount for each line, like 30,000 or 3,500. You do not need days or rates. Leave a line empty if it does not apply.</p>
+                {earn("wages", "Wages (basic pay)", "The pay for the month. For example 30,000.", <>
+                    {sub("Days worked", input("days_worked", "Days worked", "Days"), "")}
+                    {sub("Day rate (KSh per day)", input("daily_rate", "Day rate", "Rate"), `= ${exact(Math.round(Number(values.days_worked || 0) * rate("daily_rate")))}`)}
+                </>)}
+                {earn("ot", "Overtime (O.T)", "Sunday work and other overtime are both O.T. They go in this one amount, so type the total here.", <>
+                    <p className={`${small} leading-relaxed`}>Sunday work is paid double the day rate. Other overtime hours are paid at the overtime rate. The two are added together.</p>
+                    {sub("Day rate (KSh per day)", input("daily_rate", "Day rate", "Rate"))}
+                    {sub("Sundays worked", input("sundays", "Sundays worked", "Sundays"), rate("daily_rate") ? `${exact(rate("daily_rate") * 2)} each = ${exact(sundayPay)}` : "Type the day rate first")}
+                    {sub("Other overtime hours", input("ot_hours", "Overtime hours", "Hours"), `${exact(rate("ot_rate"))} an hour = ${exact(hoursPay)}`)}
+                    {sub("Overtime rate (KSh per hour)", input("ot_rate", "Overtime rate", "Rate"))}
+                </>)}
+                {earn("et", "Extra time (E.T)", "Extra hours worked, paid at the hour rate.", <>
+                    {sub("Extra hours", input("et_hours", "Extra hours", "Hours"), "")}
+                    {sub("Hour rate (KSh per hour)", input("hour_rate", "Hour rate", "Rate"), `= ${exact(Math.round(Number(values.et_hours || 0) * rate("hour_rate")))}`)}
+                </>)}
+                {earn("fare", "Fare", "Transport money, for example 400.", <>
+                    {sub("Days fare is paid for", input("fare_days", "Fare days", "Days"), "")}
+                    {sub("Fare rate (KSh per day)", input("fare_rate", "Fare rate", "Rate"), `= ${exact(Math.round(Number(values.fare_days || 0) * rate("fare_rate")))}`)}
+                </>)}
+                {earn("bonus", "Bonus", "A bonus for this month only. It is not carried to the next month.", null)}
                 <p className="flex justify-between border-t border-white/10 pt-2 text-sm font-semibold"><span>Gross</span><span className="tabular-nums">{exact(w.total)}</span></p>
-            </fieldset>
-            <fieldset>
+            </fieldset>            <fieldset>
                 <legend className={legend}>What comes off</legend>
                 <div className="grid grid-cols-3 gap-2">
                     <Field label="Advance">{input("advance", "Advance")}</Field>

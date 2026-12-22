@@ -2,11 +2,13 @@
 Payroll tables (migrations 024 to 026) and the pay calculation. Money in KSh cents.
 
 A pay line follows the business's own pay slip:
-  wages = days worked x day rate          O.T  = Sundays x day rate x 2, plus
-                                                 overtime hours x O.T rate
-  E.T   = extra-time hours x hour rate    fare = fare days x fare rate
-  bonus = an amount typed for the month (not carried to the next month)
-then less advance, loan, savings and the statutory deductions.
+  wages   = days worked x day rate        holiday = holiday days x day rate x 2
+  O.T     = Sundays x day rate x 2, plus overtime hours x day rate / 8 x 1.5
+  E.T     = extra-time lines (company, hours x rate), added together
+  fare    = fare days x fare rate         rural fare = rural days x rural rate
+less advance, loan, savings and the statutory deductions (worked out on the
+taxable pay typed for the person), then plus what is added after them:
+  bonus and spare parts, typed for the month (not taxed, not carried over).
 """
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
@@ -17,18 +19,21 @@ from sqlalchemy.orm import relationship
 
 from app.database import Base
 
-EARNINGS = ("et", "ot", "wages", "fare", "bonus")
+EARNINGS = ("et", "ot", "wages", "holiday", "fare", "rural")   # the pay the taxes are worked out on
+AFTER = ("bonus", "spare")                                      # added after the deductions, never taxed
 DEDUCTIONS = ("housing_levy", "nssf", "shif", "advance", "loan", "savings", "paye")
-MONEY_FIELDS = EARNINGS + DEDUCTIONS
-QUANTITIES = ("days_worked", "sundays", "ot_hours", "et_hours", "fare_days")
-RATES = ("daily_rate", "hour_rate", "ot_rate", "fare_rate", "statutory_basic")
+MONEY_FIELDS = EARNINGS + AFTER + DEDUCTIONS
+QUANTITIES = ("days_worked", "holiday_days", "sundays", "ot_hours", "et_hours", "fare_days", "rural_days")
+RATES = ("daily_rate", "hour_rate", "ot_rate", "fare_rate", "rural_rate", "statutory_basic")
 HOUR_RATE = 15_000   # KSh 150
-OT_RATE = 15_000     # KSh 150 an overtime hour until it is changed
+OT_RATE = 15_000     # KSh 150 (older months only; overtime hours are now paid from the day rate)
 FARE_RATE = 20_000   # KSh 200
+RURAL_RATE = 50_000  # KSh 500
 
 # The business's own column headings, in the order of its pay sheet.
 LABELS = {
-    "et": "E.T", "ot": "O.T", "wages": "Wages", "fare": "Fare", "bonus": "Bonus", "total": "Total",
+    "et": "E.T", "ot": "O.T", "wages": "Wages", "holiday": "Holiday", "fare": "Fare", "rural": "Rural fare",
+    "bonus": "Bonus", "spare": "Spare parts", "total": "Total",
     "housing_levy": "Housing levy", "nssf": "NSSF", "shif": "SHIF", "advance": "Advance",
     "loan": "Loan", "savings": "Savings", "paye": "PAYE", "amount_due": "Amount due",
 }
@@ -73,18 +78,28 @@ def calculate(entry) -> None:
 
     if entry.daily_rate and entry.days_worked is not None:
         entry.wages = times(entry.days_worked, entry.daily_rate)
-    # O.T is the Sunday pay plus the overtime hours. With neither filled in, it stays as typed.
+    # A day worked on a holiday is paid double the day rate.
+    if entry.daily_rate and entry.holiday_days is not None:
+        entry.holiday = times(entry.holiday_days, entry.daily_rate * 2)
+    # O.T is the Sunday pay (double the day rate) plus the overtime hours, each paid at
+    # day rate / 8 x 1.5. With neither filled in, it stays as typed.
     ot = []
     if entry.daily_rate and entry.sundays is not None:
         ot.append(times(entry.sundays, entry.daily_rate * 2))
-    if entry.ot_hours is not None:
-        ot.append(times(entry.ot_hours, OT_RATE if entry.ot_rate is None else entry.ot_rate))
+    if entry.daily_rate and entry.ot_hours is not None:
+        ot.append(_cents(Decimal(str(entry.ot_hours)) * Decimal(entry.daily_rate) * Decimal("1.5") / Decimal(8)))
     if ot:
         entry.ot = sum(ot)
+    # E.T: one line per company (hours x rate), plus any older single hours figure.
+    et = [times(line.get("hours") or 0, line.get("rate") or 0) for line in (entry.et_lines or [])]
     if entry.et_hours is not None:
-        entry.et = times(entry.et_hours, entry.hour_rate)
+        et.append(times(entry.et_hours, entry.hour_rate))
+    if et:
+        entry.et = sum(et)
     if entry.fare_days is not None:
         entry.fare = times(entry.fare_days, entry.fare_rate)
+    if entry.rural_days is not None:
+        entry.rural = times(entry.rural_days, entry.rural_rate)
     if entry.statutory_basic:
         for field, value in statutory(entry.statutory_basic).items():
             setattr(entry, field, value)
@@ -111,6 +126,7 @@ class PayrollEmployee(Base):
     daily_rate = _money()
     hour_rate = Column(BigInteger, nullable=False, default=HOUR_RATE, server_default=str(HOUR_RATE))
     fare_rate = Column(BigInteger, nullable=False, default=FARE_RATE, server_default=str(FARE_RATE))
+    rural_rate = Column(BigInteger, nullable=False, default=RURAL_RATE, server_default=str(RURAL_RATE))
     ot_rate = Column(BigInteger, nullable=False, default=OT_RATE, server_default=str(OT_RATE))
     fixed_wage = _money()
     statutory_basic = _money()
@@ -142,7 +158,10 @@ class PayrollEntry(Base):
     ot = _money()
     wages = _money()
     fare = _money()
+    holiday = _money()
+    rural = _money()
     bonus = _money()
+    spare = _money()
     housing_levy = _money()
     nssf = _money()
     shif = _money()
@@ -159,6 +178,11 @@ class PayrollEntry(Base):
     hour_rate = Column(BigInteger, nullable=False, default=HOUR_RATE, server_default=str(HOUR_RATE))
     fare_days = Column(Numeric(5, 2), nullable=True)
     fare_rate = Column(BigInteger, nullable=False, default=FARE_RATE, server_default=str(FARE_RATE))
+    holiday_days = Column(Numeric(5, 2), nullable=True)
+    rural_days = Column(Numeric(5, 2), nullable=True)
+    rural_rate = Column(BigInteger, nullable=False, default=RURAL_RATE, server_default=str(RURAL_RATE))
+    # E.T for other companies, one line each: [{"company": "Smart", "hours": 20, "rate": 38000}] (migration 037).
+    et_lines = Column(JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb"))
     statutory_basic = _money()
     paid_on = Column(Date, nullable=True)
     note = Column(String(300), nullable=True)
@@ -171,17 +195,21 @@ class PayrollEntry(Base):
 
 def figures(entry: PayrollEntry) -> dict:
     """Every amount in cents and the inputs behind it, plus what the sheet
-    derives: total = earnings; amount due = total less all deductions, to the
-    whole shilling. Someone with no pay this month is due nothing (not a
-    negative amount), which is how the business's sheet shows it."""
+    derives: total = earnings; amount due = total less all deductions, plus what is
+    added after them (bonus, spare parts), to the whole shilling. Someone with no
+    pay this month is due nothing (not a negative amount), which is how the
+    business's sheet shows it."""
     out = {f: int(getattr(entry, f) or 0) for f in MONEY_FIELDS + RATES}
     for f in QUANTITIES:
         value = getattr(entry, f)
         out[f] = None if value is None else float(value)
+    out["et_lines"] = [{"company": str(x.get("company") or ""), "hours": float(x.get("hours") or 0),
+                        "rate": int(x.get("rate") or 0)} for x in (entry.et_lines or [])]
     out["leave_days"] = float(entry.leave_days or 0)
     out["total"] = sum(out[f] for f in EARNINGS)
+    out["after"] = sum(out[f] for f in AFTER)
     out["deductions"] = sum(out[f] for f in DEDUCTIONS)
-    net = out["total"] - out["deductions"]
+    net = out["total"] - out["deductions"] + out["after"]
     shillings = (abs(net) + 50) // 100          # half a shilling rounds up
-    out["amount_due"] = 0 if out["total"] == 0 else (shillings if net >= 0 else -shillings) * 100
+    out["amount_due"] = 0 if out["total"] + out["after"] == 0 else (shillings if net >= 0 else -shillings) * 100
     return out

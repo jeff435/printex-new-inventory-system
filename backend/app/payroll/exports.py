@@ -12,13 +12,13 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import CondPageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from app.payroll.models import (DEDUCTIONS, EARNINGS, LABELS, NSSF_CEILING, PAYE_BANDS, PAYE_RELIEF,
+from app.payroll.models import (AFTER, DEDUCTIONS, EARNINGS, LABELS, NSSF_CEILING, PAYE_BANDS, PAYE_RELIEF,
                                 SHIF_MINIMUM)
 
 INK = colors.HexColor("#14151a")
 GRID = colors.HexColor("#d0d3d8")
 SOFT = colors.HexColor("#f5f6f8")
-COLUMNS = EARNINGS + ("total",) + DEDUCTIONS + ("amount_due",)
+COLUMNS = EARNINGS + ("total",) + DEDUCTIONS + AFTER + ("amount_due",)
 
 
 DRAFT = "DRAFT - not yet finalised"
@@ -46,22 +46,36 @@ def _n(cents: int, dash: bool = True) -> str:
     return f"{cents / 100:,.0f}" if cents % 100 == 0 else f"{cents / 100:,.2f}"
 
 
+def _et_detail(row: dict) -> str:
+    """Each E.T line as written on the sheet: company, hours x rate."""
+    parts = [f"{(x['company'] + ' ') if x['company'] else ''}{x['hours']:g} hrs × {_n(x['rate'], dash=False)}"
+             for x in row.get("et_lines") or []]
+    if row.get("et_hours") is not None:
+        parts.append(f"{row['et_hours']:g} hrs × {_n(row['hour_rate'], dash=False)}")
+    return " + ".join(parts)
+
+
 def _working(row: dict) -> dict:
     """The sum behind each worked-out amount, written as on the pay slip."""
     out = {}
     if row["daily_rate"] and row["days_worked"] is not None:
         out["wages"] = f"{row['days_worked']:g} days × {_n(row['daily_rate'], dash=False)}"
+    if row["daily_rate"] and row["holiday_days"] is not None:
+        out["holiday"] = f"{row['holiday_days']:g} days × {_n(row['daily_rate'], dash=False)} × 2"
     ot = []
     if row["daily_rate"] and row["sundays"] is not None:
         ot.append(f"{row['sundays']:g} Sun × {_n(row['daily_rate'], dash=False)} × 2")
-    if row["ot_hours"] is not None:
-        ot.append(f"{row['ot_hours']:g} hrs × {_n(row['ot_rate'], dash=False)}")
+    if row["daily_rate"] and row["ot_hours"] is not None:
+        ot.append(f"{row['ot_hours']:g} hrs × {_n(row['daily_rate'], dash=False)} ÷ 8 × 1.5")
     if ot:
         out["ot"] = " + ".join(ot)
-    if row["et_hours"] is not None:
-        out["et"] = f"{row['et_hours']:g} hrs × {_n(row['hour_rate'], dash=False)}"
+    et = _et_detail(row)
+    if et:
+        out["et"] = et
     if row["fare_days"] is not None:
         out["fare"] = f"{row['fare_days']:g} days × {_n(row['fare_rate'], dash=False)}"
+    if row["rural_days"] is not None:
+        out["rural"] = f"{row['rural_days']:g} days × {_n(row['rural_rate'], dash=False)}"
     if row["statutory_basic"]:
         basic = _n(row["statutory_basic"])
         out.update(housing_levy=f"1.5% of {basic}", nssf=f"6% of {basic}", shif=f"2.75% of {basic}",
@@ -101,7 +115,7 @@ def render_payroll_pdf(rows: list[dict], totals: dict, period: str, draft: bool 
     data.append([Paragraph("TOTAL", bold), Paragraph("", cell),
                  Paragraph(f"{totals['leave_days']:g}" if totals["leave_days"] else "-", bold_n)]
                 + [Paragraph(_n(totals[c]), bold_n) for c in COLUMNS])
-    widths = [30, 20, 13] + [19] * len(EARNINGS) + [19] + [16] * len(DEDUCTIONS) + [20]
+    widths = [30, 20, 13] + [19] * len(EARNINGS) + [19] + [16] * len(DEDUCTIONS) + [19] * len(AFTER) + [20]
     scale = (doc.width / mm) / sum(widths)
     table = Table(data, colWidths=[w * scale * mm for w in widths], repeatRows=1)
     table.setStyle(TableStyle([
@@ -174,6 +188,7 @@ def render_payslip_pdf(row: dict, period: str, draft: bool = False, hours: dict 
           if hours else []),
         Spacer(1, 8), block("Earnings", EARNINGS, "Total", row["total"]),
         Spacer(1, 6), block("Deductions", DEDUCTIONS, "Total deductions", row["deductions"]),
+        Spacer(1, 6), block("Added after the deductions", AFTER, "Total added", row["after"]),
         Spacer(1, 8), due,
     ])
     return buf.getvalue()
@@ -192,14 +207,15 @@ def render_payroll_excel(rows: list[dict], period: str, draft: bool = False, hou
     """The business's sheet with the inputs behind it and live formulas, so
     changing the days or a rate in Excel works the pay out again."""
     layout = (("name", "NAME"), ("phone", "Phone No"), ("leave_days", "Leave days"), ("days_worked", "Days"), ("daily_rate", "Day rate"),
-              ("sundays", "Sundays"), ("ot_hours", "O.T hours"), ("ot_rate", "O.T rate"), ("et_hours", "E.T hours"), ("hour_rate", "Hour rate"),
-              ("fare_days", "Fare days"), ("fare_rate", "Fare rate"), *((c, LABELS[c]) for c in EARNINGS),
-              ("total", LABELS["total"]), ("statutory_basic", "Statutory basic"),
-              *((c, LABELS[c]) for c in DEDUCTIONS), ("amount_due", LABELS["amount_due"]))
+              ("holiday_days", "Holiday days"), ("sundays", "Sundays"), ("ot_hours", "O.T hours"), ("et_detail", "E.T lines"),
+              ("fare_days", "Fare days"), ("fare_rate", "Fare rate"), ("rural_days", "Rural days"), ("rural_rate", "Rural rate"),
+              *((c, LABELS[c]) for c in EARNINGS),
+              ("total", LABELS["total"]), ("statutory_basic", "Taxable pay"),
+              *((c, LABELS[c]) for c in DEDUCTIONS), *((c, LABELS[c]) for c in AFTER), ("amount_due", LABELS["amount_due"]))
     keys = [k for k, _ in layout]
     col = {k: get_column_letter(i) for i, k in enumerate(keys, start=1)}
-    money = set(EARNINGS + DEDUCTIONS) | {"daily_rate", "hour_rate", "ot_rate", "fare_rate", "statutory_basic",
-                                          "total", "amount_due"}
+    money = set(EARNINGS + AFTER + DEDUCTIONS) | {"daily_rate", "fare_rate", "rural_rate", "statutory_basic",
+                                                  "total", "amount_due"}
     wb = Workbook()
     ws = wb.active
     ws.title = month_label(period)[:31]
@@ -210,24 +226,28 @@ def render_payroll_excel(rows: list[dict], period: str, draft: bool = False, hou
     for i, r in enumerate(rows):
         n = first + i
         at = {k: f"{col[k]}{n}" for k in keys}
+        r = {**r, "et_detail": _et_detail(r)}
         line = {k: (r[k] / 100 if k in money else r[k]) for k in keys if k not in ("total", "amount_due")}
         line["phone"] = r["phone"] or ""
         line["total"] = f"=SUM({at[EARNINGS[0]]}:{at[EARNINGS[-1]]})"
-        line["amount_due"] = (f"=IF({at['total']}=0,0,ROUND({at['total']}"
-                              f"-SUM({at[DEDUCTIONS[0]]}:{at[DEDUCTIONS[-1]]}),0))")
+        added = f"SUM({at[AFTER[0]]}:{at[AFTER[-1]]})"
+        line["amount_due"] = (f"=IF({at['total']}+{added}=0,0,ROUND({at['total']}"
+                              f"-SUM({at[DEDUCTIONS[0]]}:{at[DEDUCTIONS[-1]]})+{added},0))")
         if r["daily_rate"] and r["days_worked"] is not None:
             line["wages"] = f"={at['days_worked']}*{at['daily_rate']}"
+        if r["daily_rate"] and r["holiday_days"] is not None:
+            line["holiday"] = f"={at['holiday_days']}*{at['daily_rate']}*2"
         ot = []
         if r["daily_rate"] and r["sundays"] is not None:
             ot.append(f"{at['sundays']}*{at['daily_rate']}*2")
-        if r["ot_hours"] is not None:
-            ot.append(f"{at['ot_hours']}*{at['ot_rate']}")
+        if r["daily_rate"] and r["ot_hours"] is not None:
+            ot.append(f"{at['ot_hours']}*{at['daily_rate']}/8*1.5")
         if ot:
             line["ot"] = "=" + "+".join(ot)
-        if r["et_hours"] is not None:
-            line["et"] = f"={at['et_hours']}*{at['hour_rate']}"
         if r["fare_days"] is not None:
             line["fare"] = f"={at['fare_days']}*{at['fare_rate']}"
+        if r["rural_days"] is not None:
+            line["rural"] = f"={at['rural_days']}*{at['rural_rate']}"
         if r["statutory_basic"]:
             basic = at["statutory_basic"]
             line["housing_levy"] = f"=ROUND({basic}*0.015,2)"
@@ -238,7 +258,7 @@ def render_payroll_excel(rows: list[dict], period: str, draft: bool = False, hou
         # Names and numbers are text even if they begin with "=" or "+".
         ws.cell(row=n, column=1).data_type = ws.cell(row=n, column=2).data_type = "s"
     last = first + len(rows) - 1
-    summed = set(EARNINGS + DEDUCTIONS) | {"total", "amount_due", "leave_days"}
+    summed = set(EARNINGS + AFTER + DEDUCTIONS) | {"total", "amount_due", "leave_days"}
     ws.append(["TOTAL" if k == "name" else (f"=SUM({col[k]}{first}:{col[k]}{last})" if k in summed else None)
                for k in keys])
     side = Side(style="thin", color="BFBFBF")

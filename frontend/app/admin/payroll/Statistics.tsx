@@ -366,7 +366,7 @@ function YearStatistics({ payrolls, canEdit, onOpen, onCreate }: Common) {
 
 /** One month: how far it is filled in, who gets what, and who was away. */
 export function MonthStatistics({ saved, rows, onOpen }: { saved: Saved; rows: Row[]; onOpen: (entryId: string) => void }) {
-    const filled = rows.filter((r) => r.total > 0).length;
+    const filled = rows.filter((r) => r.total + r.after > 0).length;
     const share = rows.length ? filled / rows.length : 0;
     const pay = [...rows].sort((a, b) => b.amount_due - a.amount_due);
     const maxPay = Math.max(1, ...pay.map((r) => r.amount_due));

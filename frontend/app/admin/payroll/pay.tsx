@@ -2,24 +2,29 @@
 /**
  * What the payroll screens share: types, the pay sums and small pieces of UI.
  *
- * Pay follows the business's own pay slip: days x day rate, O.T (Sundays x day
- * rate x 2, plus any overtime hours x O.T rate), extra-time hours x 150, fare days x 200, less advance, loan, savings and
- * the statutory deductions on a basic figure. The same sums are in
+ * Pay follows the business's own pay slip: days x day rate, holiday days x day rate x 2,
+ * O.T (Sundays x day rate x 2, plus overtime hours x day rate / 8 x 1.5), extra-time lines
+ * (company, hours x rate), fare days x fare rate, rural fare days x rural rate; less advance,
+ * loan, savings and the statutory deductions on the taxable pay; then plus the bonus and spare
+ * parts, which are added after the deductions and never taxed. The same sums are in
  * backend/app/payroll/models.py, which has the final word on what is saved.
  */
 import { useEffect } from "react";
 import { X } from "lucide-react";
 
-export type Money = "et" | "ot" | "wages" | "fare" | "bonus" | "housing_levy" | "nssf" | "shif" | "advance" | "loan" | "savings" | "paye";
-export type Quantity = "days_worked" | "sundays" | "ot_hours" | "et_hours" | "fare_days";
-export type Rate = "daily_rate" | "hour_rate" | "ot_rate" | "fare_rate" | "statutory_basic";
-export type Totals = Record<Money | "total" | "deductions" | "amount_due" | "leave_days", number>;
+export type Money = "et" | "ot" | "wages" | "holiday" | "fare" | "rural" | "bonus" | "spare" | "housing_levy" | "nssf" | "shif" | "advance" | "loan" | "savings" | "paye";
+export type Quantity = "days_worked" | "holiday_days" | "sundays" | "ot_hours" | "et_hours" | "fare_days" | "rural_days";
+export type Rate = "daily_rate" | "hour_rate" | "ot_rate" | "fare_rate" | "rural_rate" | "statutory_basic";
+export type Totals = Record<Money | "total" | "after" | "deductions" | "amount_due" | "leave_days", number>;
+/** Extra time done for one company. Rate is cents an hour. */
+export type EtLine = { company: string; hours: number; rate: number };
 /** One day on the timesheet: m is P, L or A; times are "HH:MM"; w is the work done; h is extra hours typed without times. */
 export type DayCell = { m?: string; in?: string; out?: string; w?: string; h?: number };
 export type Row = Totals & Record<Rate, number> & Record<Quantity, number | null> & {
     entry_id: string; employee_id: string; period: string; name: string; phone: string | null;
     paid_on: string | null; note: string | null;
     timesheet: Record<string, DayCell>;
+    et_lines: EtLine[];
 };
 export type Saved = {
     period: string; status: "draft" | "final"; finalised_by: string | null; finalised_at: string | null;
@@ -29,14 +34,17 @@ export type Saved = {
 };
 export type Payroll = { payrolls: Saved[]; current: Saved | null; rows: Row[]; totals: Totals };
 
-export const EARNINGS: [Money, string][] = [["et", "E.T"], ["ot", "O.T"], ["wages", "Wages"], ["fare", "Fare"], ["bonus", "Bonus"]];
+export const EARNINGS: [Money, string][] = [["et", "E.T"], ["ot", "O.T"], ["wages", "Wages"], ["holiday", "Holiday"], ["fare", "Fare"], ["rural", "Rural fare"]];
+/** Added after the deductions: never taxed, not carried to the next month. */
+export const AFTER: [Money, string][] = [["bonus", "Bonus"], ["spare", "Spare parts"]];
 export const DEDUCTIONS: [Money, string][] = [
     ["housing_levy", "Housing levy"], ["nssf", "NSSF"], ["shif", "SHIF"],
     ["advance", "Advance"], ["loan", "Loan"], ["savings", "Savings"], ["paye", "PAYE"],
 ];
-export const MONEY = [...EARNINGS, ...DEDUCTIONS];
-const QUANTITIES: Quantity[] = ["days_worked", "sundays", "ot_hours", "et_hours", "fare_days"];
-const RATES: Rate[] = ["daily_rate", "hour_rate", "ot_rate", "fare_rate", "statutory_basic"];
+export const MONEY = [...EARNINGS, ...AFTER, ...DEDUCTIONS];
+// et_hours is not a form field any more: extra time is typed as lines (see EtLine).
+const QUANTITIES: Quantity[] = ["days_worked", "holiday_days", "sundays", "ot_hours", "fare_days", "rural_days"];
+const RATES: Rate[] = ["daily_rate", "hour_rate", "ot_rate", "fare_rate", "rural_rate", "statutory_basic"];
 
 // Amounts arrive in cents.
 export const exact = (cents: number) => (cents / 100).toLocaleString("en-KE", { maximumFractionDigits: 2 });
@@ -69,6 +77,11 @@ function statutory(basic: number) {
 }
 
 export type Values = Record<string, string>;
+/** E.T lines live in the form values as JSON text: [{company, hours, rate}] with hours and rate as typed. */
+export type EtDraft = { company: string; hours: string; rate: string };
+export function etLines(v: Values): EtDraft[] {
+    try { const list = JSON.parse(v.et_lines || "[]"); return Array.isArray(list) ? list : []; } catch { return []; }
+}
 const quantity = (text?: string) => (text === undefined || text === "" ? null : Number(text));
 
 /**
@@ -87,32 +100,43 @@ export function work(v: Values) {
     const put = (k: Money, cents: number) => { amount[k] = Math.round(cents); auto.add(k); };
     const rate = toCents(v.daily_rate);
     const days = quantity(v.days_worked), sundays = quantity(v.sundays), overtime = quantity(v.ot_hours);
-    const hours = quantity(v.et_hours), fares = quantity(v.fare_days);
+    const fares = quantity(v.fare_days), holidays = quantity(v.holiday_days), rural = quantity(v.rural_days);
     if (rate && days !== null && !isManual(v, "wages")) put("wages", days * rate);
-    // O.T is the Sunday pay plus the overtime hours; with neither filled in it is typed.
+    // A holiday worked is paid double the day rate.
+    if (rate && holidays !== null && !isManual(v, "holiday")) put("holiday", holidays * rate * 2);
+    // O.T is the Sunday pay (double the day rate) plus the overtime hours, each paid at day rate / 8 x 1.5;
+    // with neither filled in it is typed.
     const ot: number[] = [];
     if (rate && sundays !== null) ot.push(Math.round(sundays * rate * 2));
-    if (overtime !== null) ot.push(Math.round(overtime * toCents(v.ot_rate)));
+    if (rate && overtime !== null) ot.push(Math.round((overtime * rate * 1.5) / 8));
     if (ot.length && !isManual(v, "ot")) put("ot", ot.reduce((n, c) => n + c, 0));
-    if (hours !== null && !isManual(v, "et")) put("et", hours * toCents(v.hour_rate));
+    // E.T is one line per company, added together.
+    const lines = etLines(v).filter((l) => l.hours !== "");
+    if (lines.length && !isManual(v, "et")) put("et", lines.reduce((n, l) => n + Math.round(Number(l.hours) * toCents(l.rate)), 0));
     if (fares !== null && !isManual(v, "fare")) put("fare", fares * toCents(v.fare_rate));
+    if (rural !== null && !isManual(v, "rural")) put("rural", rural * toCents(v.rural_rate));
     const basic = toCents(v.statutory_basic);
     if (basic && !STATUTORY_KEYS.some((k) => isManual(v, k))) Object.entries(statutory(basic)).forEach(([k, c]) => put(k as Money, c));
     const total = EARNINGS.reduce((s, [k]) => s + amount[k], 0);
     const less = DEDUCTIONS.reduce((s, [k]) => s + amount[k], 0);
-    return { amount, auto, total, less, due: total ? Math.round((total - less) / 100) * 100 : 0 };
+    const after = AFTER.reduce((s, [k]) => s + amount[k], 0);
+    return { amount, auto, total, less, after, due: total + after ? Math.round((total - less + after) / 100) * 100 : 0 };
 }
 
 /** The same sums written out, as on the pay slip. */
 export function workings(r: Row): Partial<Record<Money, string>> {
     const out: Partial<Record<Money, string>> = {};
     if (r.daily_rate && r.days_worked !== null) out.wages = `${r.days_worked} days × ${exact(r.daily_rate)}`;
+    if (r.daily_rate && r.holiday_days !== null) out.holiday = `${r.holiday_days} days × ${exact(r.daily_rate)} × 2`;
     const ot: string[] = [];
     if (r.daily_rate && r.sundays !== null) ot.push(`${r.sundays} Sun × ${exact(r.daily_rate)} × 2`);
-    if (r.ot_hours !== null) ot.push(`${r.ot_hours} hrs × ${exact(r.ot_rate)}`);
+    if (r.daily_rate && r.ot_hours !== null) ot.push(`${r.ot_hours} hrs × ${exact(r.daily_rate)} ÷ 8 × 1.5`);
     if (ot.length) out.ot = ot.join(" + ");
-    if (r.et_hours !== null) out.et = `${r.et_hours} hrs × ${exact(r.hour_rate)}`;
+    const et = (r.et_lines ?? []).map((l) => `${l.company ? `${l.company} ` : ""}${l.hours} hrs × ${exact(l.rate)}`);
+    if (r.et_hours !== null) et.push(`${r.et_hours} hrs × ${exact(r.hour_rate)}`);
+    if (et.length) out.et = et.join(" + ");
     if (r.fare_days !== null) out.fare = `${r.fare_days} days × ${exact(r.fare_rate)}`;
+    if (r.rural_days !== null) out.rural = `${r.rural_days} days × ${exact(r.rural_rate)}`;
     if (r.statutory_basic) {
         const basic = exact(r.statutory_basic);
         Object.assign(out, { housing_levy: `1.5% of ${basic}`, nssf: `6% of ${basic}`, shif: `2.75% of ${basic}`, paye: `on ${basic}, less 2,400 relief` });
@@ -126,6 +150,10 @@ export const formValues = (row: Row): Values => ({
     ...Object.fromEntries(QUANTITIES.map((k) => [k, row[k] == null || row[k] === 0 ? "" : String(row[k])])),
     ...Object.fromEntries(RATES.map((k) => [k, fromCents(row[k])])),
     leave_days: row.leave_days ? String(row.leave_days) : "",
+    // Extra time as lines. An older single hours figure becomes the first line, so nothing is lost.
+    et_lines: JSON.stringify(
+        (row.et_lines ?? []).map((l): EtDraft => ({ company: l.company, hours: String(l.hours), rate: fromCents(l.rate) }))
+            .concat(row.et_hours ? [{ company: "", hours: String(row.et_hours), rate: fromCents(row.hour_rate) }] : [])),
 });
 
 export function formPayload(v: Values) {
@@ -134,10 +162,14 @@ export function formPayload(v: Values) {
     // Typed-over amounts: drop the quantities behind them so the server keeps what was typed.
     if (isManual(v, "wages")) qty.days_worked = null;
     if (isManual(v, "ot")) { qty.sundays = null; qty.ot_hours = null; }
-    if (isManual(v, "et")) qty.et_hours = null;
+    if (isManual(v, "holiday")) qty.holiday_days = null;
     if (isManual(v, "fare")) qty.fare_days = null;
+    if (isManual(v, "rural")) qty.rural_days = null;
     if (STATUTORY_KEYS.some((k) => isManual(v, k))) rates.statutory_basic = 0;
-    return { ...work(v).amount, ...qty, ...rates, leave_days: Number(v.leave_days || 0) };
+    // Extra time goes as lines; the older single hours figure is folded into them.
+    const lines = isManual(v, "et") ? [] : etLines(v).filter((l) => l.hours !== "")
+        .map((l) => ({ company: l.company.trim(), hours: Number(l.hours), rate: toCents(l.rate) }));
+    return { ...work(v).amount, ...qty, ...rates, et_hours: null, et_lines: lines, leave_days: Number(v.leave_days || 0) };
 }
 
 /**

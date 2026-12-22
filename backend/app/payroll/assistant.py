@@ -214,7 +214,7 @@ SCHEMAS = [
            "days_worked": _number("Ordinary days worked."),
            "sundays": _number("Number of Sundays worked, e.g. '1 Sunday' -> 1. Sundays are paid double the day rate, as O.T."),
            "overtime_hours": _number("Other overtime hours, e.g. '6 overtime hours' -> 6. Paid at the person's O.T rate, added to O.T."),
-           "overtime_rate": _number("Pay per overtime hour (O.T rate)."),
+           "overtime_rate": _number("No longer used: overtime hours are paid at the day rate / 8 x 1.5."),
            "extra_hours": _number("Extra-time (E.T) hours, paid at the hour rate."),
            "fare_days": _number("Days that fare is paid for."),
            "leave_days": _number("Days on leave."),

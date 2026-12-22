@@ -17,15 +17,15 @@ from app.auth.models import User
 from app.core.deps import require_secretary
 from app.database import get_db
 from app.payroll import exports, ledger, timesheet
-from app.payroll.models import (FARE_RATE, HOUR_RATE, MONEY_FIELDS, OT_RATE, QUANTITIES, RATES, PayrollEmployee,
-                                PayrollEntry, PayrollRun, calculate, figures)
+from app.payroll.models import (FARE_RATE, HOUR_RATE, MONEY_FIELDS, OT_RATE, QUANTITIES, RATES, RURAL_RATE,
+                                PayrollEmployee, PayrollEntry, PayrollRun, calculate, figures)
 
 router = APIRouter(prefix="/payroll", tags=["Payroll"])
 
 PERIOD = r"^20\d{2}-(0[1-9]|1[0-2])$"
 STATUS = r"^(active|left)$"
 MAX_CENTS = 10_000_000_000  # KSh 100 million: anything above is a typing mistake
-SUMMED = MONEY_FIELDS + ("total", "deductions", "amount_due", "leave_days")
+SUMMED = MONEY_FIELDS + ("total", "after", "deductions", "amount_due", "leave_days")
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -55,20 +55,21 @@ def _summary(run: PayrollRun, rows: list[dict]) -> dict:
     t = _totals(rows)
     # Where gross pay went, counting only people with pay, so the parts add up.
     # Statutory is the remainder, which keeps them exact to the shilling.
-    paid = [r for r in rows if r["total"] > 0]
+    paid = [r for r in rows if r["total"] + r["after"] > 0]
+    gross = t["total"] + t["after"]
     advance = sum(r["advance"] + r["loan"] for r in paid)
     savings = sum(r["savings"] for r in paid)
     return {
         "period": run.period, "status": run.status, "finalised_by": run.finalised_by,
         "finalised_at": run.finalised_at.isoformat() if run.finalised_at else None,
-        "people": len(rows), "gross": t["total"], "net": t["amount_due"],
-        "deducted": t["total"] - t["amount_due"],
+        "people": len(rows), "gross": gross, "net": t["amount_due"],
+        "deducted": gross - t["amount_due"],
         "advance": advance, "savings": savings,
-        "statutory": t["total"] - t["amount_due"] - advance - savings,
+        "statutory": gross - t["amount_due"] - advance - savings,
         "created_at": run.created_at.isoformat() if run.created_at else None,
         "day_hours": float(run.day_hours), "break_hours": float(run.break_hours),
         "on_leave": sum(1 for r in rows if r["leave_days"] > 0), "leave_days": t["leave_days"],
-        "unpaid": sum(1 for r in rows if r["total"] > 0 and not r["paid_on"]),
+        "unpaid": sum(1 for r in rows if r["total"] + r["after"] > 0 and not r["paid_on"]),
     }
 
 
@@ -98,8 +99,9 @@ def _new_line(person: PayrollEmployee, period: str) -> PayrollEntry:
     line = PayrollEntry(
         employee_id=person.id, period=period,
         daily_rate=person.daily_rate or 0, hour_rate=person.hour_rate, fare_rate=person.fare_rate,
+        rural_rate=RURAL_RATE if person.rural_rate is None else person.rural_rate,
         ot_rate=OT_RATE if person.ot_rate is None else person.ot_rate,
-        days_worked=None, sundays=None, ot_hours=None,   # nothing is worked out until days or hours are typed
+        days_worked=None, sundays=None, ot_hours=None, holiday_days=None, rural_days=None, et_lines=[],   # nothing is worked out until days or hours are typed
         wages=person.fixed_wage or 0,
         statutory_basic=person.statutory_basic or 0, loan=person.loan or 0, savings=person.savings or 0,
         leave_days=0)
@@ -118,6 +120,7 @@ async def _remember(db: AsyncSession, e: PayrollEntry, person: PayrollEmployee) 
     person.hour_rate = HOUR_RATE if e.hour_rate is None else e.hour_rate
     person.fare_rate = FARE_RATE if e.fare_rate is None else e.fare_rate
     person.ot_rate = OT_RATE if e.ot_rate is None else e.ot_rate
+    person.rural_rate = RURAL_RATE if e.rural_rate is None else e.rural_rate
     person.fixed_wage = 0 if e.daily_rate else (e.wages or 0)
     person.statutory_basic = e.statutory_basic or 0
     person.savings = e.savings or 0
@@ -220,7 +223,7 @@ async def mark_all_paid(period: str, db: AsyncSession = Depends(get_db), _: User
     run = await _run(db, period)
     if run.status != "final":
         raise HTTPException(status_code=409, detail="Finalise the payroll before marking people as paid.")
-    ids = [e.id for e in await _entries(db, period) if figures(e)["total"] > 0 and not e.paid_on]
+    ids = [e.id for e in await _entries(db, period) if (figures(e)["total"] + figures(e)["after"]) > 0 and not e.paid_on]
     if ids:
         await db.execute(update(PayrollEntry).where(PayrollEntry.id.in_(ids)).values(paid_on=date.today()))
         await db.commit()
@@ -414,12 +417,22 @@ async def ledger_excel(kind: str = Query(..., pattern=KIND), employee_id: Option
     return await _ledger_file(db, kind, employee_id, False)
 
 
+class EtLine(BaseModel):
+    """Extra time done for one company: hours x rate (cents an hour)."""
+    company: str = Field("", max_length=60)
+    hours: float = Field(ge=0, le=744)
+    rate: int = Field(ge=0, le=MAX_CENTS)
+
+
 class Figures(BaseModel):
     et: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     ot: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     wages: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     fare: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
+    holiday: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
+    rural: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     bonus: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
+    spare: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     housing_levy: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     nssf: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     shif: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
@@ -432,6 +445,10 @@ class Figures(BaseModel):
     ot_hours: Optional[float] = Field(None, ge=0, le=744)
     et_hours: Optional[float] = Field(None, ge=0, le=744)
     fare_days: Optional[float] = Field(None, ge=0, le=31)
+    holiday_days: Optional[float] = Field(None, ge=0, le=31)
+    rural_days: Optional[float] = Field(None, ge=0, le=31)
+    et_lines: Optional[list[EtLine]] = Field(None, max_length=20)
+    rural_rate: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     daily_rate: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     hour_rate: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     ot_rate: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
@@ -460,6 +477,9 @@ async def update_entry(entry_id: str, body: EntryUpdate, db: AsyncSession = Depe
         for f in QUANTITIES:        # null is meaningful: the amount is typed by hand
             if f in sent:
                 setattr(e, f, sent[f])
+        if sent.get("et_lines") is not None:
+            e.et_lines = [{"company": " ".join(x["company"].split()), "hours": x["hours"], "rate": x["rate"]}
+                          for x in sent["et_lines"]]
         if sent.get("leave_days") is not None:
             e.leave_days = sent["leave_days"]
         calculate(e)

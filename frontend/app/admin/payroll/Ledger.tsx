@@ -8,10 +8,10 @@
  * still drafts are counted separately, because a draft can still change.
  * No loan balance is kept anywhere, so this shows what came off, not what is owed.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowLeft, Banknote, FileSpreadsheet, FileText, HandCoins, Loader2, PiggyBank, Printer, Search, Users } from "lucide-react";
+import { ArrowLeft, Banknote, Eye, FileSpreadsheet, FileText, HandCoins, Loader2, PiggyBank, Printer, Search, Users, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { payrollApi } from "@/lib/api";
 import { downloadBlob, printPdfBlob } from "@/lib/file-export";
@@ -178,9 +178,96 @@ function PeopleCharts({ people, color }: { people: Person[]; color: string }) {
     );
 }
 
-/** PDF, Excel, print and share for the whole sheet (no id) or one person. */
-function Copies({ kind, id, name }: { kind: LedgerKind; id?: string; name: string }) {
+/** The sheet on white "paper", with the same columns as the PDF (whole sheet, or one person's statement). */
+function Paper({ ledger, person, onClose }: { ledger: Ledger; person?: Person; onClose: () => void }) {
+    useEffect(() => {
+        const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+        window.addEventListener("keydown", esc);
+        return () => window.removeEventListener("keydown", esc);
+    }, [onClose]);
+    const w = WORDS[ledger.kind];
+    const status = Object.fromEntries(ledger.periods.map((p) => [p.period, p.status]));
+    const pending = ledger.periods.some((p) => p.status !== "final");
+    const pers = ledger.periods.map((p) => p.period);
+    const shown = pers.slice(-12), earlier = pers.slice(0, -12);
+    const th = "border border-[#d0d3d8] bg-[#17181d] px-2 py-2 text-white";
+    const td = "border border-[#d0d3d8] px-2 py-1.5";
+    const dash = (c: number) => (c ? exact(c) : "-");
+    let run = 0;
+    return (
+        <div className="fixed inset-0 z-[60] overflow-y-auto bg-black/70 p-2 sm:p-6" onClick={onClose}>
+            <div role="dialog" aria-modal="true" aria-label={`${w.title} preview`} data-testid="ledger-preview" onClick={(e) => e.stopPropagation()}
+                className="payroll-dark mx-auto w-full max-w-5xl rounded-3xl border border-white/10 bg-[#141415] p-3 text-white sm:p-5">
+                <div className="mb-2 flex items-center justify-between gap-3">
+                    <p className="text-xs text-white/55">This is how the PDF will look. On a phone, swipe sideways to see every column.</p>
+                    <button type="button" onClick={onClose} aria-label="Close preview" className="rounded-full bg-white/10 p-1.5"><X size={16} /></button>
+                </div>
+                <div className="rounded-2xl p-3 sm:p-5" style={{ background: "#fff", color: "#111216" }}>
+                    <h3 className="text-lg font-bold">Printex Engineers - {w.title}</h3>
+                    <p className="text-xs">
+                        {person ? <b>{person.name}{person.phone ? ` · ${person.phone}` : ""}</b> : `${plural(ledger.people.length, "person", "people")} · ${plural(pers.length, "saved month")}`}
+                        {pending && <b className="text-[#a24a05]"> · DRAFT - not yet finalised</b>}
+                    </p>
+                    <p className="mt-1 text-xs">
+                        Counted as done (finalised): <b>KSh {exact(person ? person.final : ledger.totals.final)}</b> · Pending (draft): <b>KSh {exact(person ? person.draft : ledger.totals.draft)}</b> · Total: <b>KSh {exact(person ? person.total : ledger.totals.total)}</b>
+                    </p>
+                    <div className="mt-3 overflow-x-auto">
+                        {person ? (
+                            <table data-nostack className="w-full min-w-[420px] border-collapse text-[11px] tabular-nums">
+                                <thead><tr className="text-right"><th className={`${th} text-left`}>Month</th><th className={`${th} text-left`}>Status</th><th className={th}>Amount (KSh)</th><th className={th}>Running total (KSh)</th></tr></thead>
+                                <tbody className="text-right">
+                                    {pers.filter((per) => (person.months[per] ?? 0) > 0).map((per) => (
+                                        <tr key={per} className="odd:bg-white even:bg-[#f5f6f8]">
+                                            <td className={`${td} text-left`}>{monthName(per)}</td>
+                                            <td className={`${td} text-left`}>{status[per] === "final" ? "Finalised" : "Draft"}</td>
+                                            <td className={td}>{exact(person.months[per])}</td>
+                                            <td className={td}>{exact((run += person.months[per]))}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                                <tfoot className="text-right font-bold"><tr style={{ background: "#e4f9ef" }}><td className={`${td} text-left`}>TOTAL</td><td className={td} /><td className={td}>{exact(person.total)}</td><td className={td}>{exact(person.total)}</td></tr></tfoot>
+                            </table>
+                        ) : (
+                            <table data-nostack className="w-full min-w-[640px] border-collapse text-[11px] tabular-nums">
+                                <thead>
+                                    <tr className="text-right">
+                                        <th className={`${th} text-left`}>Name</th>
+                                        {shown.map((per) => <th key={per} className={th}>{short(per)}{status[per] === "final" ? "" : <><br />draft</>}</th>)}
+                                        {earlier.length > 0 && <th className={th}>Earlier</th>}
+                                        <th className={th}>Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="text-right">
+                                    {ledger.people.map((p) => (
+                                        <tr key={p.employee_id} className="odd:bg-white even:bg-[#f5f6f8]">
+                                            <td className={`${td} whitespace-nowrap text-left`}>{p.name}</td>
+                                            {shown.map((per) => <td key={per} className={td}>{dash(p.months[per] ?? 0)}</td>)}
+                                            {earlier.length > 0 && <td className={td}>{dash(earlier.reduce((s, per) => s + (p.months[per] ?? 0), 0))}</td>}
+                                            <td className={`${td} font-bold`}>{dash(p.total)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                                <tfoot className="text-right font-bold">
+                                    <tr style={{ background: "#e4f9ef" }}>
+                                        <td className={`${td} text-left`}>TOTAL</td>
+                                        {shown.map((per) => <td key={per} className={td}>{dash(ledger.by_month[per] ?? 0)}</td>)}
+                                        {earlier.length > 0 && <td className={td}>{dash(earlier.reduce((s, per) => s + (ledger.by_month[per] ?? 0), 0))}</td>}
+                                        <td className={td}>{dash(ledger.totals.total)}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        )}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/** Preview, PDF, Excel, print and share for the whole sheet (no id) or one person. */
+function Copies({ kind, id, name, ledger, person }: { kind: LedgerKind; id?: string; name: string; ledger: Ledger; person?: Person }) {
     const [busy, setBusy] = useState<"" | "pdf" | "excel" | "print">("");
+    const [preview, setPreview] = useState(false);
     const base = `printex-${FILE_WORD[kind]}${id ? `-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}`;
     async function run(what: "pdf" | "excel" | "print") {
         setBusy(what);
@@ -194,6 +281,8 @@ function Copies({ kind, id, name }: { kind: LedgerKind; id?: string; name: strin
     const spin = (k: string, icon: React.ReactNode) => (busy === k ? <Loader2 size={13} className="animate-spin" /> : icon);
     return (
         <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setPreview(true)} className={pill}><Eye size={13} /> Preview</button>
+            {preview && <Paper ledger={ledger} person={person} onClose={() => setPreview(false)} />}
             <button type="button" onClick={() => run("pdf")} disabled={!!busy} className={pill}>{spin("pdf", <FileText size={13} />)} PDF</button>
             <button type="button" onClick={() => run("excel")} disabled={!!busy} className={pill}>{spin("excel", <FileSpreadsheet size={13} />)} Excel</button>
             <button type="button" onClick={() => run("print")} disabled={!!busy} className={pill}>{spin("print", <Printer size={13} />)} Print</button>
@@ -216,7 +305,7 @@ function Statement({ ledger, person, onBack }: { ledger: Ledger; person: Person;
                     <h2 className="text-xl font-semibold">{person.name}</h2>
                     <p className="text-sm text-white/50">{w.title} statement{person.phone ? ` · ${person.phone}` : ""}</p>
                 </div>
-                <Copies kind={ledger.kind} id={person.employee_id} name={person.name} />
+                <Copies kind={ledger.kind} id={person.employee_id} name={person.name} ledger={ledger} person={person} />
             </header>
             <section className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 <Tile label="Taken off so far" value={ksh(person.total)} note="saved and draft months" color={w.color} />
@@ -274,7 +363,7 @@ export default function LedgerPage({ kind }: { kind: LedgerKind }) {
                     <h1 className="flex items-center gap-2 text-2xl font-semibold sm:text-[28px]"><Icon size={24} style={{ color: w.color }} aria-hidden /> {w.title}</h1>
                     <p className="max-w-prose text-sm text-white/50">What came off each person&apos;s pay as {w.one}, month by month, from your payrolls. Type an advance on a person&apos;s pay and it shows here with its graphs.</p>
                 </div>
-                {data.people.length > 0 && <Copies kind={kind} name="Everyone" />}
+                {data.people.length > 0 && <Copies kind={kind} name="Everyone" ledger={data} />}
             </header>
 
             {data.people.length === 0 ? (

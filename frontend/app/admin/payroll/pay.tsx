@@ -79,6 +79,15 @@ function statutory(basic: number) {
 export type Values = Record<string, string>;
 /** E.T lines live in the form values as JSON text: [{company, hours, rate}] with hours and rate as typed. */
 export type EtDraft = { company: string; hours: string; rate: string };
+/** Extra overtime boxes ("Add another overtime"): hours typed as text. They add up with the first box into ot_hours. */
+export function otBoxes(v: Values): string[] {
+    try { const list = JSON.parse(v.ot_boxes || "[]"); return Array.isArray(list) ? list.map(String) : []; } catch { return []; }
+}
+/** All the overtime hours typed, added together; null when none is filled in. */
+export function otHoursOf(v: Values): number | null {
+    const typed = [v.ot_hours ?? "", ...otBoxes(v)].filter((x) => x !== "");
+    return typed.length ? Math.round(typed.reduce((s, x) => s + Number(x), 0) * 100) / 100 : null;
+}
 export function etLines(v: Values): EtDraft[] {
     try { const list = JSON.parse(v.et_lines || "[]"); return Array.isArray(list) ? list : []; } catch { return []; }
 }
@@ -99,7 +108,7 @@ export function work(v: Values) {
     const auto = new Set<Money>();
     const put = (k: Money, cents: number) => { amount[k] = Math.round(cents); auto.add(k); };
     const rate = toCents(v.daily_rate);
-    const days = quantity(v.days_worked), sundays = quantity(v.sundays), overtime = quantity(v.ot_hours);
+    const days = quantity(v.days_worked), sundays = quantity(v.sundays), overtime = otHoursOf(v);
     const fares = quantity(v.fare_days), holidays = quantity(v.holiday_days), rural = quantity(v.rural_days);
     if (rate && days !== null && !isManual(v, "wages")) put("wages", days * rate);
     // A holiday worked is paid double the day rate.
@@ -151,6 +160,7 @@ export const formValues = (row: Row): Values => ({
     ...Object.fromEntries(RATES.map((k) => [k, fromCents(row[k])])),
     leave_days: row.leave_days ? String(row.leave_days) : "",
     // Extra time as lines. An older single hours figure becomes the first line, so nothing is lost.
+    ot_boxes: "[]",
     et_lines: JSON.stringify(
         (row.et_lines ?? []).map((l): EtDraft => ({ company: l.company, hours: String(l.hours), rate: fromCents(l.rate) }))
             .concat(row.et_hours ? [{ company: "", hours: String(row.et_hours), rate: fromCents(row.hour_rate) }] : [])),
@@ -158,6 +168,7 @@ export const formValues = (row: Row): Values => ({
 
 export function formPayload(v: Values) {
     const qty: Record<string, number | null> = Object.fromEntries(QUANTITIES.map((k) => [k, quantity(v[k])]));
+    qty.ot_hours = otHoursOf(v);
     const rates: Record<string, number> = Object.fromEntries(RATES.map((k) => [k, toCents(v[k])]));
     // Typed-over amounts: drop the quantities behind them so the server keeps what was typed.
     if (isManual(v, "wages")) qty.days_worked = null;

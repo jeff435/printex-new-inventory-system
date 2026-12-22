@@ -178,6 +178,32 @@ function PeopleCharts({ people, color }: { people: Person[]; color: string }) {
     );
 }
 
+/** "all", "y:2026" (a whole year) or "m:2026-01" (one month): which part of the record to show or download. */
+const scopeOf = (sel: string) => (sel.startsWith("m:") ? { period: sel.slice(2) } : sel.startsWith("y:") ? { year: sel.slice(2) } : undefined);
+
+/** The same ledger narrowed to a month or a year, with the totals worked out again. */
+function scoped(l: Ledger, sel: string): Ledger {
+    const keep = (per: string) => sel === "all" || (sel.startsWith("m:") ? per === sel.slice(2) : per.startsWith(`${sel.slice(2)}-`));
+    const periods = l.periods.filter((p) => keep(p.period));
+    const done = new Set(periods.filter((p) => p.status === "final").map((p) => p.period));
+    const people = l.people.map((p) => {
+        const months = Object.fromEntries(Object.entries(p.months).filter(([per]) => keep(per)));
+        const final = Object.entries(months).reduce((s, [per, c]) => s + (done.has(per) ? c : 0), 0);
+        const draft = Object.values(months).reduce((s, c) => s + c, 0) - final;
+        return { ...p, months, final, draft, total: final + draft };
+    }).filter((p) => p.total > 0).sort((a, b) => b.total - a.total);
+    const by_month = Object.fromEntries(periods.map((p) => [p.period, l.by_month[p.period] ?? 0]));
+    const newest = periods.length ? periods[periods.length - 1].period : null;
+    return {
+        ...l, periods, people, by_month,
+        totals: {
+            final: people.reduce((s, p) => s + p.final, 0), draft: people.reduce((s, p) => s + p.draft, 0),
+            total: people.reduce((s, p) => s + p.total, 0), people: people.length, newest,
+            paying_now: newest ? people.filter((p) => (p.months[newest] ?? 0) > 0).length : 0,
+        },
+    };
+}
+
 /** The sheet on white "paper", with the same columns as the PDF (whole sheet, or one person's statement). */
 function Paper({ ledger, person, onClose }: { ledger: Ledger; person?: Person; onClose: () => void }) {
     useEffect(() => {
@@ -268,26 +294,37 @@ function Paper({ ledger, person, onClose }: { ledger: Ledger; person?: Person; o
 function Copies({ kind, id, name, ledger, person }: { kind: LedgerKind; id?: string; name: string; ledger: Ledger; person?: Person }) {
     const [busy, setBusy] = useState<"" | "pdf" | "excel" | "print">("");
     const [preview, setPreview] = useState(false);
-    const base = `printex-${FILE_WORD[kind]}${id ? `-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}`;
+    const [sel, setSel] = useState("all");
+    const scope = scopeOf(sel);
+    const years = Array.from(new Set(ledger.periods.map((p) => p.period.slice(0, 4))));
+    const base = `printex-${FILE_WORD[kind]}${id ? `-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}${sel === "all" ? "" : `-${sel.slice(2)}`}`;
+    const shown = useMemo(() => scoped(ledger, sel), [ledger, sel]);
+    const shownPerson = person ? (shown.people.find((p) => p.employee_id === person.employee_id) ?? { ...person, months: {}, final: 0, draft: 0, total: 0 }) : undefined;
     async function run(what: "pdf" | "excel" | "print") {
         setBusy(what);
         try {
-            if (what === "excel") downloadBlob(await payrollApi.ledgerExcel(kind, id), `${base}.xlsx`);
-            else if (what === "pdf") downloadBlob(await payrollApi.ledgerPdf(kind, id), `${base}.pdf`);
-            else printPdfBlob(await payrollApi.ledgerPdf(kind, id));
+            if (what === "excel") downloadBlob(await payrollApi.ledgerExcel(kind, id, scope), `${base}.xlsx`);
+            else if (what === "pdf") downloadBlob(await payrollApi.ledgerPdf(kind, id, scope), `${base}.pdf`);
+            else printPdfBlob(await payrollApi.ledgerPdf(kind, id, scope));
         } catch { toast.error("Couldn't prepare that file. Please try again."); }
         finally { setBusy(""); }
     }
     const spin = (k: string, icon: React.ReactNode) => (busy === k ? <Loader2 size={13} className="animate-spin" /> : icon);
     return (
         <div className="flex flex-wrap items-center gap-2">
+            <select aria-label="Which months to preview, download, print or share" value={sel} onChange={(e) => setSel(e.target.value)}
+                style={{ colorScheme: "dark" }} className="rounded-full border border-white/10 bg-[#1b1c1e] px-3 py-2 text-xs font-semibold text-white">
+                <option value="all">All months</option>
+                {years.length > 0 && <optgroup label="A whole year">{years.map((y) => <option key={y} value={`y:${y}`}>Year {y}</option>)}</optgroup>}
+                {ledger.periods.length > 0 && <optgroup label="One month">{ledger.periods.map((p) => <option key={p.period} value={`m:${p.period}`}>{monthName(p.period)}</option>)}</optgroup>}
+            </select>
             <button type="button" onClick={() => setPreview(true)} className={pill}><Eye size={13} /> Preview</button>
-            {preview && <Paper ledger={ledger} person={person} onClose={() => setPreview(false)} />}
+            {preview && <Paper ledger={shown} person={shownPerson} onClose={() => setPreview(false)} />}
             <button type="button" onClick={() => run("pdf")} disabled={!!busy} className={pill}>{spin("pdf", <FileText size={13} />)} PDF</button>
             <button type="button" onClick={() => run("excel")} disabled={!!busy} className={pill}>{spin("excel", <FileSpreadsheet size={13} />)} Excel</button>
             <button type="button" onClick={() => run("print")} disabled={!!busy} className={pill}>{spin("print", <Printer size={13} />)} Print</button>
-            <SharePdfButton getPdf={() => payrollApi.ledgerPdf(kind, id)} filename={`${base}.pdf`}
-                title={`Printex ${FILE_WORD[kind]}${id ? ` - ${name}` : ""}`} className={`${pill} !border-[#4ee6b0]/40 !text-[#4ee6b0]`} />
+            <SharePdfButton getPdf={() => payrollApi.ledgerPdf(kind, id, scope)} filename={`${base}.pdf`}
+                title={`Printex ${FILE_WORD[kind]}${id ? ` - ${name}` : ""}${sel === "all" ? "" : ` - ${sel.startsWith("y:") ? sel.slice(2) : monthName(sel.slice(2))}`}`} className={`${pill} !border-[#4ee6b0]/40 !text-[#4ee6b0]`} />
         </div>
     );
 }

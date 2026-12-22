@@ -2,13 +2,13 @@
 /** One person's pay for one month, laid out like the business's pay slip. */
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { FileText, Gift, Loader2, Plus, Trash2, UserX, Wrench } from "lucide-react";
+import { FileText, Gift, Loader2, Plus, Printer, Trash2, UserX, Wrench } from "lucide-react";
 import toast from "react-hot-toast";
 import { payrollApi } from "@/lib/api";
-import { downloadBlob } from "@/lib/file-export";
+import { downloadBlob, printPdfBlob } from "@/lib/file-export";
 import SharePdfButton from "@/components/admin/SharePdfButton";
 import {
-    Field, GREEN, MONEY, NumInput, STATUTORY_KEYS, Sheet, cell, errorText, etLines, exact, field, formPayload, formValues, isManual, ksh, mint,
+    Field, GREEN, MONEY, NumInput, STATUTORY_KEYS, Sheet, cell, errorText, etLines, exact, field, formPayload, formValues, isManual, ksh, mint, otBoxes, otHoursOf,
     monthName, pill, plain, plural, toCents, work, workings, type EtDraft, type Money, type Row, type Values,
 } from "./pay";
 
@@ -49,7 +49,7 @@ function PayForm({ values, set, setMany }: { values: Values; set: (k: string, v:
     const lines = etLines(values);
     const hasWorking = (k: Money) => k === "et"
         ? lines.some((l) => l.hours !== "")
-        : QTY_KEYS.some((q) => BELONGS[q] === k && (values[q] ?? "") !== "");
+        : QTY_KEYS.some((q) => BELONGS[q] === k && (values[q] ?? "") !== "") || (k === "ot" && otBoxes(values).some((x) => x !== ""));
     const EARNED: Money[] = ["wages", "holiday", "ot", "et", "fare", "rural"];
     // Two ways to fill in the earnings. Type the amounts, or let the system work them out from days, hours and rates.
     const [mode, setMode] = useState<"direct" | "calc">(() => (EARNED.some(hasWorking) ? "calc" : "direct"));
@@ -64,7 +64,9 @@ function PayForm({ values, set, setMany }: { values: Values; set: (k: string, v:
         </button>
     );
     const rate = (key: string) => toCents(values[key]);
-    const hoursPay = Math.round((Number(values.ot_hours || 0) * rate("daily_rate") * 1.5) / 8);
+    const extraOt = otBoxes(values);
+    const saveOt = (next: string[]) => setMany({ ot_boxes: JSON.stringify(next), manual_ot: "" });
+    const hoursPay = Math.round(((otHoursOf(values) ?? 0) * rate("daily_rate") * 1.5) / 8);
     // Type the amount: one box per earning, no days or rates needed.
     const direct = (k: Money, title: string, note: string) => (
         <div className="rounded-2xl border border-white/10 p-3">
@@ -208,6 +210,17 @@ function PayForm({ values, set, setMany }: { values: Values; set: (k: string, v:
                                     <span className="text-xs text-white/40">=</span>
                                     <output aria-label="Overtime hours: amount" className="block min-w-0 rounded-xl bg-white/[.06] px-2 py-2 text-right text-sm font-semibold tabular-nums">{exact(hoursPay)}</output>
                                 </div>
+                                {extraOt.map((x, i) => (
+                                    <div key={i} className="mt-1.5 flex items-center gap-1.5">
+                                        <NumInput aria-label={`Overtime hours, box ${i + 2}`} placeholder="Hours" value={x}
+                                            onValue={(v) => saveOt(extraOt.map((y, n) => (n === i ? v : y)))} className={`${field} min-w-0 flex-1 !px-2`} />
+                                        <button type="button" aria-label={`Remove overtime box ${i + 2}`} onClick={() => saveOt(extraOt.filter((_, n) => n !== i))}
+                                            className="rounded-full bg-white/10 p-2 text-white/70 hover:bg-white/20"><Trash2 size={13} /></button>
+                                    </div>
+                                ))}
+                                <button type="button" disabled={extraOt.length >= 19} onClick={() => saveOt([...extraOt, ""])}
+                                    className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#4ee6b0]"><Plus size={13} /> Add another overtime</button>
+                                {extraOt.length > 0 && <p className="mt-1 text-[11px] text-white/55">Overtime hours in total: <b className="text-white">{otHoursOf(values) ?? 0}</b></p>}
                             </div>
                         </div>
                         {etBlock}
@@ -397,6 +410,9 @@ export default function PersonPanel({ row, locked, canEdit, position, onClose, o
                     <button type="button" className={pill} onClick={async () => {
                         try { downloadBlob(await payrollApi.payslipBlob(row.entry_id), slip); } catch { toast.error("Couldn't prepare the payslip"); }
                     }}><FileText size={13} /> Payslip PDF</button>
+                    <button type="button" className={pill} onClick={async () => {
+                        try { printPdfBlob(await payrollApi.payslipBlob(row.entry_id)); } catch { toast.error("Couldn't prepare the payslip"); }
+                    }}><Printer size={13} /> Print payslip</button>
                     <SharePdfButton getPdf={() => payrollApi.payslipBlob(row.entry_id)} filename={slip} label="Share payslip"
                         title={`Payslip - ${row.name} - ${monthName(row.period)}`} className={`${pill} !border-[#4ee6b0]/40 !text-[#4ee6b0]`} />
                     {dirty && <span className="w-full text-[11px] text-[#ffd479]">Save first: the payslip shows what is saved.</span>}

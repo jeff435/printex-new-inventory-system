@@ -421,8 +421,9 @@ export const payrollApi = {
   timesheetExcel: (period: string, entry_id?: string) => api.get("/payroll/timesheet/excel", { params: { period, entry_id }, responseType: "blob" }),
   // Loans and savings: what was taken off each person's pay, month by month.
   ledger: (kind: "loan" | "savings" | "advance") => api.get("/payroll/ledger", { params: { kind } }),
-  ledgerPdf: (kind: "loan" | "savings" | "advance", employee_id?: string) => api.get("/payroll/ledger/pdf", { params: { kind, employee_id }, responseType: "blob" }),
-  ledgerExcel: (kind: "loan" | "savings" | "advance", employee_id?: string) => api.get("/payroll/ledger/excel", { params: { kind, employee_id }, responseType: "blob" }),
+  // scope: one month ({ period: "2026-01" }) or one year ({ year: "2026" }); empty means every month.
+  ledgerPdf: (kind: "loan" | "savings" | "advance", employee_id?: string, scope?: { period?: string; year?: string }) => api.get("/payroll/ledger/pdf", { params: { kind, employee_id, ...scope }, responseType: "blob" }),
+  ledgerExcel: (kind: "loan" | "savings" | "advance", employee_id?: string, scope?: { period?: string; year?: string }) => api.get("/payroll/ledger/excel", { params: { kind, employee_id, ...scope }, responseType: "blob" }),
 };
 
 export const purchasesApi = {

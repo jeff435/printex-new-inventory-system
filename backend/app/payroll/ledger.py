@@ -73,7 +73,7 @@ def _note(ledger: dict) -> str:
 
 def render_pdf(ledger: dict, who: dict | None) -> bytes:
     """Everyone, month by month (landscape), or one person's statement."""
-    name = KINDS[ledger["kind"]]
+    name = KINDS[ledger["kind"]] + (f" - {ledger['scope']}" if ledger.get("scope") else "")
     buf = io.BytesIO()
     page = A4 if who else landscape(A4)
     doc = SimpleDocTemplate(buf, pagesize=page, leftMargin=9 * mm, rightMargin=9 * mm, topMargin=9 * mm,
@@ -182,7 +182,7 @@ def _page(ws, repeat: str) -> None:
 def render_excel(ledger: dict, who: dict | None) -> bytes:
     """Everyone as a month-by-month table with live totals, or one person's
     statement with a running total."""
-    name = KINDS[ledger["kind"]]
+    name = KINDS[ledger["kind"]] + (f" - {ledger['scope']}" if ledger.get("scope") else "")
     status = {p["period"]: p["status"] for p in ledger["periods"]}
     wb = Workbook()
     ws = wb.active

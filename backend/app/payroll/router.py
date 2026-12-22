@@ -375,26 +375,39 @@ async def timesheet_excel(period: str = Query(..., pattern=PERIOD), entry_id: Op
 KIND = r"^(loan|savings|advance)$"
 
 
-async def _ledger(db: AsyncSession, kind: str) -> dict:
-    """What was deducted for loans or savings, per person and per saved month."""
+YEAR = r"^20\d{2}$"
+
+
+async def _ledger(db: AsyncSession, kind: str, period: Optional[str] = None, year: Optional[str] = None) -> dict:
+    """What was deducted for loans, savings or advances, per person and per saved month.
+    Give a month (period) or a year to look at just that part of the record."""
     status = {r.period: r.status for r in (await db.execute(select(PayrollRun))).scalars().all()}
+    scope = None
+    if period:
+        status, scope = {p: s for p, s in status.items() if p == period}, exports.month_label(period)
+    elif year:
+        status, scope = {p: s for p, s in status.items() if p.startswith(year + "-")}, f"Year {year}"
     rows = [{"employee_id": e.employee_id, "name": e.employee.name, "phone": e.employee.phone,
              "period": e.period, "amount": int(getattr(e, kind) or 0)}
             for e in await _entries(db) if e.period in status]
-    return ledger.build_ledger(kind, rows, status)
+    data = ledger.build_ledger(kind, rows, status)
+    data["scope"] = scope
+    return data
 
 
 @router.get("/ledger")
-async def get_ledger(kind: str = Query(..., pattern=KIND), db: AsyncSession = Depends(get_db),
+async def get_ledger(kind: str = Query(..., pattern=KIND), period: Optional[str] = Query(None, pattern=PERIOD),
+                     year: Optional[str] = Query(None, pattern=YEAR), db: AsyncSession = Depends(get_db),
                      _: User = Depends(require_secretary)):
-    return await _ledger(db, kind)
+    return await _ledger(db, kind, period, year)
 
 
-async def _ledger_file(db: AsyncSession, kind: str, employee_id: Optional[str], as_pdf: bool) -> Response:
-    """Everyone's sheet, or one person's statement when employee_id is given."""
-    data = await _ledger(db, kind)
+async def _ledger_file(db: AsyncSession, kind: str, employee_id: Optional[str], as_pdf: bool,
+                       period: Optional[str] = None, year: Optional[str] = None) -> Response:
+    """Everyone's sheet, or one person's statement when employee_id is given. A month or a year narrows it."""
+    data = await _ledger(db, kind, period, year)
     who = None
-    name = f"printex-{ledger.KINDS[kind].lower()}"
+    name = f"printex-{ledger.KINDS[kind].lower()}" + (f"-{period}" if period else f"-{year}" if year else "")
     if employee_id:
         who = next((p for p in data["people"] if p["employee_id"] == employee_id), None)
         if not who:
@@ -407,14 +420,16 @@ async def _ledger_file(db: AsyncSession, kind: str, employee_id: Optional[str], 
 
 @router.get("/ledger/pdf")
 async def ledger_pdf(kind: str = Query(..., pattern=KIND), employee_id: Optional[str] = Query(None, max_length=40),
+                     period: Optional[str] = Query(None, pattern=PERIOD), year: Optional[str] = Query(None, pattern=YEAR),
                      db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
-    return await _ledger_file(db, kind, employee_id, True)
+    return await _ledger_file(db, kind, employee_id, True, period, year)
 
 
 @router.get("/ledger/excel")
 async def ledger_excel(kind: str = Query(..., pattern=KIND), employee_id: Optional[str] = Query(None, max_length=40),
+                       period: Optional[str] = Query(None, pattern=PERIOD), year: Optional[str] = Query(None, pattern=YEAR),
                        db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
-    return await _ledger_file(db, kind, employee_id, False)
+    return await _ledger_file(db, kind, employee_id, False, period, year)
 
 
 class EtLine(BaseModel):

@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     ArrowLeft, BarChart3, CalendarCheck2, CalendarDays, CheckCheck, CheckCircle2, ChevronRight, Eye, FileSpreadsheet, FileText, Loader2, Lock,
-    HandCoins, LockOpen, PiggyBank, Plus, Printer, RotateCcw, Search, Trash2, UserPlus, Users, Wallet,
+    Banknote, HandCoins, LockOpen, PiggyBank, Plus, Printer, RotateCcw, Search, Trash2, UserPlus, Users, Wallet,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { payrollApi } from "@/lib/api";
@@ -24,7 +24,7 @@ import Preview from "./Preview";
 import Statistics, { MonthStatistics } from "./Statistics";
 import Timesheet from "./Timesheet";
 import {
-    Field, Sheet, StatusChip, card, errorText, exact, field, ksh, mint, monthKey, monthName, pill,
+    Field, NumInput, Sheet, StatusChip, card, errorText, exact, field, ksh, mint, monthKey, monthName, pill,
     plural, type Payroll, type Row, type Saved,
 } from "./pay";
 
@@ -38,13 +38,13 @@ const SHOW_TIMESHEET = false;
 const asView = (v: string | null): View => ((SHOW_TIMESHEET && v === "timesheet") || v === "statistics" || v === "preview" ? v : "people");
 
 // The payroll area has four pages of its own. The page stays in the address (?section=).
-type Section = "payroll" | "timesheet" | "loans" | "savings";
-const SECTIONS = [["payroll", "Payroll", Wallet], ["timesheet", "Timesheet", CalendarCheck2], ["loans", "Loans", HandCoins], ["savings", "Savings", PiggyBank]] as const;
-const asSection = (v: string | null): Section => (v === "timesheet" || v === "loans" || v === "savings" ? v : "payroll");
+type Section = "payroll" | "timesheet" | "advances" | "loans" | "savings";
+const SECTIONS = [["payroll", "Payroll", Wallet], ["timesheet", "Timesheet", CalendarCheck2], ["advances", "Advances", Banknote], ["loans", "Loans", HandCoins], ["savings", "Savings", PiggyBank]] as const;
+const asSection = (v: string | null): Section => (v === "timesheet" || v === "advances" || v === "loans" || v === "savings" ? v : "payroll");
 
 function SectionNav({ section, onPick }: { section: Section; onPick: (s: Section) => void }) {
     return (
-        <nav aria-label="Payroll pages" className="grid grid-cols-4 gap-1 rounded-2xl bg-white/[.06] p-1 text-sm font-semibold sm:flex sm:w-fit sm:rounded-full">
+        <nav aria-label="Payroll pages" className="grid grid-cols-5 gap-1 rounded-2xl bg-white/[.06] p-1 text-sm font-semibold sm:flex sm:w-fit sm:rounded-full">
             {SECTIONS.map(([key, label, Icon]) => (
                 <button key={key} type="button" onClick={() => onPick(key)} aria-current={section === key ? "page" : undefined}
                     className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-1 py-1.5 text-[11px] sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-4 sm:text-sm ${section === key ? "border-[#4ee6b0] bg-white text-black" : "border-transparent text-white/70"}`}>
@@ -102,8 +102,9 @@ export default function PayrollPage() {
     const nav = <SectionNav section={section} onPick={goSection} />;
 
     // Loans and Savings read their own figures, so they do not wait for the month list.
-    if (section === "loans" || section === "savings") {
-        return <div className={shell} data-testid="payroll">{nav}<LedgerPage key={section} kind={section === "loans" ? "loan" : "savings"} /></div>;
+    if (section === "advances" || section === "loans" || section === "savings") {
+        const kind = section === "advances" ? "advance" : section === "loans" ? "loan" : "savings";
+        return <div className={shell} data-testid="payroll">{nav}<LedgerPage key={section} kind={kind} /></div>;
     }
 
     if (isError) return <div className="rounded-3xl bg-[#141415] p-10 text-center text-sm text-white">Couldn&apos;t load the payroll. Please try again.</div>;
@@ -212,6 +213,7 @@ const summary = (r: Row) => {
     if (r.sundays) parts.push(plural(r.sundays, "Sunday"));
     if (r.ot_hours) parts.push(`${r.ot_hours} overtime hrs`);
     if (r.et_hours) parts.push(`${r.et_hours} extra hrs`);
+    if (r.bonus) parts.push(`bonus ${exact(r.bonus)}`);
     if (r.advance) parts.push(`advance ${exact(r.advance)}`);
     return parts.join(" · ");
 };
@@ -422,9 +424,14 @@ function PersonRow({ row, editable, onOpen, refresh }: { row: Row; editable: boo
             </div>
             {asking && editable && (
                 <form className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-white/[.05] p-3"
-                    onSubmit={(e) => { e.preventDefault(); leave.mutate(Number(days || 0)); }}>
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        const n = Number(days || 0);
+                        if (n < 0 || n > 31) { toast.error("Days on leave must be between 0 and 31."); return; }
+                        leave.mutate(n);
+                    }}>
                     <label className="flex items-center gap-2 text-xs">Days on leave
-                        <input type="number" inputMode="decimal" min="0" max="31" step="0.5" required autoFocus value={days} onChange={(e) => setDays(e.target.value)} className={`${field} !w-24`} />
+                        <NumInput autoFocus decimals={1} placeholder="0" aria-label="Days on leave" value={days} onValue={setDays} className={`${field} !w-24`} />
                     </label>
                     <button type="submit" disabled={leave.isPending} className={mint}>Save leave</button>
                     {row.leave_days > 0 && <button type="button" onClick={() => leave.mutate(0)} className={pill}>Not on leave</button>}

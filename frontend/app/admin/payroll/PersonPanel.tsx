@@ -8,32 +8,44 @@ import { payrollApi } from "@/lib/api";
 import { downloadBlob } from "@/lib/file-export";
 import SharePdfButton from "@/components/admin/SharePdfButton";
 import {
-    Field, GREEN, MONEY, Sheet, cell, errorText, exact, field, formPayload, formValues, ksh, mint, monthName, pill,
-    plural, toCents, work, workings, type Money, type Quantity, type Row, type Values,
+    Field, GREEN, MONEY, NumInput, STATUTORY_KEYS, Sheet, cell, errorText, exact, field, formPayload, formValues, isManual, ksh, mint,
+    monthName, pill, plain, plural, toCents, work, workings, type Money, type Quantity, type Row, type Values,
 } from "./pay";
 
 const STATUTORY: [Money, string][] = [["housing_levy", "Housing levy 1.5%"], ["nssf", "NSSF 6%"], ["shif", "SHIF 2.75%"], ["paye", "PAYE"]];
 
-/** Quantity x rate = amount, then what comes off. */
-function PayForm({ values, set }: { values: Values; set: (k: string, v: string) => void }) {
+/** Quantity x rate = amount, then what comes off. Every box can be typed in, amounts included. */
+function PayForm({ values, set, setMany }: { values: Values; set: (k: string, v: string) => void; setMany: (o: Values) => void }) {
     const w = work(values);
     const input = (key: string, label: string, placeholder = "0") => (
-        <input type="number" inputMode="decimal" min="0" step="any" aria-label={label} placeholder={placeholder}
-            value={values[key] ?? ""} onChange={(e) => set(key, e.target.value)} className={`${field} min-w-0 !px-2`} />
+        <NumInput aria-label={label} placeholder={placeholder} value={values[key] ?? ""} onValue={(v) => set(key, v)} className={`${field} min-w-0 !px-2`} />
     );
-    // Worked-out amounts are shown; the rest can be typed straight in.
-    const result = (k: Money, label: string) => (w.auto.has(k)
-        ? <output aria-label={label} className="block min-w-0 rounded-xl bg-white/[.06] px-2 py-2 text-right text-sm font-semibold tabular-nums">{exact(w.amount[k])}</output>
-        : input(k, label));
+    // Typing over an amount keeps what was typed; the days / hours behind it stop counting for that line.
+    const edit = (k: Money, text: string) => {
+        if (STATUTORY_KEYS.includes(k)) {
+            const frozen: Values = { statutory_basic: "" };
+            for (const s of STATUTORY_KEYS) { frozen[s] = s === k ? text : plain(w.amount[s]); frozen[`manual_${s}`] = "1"; }
+            setMany(frozen);
+        } else setMany({ [k]: text, [`manual_${k}`]: "1" });
+    };
+    const amount = (k: Money, label: string) => (
+        <NumInput aria-label={label} placeholder="0" value={w.auto.has(k) ? plain(w.amount[k]) : (values[k] ?? "")}
+            onValue={(v) => edit(k, v)} className={`${field} min-w-0 !px-2 text-right font-semibold tabular-nums`} />
+    );
+    const again = (k: Money) => isManual(values, k) && (
+        <button type="button" className="ml-2 text-[11px] font-semibold text-[#4ee6b0] underline" onClick={() => setMany({ [`manual_${k}`]: "" })}>
+            typed by hand · work it out again
+        </button>
+    );
     const line = (title: string, money: Money, qty: Quantity, qtyLabel: string, rate: React.ReactNode) => (
         <div>
-            <p className="mb-1 text-[11px] text-white/55">{title}</p>
+            <p className="mb-1 text-[11px] text-white/55">{title}{again(money)}</p>
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1.25fr)] items-center gap-1.5">
                 {input(qty, qtyLabel, qtyLabel)}
                 <span className="text-xs text-white/40">×</span>
                 {rate}
                 <span className="text-xs text-white/40">=</span>
-                {result(money, `${title}: amount`)}
+                {amount(money, `${title}: amount`)}
             </div>
         </div>
     );
@@ -41,17 +53,22 @@ function PayForm({ values, set }: { values: Values; set: (k: string, v: string) 
     const [pays, setPays] = useState(() => ["statutory_basic", ...STATUTORY.map(([k]) => k)].some((k) => toCents(values[k]) > 0));
     const choose = (yes: boolean) => {
         setPays(yes);
-        if (!yes) ["statutory_basic", ...STATUTORY.map(([k]) => k)].forEach((k) => set(k, ""));
+        if (!yes) {
+            const cleared: Values = {};
+            ["statutory_basic", ...STATUTORY.map(([k]) => k)].forEach((k) => { cleared[k] = ""; cleared[`manual_${k}`] = ""; });
+            setMany(cleared);
+        }
     };
     return (
         <div className="space-y-3">
             <fieldset className="space-y-2">
                 <legend className={legend}>What they earned (KSh)</legend>
+                <p className="text-[11px] leading-relaxed text-white/45">Every box can be typed in. Type over an amount to put your own figure.</p>
                 {line("Days worked × day rate", "wages", "days_worked", "Days", input("daily_rate", "Day rate", "Day rate"))}
-                {line("Sundays × day rate × 2 (O.T)", "ot", "sundays", "Sundays",
+                {line("Sundays × day rate × 2, plus overtime hours (O.T)", "ot", "sundays", "Sundays",
                     <span className="block truncate px-1 text-center text-sm tabular-nums text-white/60">{exact(toCents(values.daily_rate) * 2)}</span>)}
                 <div>
-                    <p className="mb-1 text-[11px] text-white/55">Overtime hours × rate (added to O.T)</p>
+                    <p className="mb-1 text-[11px] text-white/55">Overtime hours × rate (added to O.T above)</p>
                     <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1.25fr)] items-center gap-1.5">
                         {input("ot_hours", "Overtime hours", "Hours")}
                         <span className="text-xs text-white/40">×</span>
@@ -62,6 +79,7 @@ function PayForm({ values, set }: { values: Values; set: (k: string, v: string) 
                 </div>
                 {line("Extra-time hours × rate (E.T)", "et", "et_hours", "Hours", input("hour_rate", "Hour rate", "Rate"))}
                 {line("Fare days × rate", "fare", "fare_days", "Fare days", input("fare_rate", "Fare rate", "Rate"))}
+                <Field label="Bonus for this month">{input("bonus", "Bonus")}</Field>
                 <p className="flex justify-between border-t border-white/10 pt-2 text-sm font-semibold"><span>Gross</span><span className="tabular-nums">{exact(w.total)}</span></p>
             </fieldset>
             <fieldset>
@@ -85,10 +103,13 @@ function PayForm({ values, set }: { values: Values; set: (k: string, v: string) 
                 </div>
                 {pays && (
                     <>
-                        <Field label="Type the pay to work them out on (they fill in by themselves)">{input("statutory_basic", "Pay the deductions are worked out on")}</Field>
-                        <p className="text-[11px] leading-relaxed text-white/45">Leave that box empty if you would rather type each amount yourself.</p>
+                        <Field label="Type the pay to work them out on (they fill in by themselves)">
+                            <NumInput aria-label="Pay the deductions are worked out on" placeholder="0" value={values.statutory_basic ?? ""} className={`${field} min-w-0 !px-2`}
+                                onValue={(v) => setMany({ statutory_basic: v, ...Object.fromEntries(STATUTORY_KEYS.map((k) => [`manual_${k}`, ""])) })} />
+                        </Field>
+                        <p className="text-[11px] leading-relaxed text-white/45">Or leave that box empty and type each amount yourself. You can also type over any amount below.</p>
                         <div className="grid grid-cols-2 gap-2">
-                            {STATUTORY.map(([k, l]) => <Field key={k} label={l}>{result(k, l)}</Field>)}
+                            {STATUTORY.map(([k, l]) => <Field key={k} label={l}>{amount(k, l)}</Field>)}
                         </div>
                     </>
                 )}
@@ -96,7 +117,6 @@ function PayForm({ values, set }: { values: Values; set: (k: string, v: string) 
         </div>
     );
 }
-
 export default function PersonPanel({ row, locked, canEdit, position, onClose, onChanged, onNext }: {
     row: Row; locked: boolean; canEdit: boolean; position: string;
     onClose: () => void; onChanged: () => void; onNext?: () => void;
@@ -106,6 +126,7 @@ export default function PersonPanel({ row, locked, canEdit, position, onClose, o
     const [onLeave, setOnLeave] = useState(row.leave_days > 0);
     const [start] = useState(() => JSON.stringify(initial()));
     const set = (k: string, v: string) => setValues((s) => ({ ...s, [k]: v }));
+    const setMany = (o: Values) => setValues((s) => ({ ...s, ...o }));
     const editable = canEdit && !locked;
     const dirty = editable && JSON.stringify(values) !== start;
     const totals = editable ? work(values) : { total: row.total, less: row.deductions, due: row.amount_due };
@@ -143,7 +164,13 @@ export default function PersonPanel({ row, locked, canEdit, position, onClose, o
                 </div>
 
                 {editable ? (
-                    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!values.name.trim()) { toast.error("Type the person's name"); return; } save.mutate("close"); }}>
+                    <form className="space-y-4" onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!values.name.trim()) { toast.error("Type the person's name"); return; }
+                        const leave = Number(values.leave_days || 0);
+                        if (onLeave && !(leave >= 0.5 && leave <= 31)) { toast.error("Type how many days they were on leave (0.5 to 31), or choose No."); return; }
+                        save.mutate("close");
+                    }}>
                         <div className={`rounded-2xl border px-4 py-3 ${onLeave ? "border-[#ffb648]/50 bg-[#ffb648]/10" : "border-white/10"}`}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-sm font-semibold">On leave this month?</span>
@@ -160,14 +187,13 @@ export default function PersonPanel({ row, locked, canEdit, position, onClose, o
                             {onLeave && (
                                 <div className="mt-2">
                                     <Field label="How many days?">
-                                        <input type="number" inputMode="decimal" min="0.5" max="31" step="0.5" required aria-label="Days on leave"
-                                            value={values.leave_days} onChange={(e) => set("leave_days", e.target.value)} className={field} />
+                                        <NumInput aria-label="Days on leave" decimals={1} placeholder="0" value={values.leave_days} onValue={(v) => set("leave_days", v)} className={field} />
                                     </Field>
                                 </div>
                             )}
                         </div>
 
-                        <PayForm values={values} set={set} />
+                        <PayForm values={values} set={set} setMany={setMany} />
 
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             <Field label="Name"><input value={values.name} onChange={(e) => set("name", e.target.value)} maxLength={120} className={field} /></Field>

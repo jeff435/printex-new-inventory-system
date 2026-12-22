@@ -22,7 +22,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 from app.payroll.exports import DRAFT, GRID, INK, _esc, _n, _styles, month_label
 
-KINDS = {"loan": "Loans", "savings": "Savings"}
+KINDS = {"loan": "Loans", "savings": "Savings", "advance": "Advances"}
 SHOWN = 12  # months across the page of the PDF; earlier ones are added into one column
 
 
@@ -64,7 +64,7 @@ def build_ledger(kind: str, rows: list[dict], status: dict[str, str]) -> dict:
 
 
 def _note(ledger: dict) -> str:
-    what = "deducted for loan repayment" if ledger["kind"] == "loan" else "deducted for savings"
+    what = {"loan": "deducted for loan repayment", "advance": "deducted as salary advance"}.get(ledger["kind"], "deducted for savings")
     return (f"Amounts {what}, taken from each month's payroll. Finalised months are counted as done; "
             "months still in draft are marked draft and counted as pending.")
 

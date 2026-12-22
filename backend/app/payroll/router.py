@@ -370,7 +370,7 @@ async def timesheet_excel(period: str = Query(..., pattern=PERIOD), entry_id: Op
     return await _timesheet_file(db, period, entry_id, "excel")
 
 
-KIND = r"^(loan|savings)$"
+KIND = r"^(loan|savings|advance)$"
 
 
 async def _ledger(db: AsyncSession, kind: str) -> dict:
@@ -420,6 +420,7 @@ class Figures(BaseModel):
     ot: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     wages: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     fare: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
+    bonus: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     housing_levy: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     nssf: Optional[int] = Field(None, ge=0, le=MAX_CENTS)
     shif: Optional[int] = Field(None, ge=0, le=MAX_CENTS)

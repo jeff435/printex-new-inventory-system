@@ -11,14 +11,14 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowLeft, FileSpreadsheet, FileText, HandCoins, Loader2, PiggyBank, Printer, Search, Users } from "lucide-react";
+import { ArrowLeft, Banknote, FileSpreadsheet, FileText, HandCoins, Loader2, PiggyBank, Printer, Search, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import { payrollApi } from "@/lib/api";
 import { downloadBlob, printPdfBlob } from "@/lib/file-export";
 import SharePdfButton from "@/components/admin/SharePdfButton";
 import { card, exact, ksh, monthName, pill, plural } from "./pay";
 
-export type LedgerKind = "loan" | "savings";
+export type LedgerKind = "loan" | "savings" | "advance";
 type Person = {
     employee_id: string; name: string; phone: string | null; months: Record<string, number>;
     final: number; draft: number; total: number; active_months: number;
@@ -33,7 +33,9 @@ type Ledger = {
 const WORDS = {
     loan: { title: "Loans", one: "loan", color: "#c98500", icon: HandCoins, where: "Loan" },
     savings: { title: "Savings", one: "savings", color: "#9085e9", icon: PiggyBank, where: "Savings" },
+    advance: { title: "Advances", one: "salary advance", color: "#e0608f", icon: Banknote, where: "Advance" },
 } as const;
+const FILE_WORD = { loan: "loans", savings: "savings", advance: "advances" } as const;
 const DRAFT = "#5b5d63";
 const SURFACE = "#141415";
 const SLICES = ["#4ee6b0", "#c98500", "#9085e9", "#e0608f", "#4aa8ff", "#8a8d94"];
@@ -179,7 +181,7 @@ function PeopleCharts({ people, color }: { people: Person[]; color: string }) {
 /** PDF, Excel, print and share for the whole sheet (no id) or one person. */
 function Copies({ kind, id, name }: { kind: LedgerKind; id?: string; name: string }) {
     const [busy, setBusy] = useState<"" | "pdf" | "excel" | "print">("");
-    const base = `printex-${kind === "loan" ? "loans" : "savings"}${id ? `-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}`;
+    const base = `printex-${FILE_WORD[kind]}${id ? `-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}`;
     async function run(what: "pdf" | "excel" | "print") {
         setBusy(what);
         try {
@@ -196,7 +198,7 @@ function Copies({ kind, id, name }: { kind: LedgerKind; id?: string; name: strin
             <button type="button" onClick={() => run("excel")} disabled={!!busy} className={pill}>{spin("excel", <FileSpreadsheet size={13} />)} Excel</button>
             <button type="button" onClick={() => run("print")} disabled={!!busy} className={pill}>{spin("print", <Printer size={13} />)} Print</button>
             <SharePdfButton getPdf={() => payrollApi.ledgerPdf(kind, id)} filename={`${base}.pdf`}
-                title={`Printex ${kind === "loan" ? "loans" : "savings"}${id ? ` - ${name}` : ""}`} className={`${pill} !border-[#4ee6b0]/40 !text-[#4ee6b0]`} />
+                title={`Printex ${FILE_WORD[kind]}${id ? ` - ${name}` : ""}`} className={`${pill} !border-[#4ee6b0]/40 !text-[#4ee6b0]`} />
         </div>
     );
 }
@@ -270,7 +272,7 @@ export default function LedgerPage({ kind }: { kind: LedgerKind }) {
             <header className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h1 className="flex items-center gap-2 text-2xl font-semibold sm:text-[28px]"><Icon size={24} style={{ color: w.color }} aria-hidden /> {w.title}</h1>
-                    <p className="max-w-prose text-sm text-white/50">What came off each person&apos;s pay as {w.one}, month by month, from your saved payrolls.</p>
+                    <p className="max-w-prose text-sm text-white/50">What came off each person&apos;s pay as {w.one}, month by month, from your payrolls. Type an advance on a person&apos;s pay and it shows here with its graphs.</p>
                 </div>
                 {data.people.length > 0 && <Copies kind={kind} name="Everyone" />}
             </header>
@@ -318,7 +320,7 @@ export default function LedgerPage({ kind }: { kind: LedgerKind }) {
                         </ul>
                         {!list.length && <p className="py-8 text-center text-sm text-white/50">No one matches that.</p>}
                     </section>
-                    <p className="text-xs text-white/40">This shows what was taken off, not what is still owed. No {w.one} balance is kept in the system.</p>
+                    <p className="text-xs text-white/40">This shows what was taken off, not what is still owed. {kind === "advance" ? "Each advance is taken off in the month it is typed." : `No ${w.one} balance is kept in the system.`}</p>
                 </>
             )}
         </div>

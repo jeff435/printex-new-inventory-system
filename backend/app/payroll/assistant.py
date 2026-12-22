@@ -138,7 +138,7 @@ async def set_payroll_person(
     sundays: Optional[float] = None, overtime_hours: Optional[float] = None, extra_hours: Optional[float] = None, fare_days: Optional[float] = None,
     leave_days: Optional[float] = None, advance: Optional[float] = None, loan: Optional[float] = None,
     savings: Optional[float] = None, day_rate: Optional[float] = None, monthly_wage: Optional[float] = None,
-    statutory_basic: Optional[float] = None, overtime_rate: Optional[float] = None,
+    statutory_basic: Optional[float] = None, overtime_rate: Optional[float] = None, bonus: Optional[float] = None,
 ) -> dict:
     async def job():
         user = await _user(db, user_id)
@@ -161,7 +161,8 @@ async def set_payroll_person(
             if value is not None:
                 change[field] = value
         for field, value in (("advance", advance), ("loan", loan), ("savings", savings),
-                             ("daily_rate", day_rate), ("statutory_basic", statutory_basic), ("ot_rate", overtime_rate)):
+                             ("daily_rate", day_rate), ("statutory_basic", statutory_basic), ("ot_rate", overtime_rate),
+                             ("bonus", bonus)):
             if value is not None:
                 change[field] = cents(value)
         if monthly_wage is not None:
@@ -218,7 +219,7 @@ SCHEMAS = [
            "fare_days": _number("Days that fare is paid for."),
            "leave_days": _number("Days on leave."),
            "advance": _number("Salary advance to deduct."), "loan": _number("Loan repayment to deduct."),
-           "savings": _number("Savings to deduct."), "day_rate": _number("Pay per day."),
+           "savings": _number("Savings to deduct."), "bonus": _number("A bonus for the month, added to the pay."), "day_rate": _number("Pay per day."),
            "monthly_wage": _number("Fixed monthly wage, for someone not paid by the day."),
            "statutory_basic": _number("Basic pay the statutory deductions are worked on.")}, ["person"]),
     _tool("finalise_payroll", "Lock a draft payroll once the user says it is checked and correct. Never do this "

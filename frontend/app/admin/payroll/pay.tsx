@@ -10,7 +10,7 @@
 import { useEffect } from "react";
 import { X } from "lucide-react";
 
-export type Money = "et" | "ot" | "wages" | "fare" | "housing_levy" | "nssf" | "shif" | "advance" | "loan" | "savings" | "paye";
+export type Money = "et" | "ot" | "wages" | "fare" | "bonus" | "housing_levy" | "nssf" | "shif" | "advance" | "loan" | "savings" | "paye";
 export type Quantity = "days_worked" | "sundays" | "ot_hours" | "et_hours" | "fare_days";
 export type Rate = "daily_rate" | "hour_rate" | "ot_rate" | "fare_rate" | "statutory_basic";
 export type Totals = Record<Money | "total" | "deductions" | "amount_due" | "leave_days", number>;
@@ -29,7 +29,7 @@ export type Saved = {
 };
 export type Payroll = { payrolls: Saved[]; current: Saved | null; rows: Row[]; totals: Totals };
 
-export const EARNINGS: [Money, string][] = [["et", "E.T"], ["ot", "O.T"], ["wages", "Wages"], ["fare", "Fare"]];
+export const EARNINGS: [Money, string][] = [["et", "E.T"], ["ot", "O.T"], ["wages", "Wages"], ["fare", "Fare"], ["bonus", "Bonus"]];
 export const DEDUCTIONS: [Money, string][] = [
     ["housing_levy", "Housing levy"], ["nssf", "NSSF"], ["shif", "SHIF"],
     ["advance", "Advance"], ["loan", "Loan"], ["savings", "Savings"], ["paye", "PAYE"],
@@ -71,6 +71,15 @@ function statutory(basic: number) {
 export type Values = Record<string, string>;
 const quantity = (text?: string) => (text === undefined || text === "" ? null : Number(text));
 
+/**
+ * An amount the person typed over by hand is flagged manual_<amount> = "1". It is then
+ * no longer worked out from days / hours / rates, and saving sends those quantities as
+ * empty so the server keeps the typed amount.
+ */
+export const STATUTORY_KEYS: Money[] = ["housing_levy", "nssf", "shif", "paye"];
+export const isManual = (v: Values, k: string) => v[`manual_${k}`] === "1";
+export const plain = (cents: number) => (cents ? String(Math.round(cents) / 100) : "");
+
 /** What the form adds up to. "auto" marks the amounts worked out from other fields. */
 export function work(v: Values) {
     const amount = Object.fromEntries(MONEY.map(([k]) => [k, toCents(v[k])])) as Record<Money, number>;
@@ -79,16 +88,16 @@ export function work(v: Values) {
     const rate = toCents(v.daily_rate);
     const days = quantity(v.days_worked), sundays = quantity(v.sundays), overtime = quantity(v.ot_hours);
     const hours = quantity(v.et_hours), fares = quantity(v.fare_days);
-    if (rate && days !== null) put("wages", days * rate);
+    if (rate && days !== null && !isManual(v, "wages")) put("wages", days * rate);
     // O.T is the Sunday pay plus the overtime hours; with neither filled in it is typed.
     const ot: number[] = [];
     if (rate && sundays !== null) ot.push(Math.round(sundays * rate * 2));
     if (overtime !== null) ot.push(Math.round(overtime * toCents(v.ot_rate)));
-    if (ot.length) put("ot", ot.reduce((n, c) => n + c, 0));
-    if (hours !== null) put("et", hours * toCents(v.hour_rate));
-    if (fares !== null) put("fare", fares * toCents(v.fare_rate));
+    if (ot.length && !isManual(v, "ot")) put("ot", ot.reduce((n, c) => n + c, 0));
+    if (hours !== null && !isManual(v, "et")) put("et", hours * toCents(v.hour_rate));
+    if (fares !== null && !isManual(v, "fare")) put("fare", fares * toCents(v.fare_rate));
     const basic = toCents(v.statutory_basic);
-    if (basic) Object.entries(statutory(basic)).forEach(([k, c]) => put(k as Money, c));
+    if (basic && !STATUTORY_KEYS.some((k) => isManual(v, k))) Object.entries(statutory(basic)).forEach(([k, c]) => put(k as Money, c));
     const total = EARNINGS.reduce((s, [k]) => s + amount[k], 0);
     const less = DEDUCTIONS.reduce((s, [k]) => s + amount[k], 0);
     return { amount, auto, total, less, due: total ? Math.round((total - less) / 100) * 100 : 0 };
@@ -118,12 +127,34 @@ export const formValues = (row: Row): Values => ({
     leave_days: row.leave_days ? String(row.leave_days) : "",
 });
 
-export const formPayload = (v: Values) => ({
-    ...work(v).amount,
-    ...Object.fromEntries(QUANTITIES.map((k) => [k, quantity(v[k])])),
-    ...Object.fromEntries(RATES.map((k) => [k, toCents(v[k])])),
-    leave_days: Number(v.leave_days || 0),
-});
+export function formPayload(v: Values) {
+    const qty: Record<string, number | null> = Object.fromEntries(QUANTITIES.map((k) => [k, quantity(v[k])]));
+    const rates: Record<string, number> = Object.fromEntries(RATES.map((k) => [k, toCents(v[k])]));
+    // Typed-over amounts: drop the quantities behind them so the server keeps what was typed.
+    if (isManual(v, "wages")) qty.days_worked = null;
+    if (isManual(v, "ot")) { qty.sundays = null; qty.ot_hours = null; }
+    if (isManual(v, "et")) qty.et_hours = null;
+    if (isManual(v, "fare")) qty.fare_days = null;
+    if (STATUTORY_KEYS.some((k) => isManual(v, k))) rates.statutory_basic = 0;
+    return { ...work(v).amount, ...qty, ...rates, leave_days: Number(v.leave_days || 0) };
+}
+
+/**
+ * A number box that never changes by itself. A real number input adds or takes one off
+ * when the mouse wheel or the arrow keys touch it, which silently altered pay figures.
+ * This is a text box that only accepts digits and one decimal point, and selects its
+ * contents when tapped so typing replaces a 0.
+ */
+export function NumInput({ value, onValue, decimals = 2, ...rest }: {
+    value: string; onValue: (v: string) => void; decimals?: number;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type" | "inputMode">) {
+    const shape = new RegExp(`^\\d*\\.?\\d{0,${decimals}}$`);
+    return (
+        <input {...rest} type="text" inputMode="decimal" autoComplete="off" value={value}
+            onFocus={(e) => { e.currentTarget.select(); rest.onFocus?.(e); }}
+            onChange={(e) => { const next = e.target.value.replace(/,/g, "").trim(); if (shape.test(next)) onValue(next); }} />
+    );
+}
 
 export const card = "min-w-0 rounded-3xl border border-white/[.06] bg-[#141415] p-4 sm:p-5";
 export const pill = "flex items-center gap-1.5 rounded-full border border-white/10 bg-[#1b1c1e] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#26272a] disabled:opacity-50";

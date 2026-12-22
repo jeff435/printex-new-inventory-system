@@ -5,6 +5,7 @@ A pay line follows the business's own pay slip:
   wages = days worked x day rate          O.T  = Sundays x day rate x 2, plus
                                                  overtime hours x O.T rate
   E.T   = extra-time hours x hour rate    fare = fare days x fare rate
+  bonus = an amount typed for the month (not carried to the next month)
 then less advance, loan, savings and the statutory deductions.
 """
 import uuid
@@ -16,7 +17,7 @@ from sqlalchemy.orm import relationship
 
 from app.database import Base
 
-EARNINGS = ("et", "ot", "wages", "fare")
+EARNINGS = ("et", "ot", "wages", "fare", "bonus")
 DEDUCTIONS = ("housing_levy", "nssf", "shif", "advance", "loan", "savings", "paye")
 MONEY_FIELDS = EARNINGS + DEDUCTIONS
 QUANTITIES = ("days_worked", "sundays", "ot_hours", "et_hours", "fare_days")
@@ -27,7 +28,7 @@ FARE_RATE = 20_000   # KSh 200
 
 # The business's own column headings, in the order of its pay sheet.
 LABELS = {
-    "et": "E.T", "ot": "O.T", "wages": "Wages", "fare": "Fare", "total": "Total",
+    "et": "E.T", "ot": "O.T", "wages": "Wages", "fare": "Fare", "bonus": "Bonus", "total": "Total",
     "housing_levy": "Housing levy", "nssf": "NSSF", "shif": "SHIF", "advance": "Advance",
     "loan": "Loan", "savings": "Savings", "paye": "PAYE", "amount_due": "Amount due",
 }
@@ -141,6 +142,7 @@ class PayrollEntry(Base):
     ot = _money()
     wages = _money()
     fare = _money()
+    bonus = _money()
     housing_levy = _money()
     nssf = _money()
     shif = _money()

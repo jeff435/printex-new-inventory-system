@@ -216,7 +216,6 @@ const summary = (r: Row) => {
     if (r.sundays) parts.push(plural(r.sundays, "Sunday"));
     if (r.ot_hours) parts.push(`${r.ot_hours} overtime hrs`);
     if (r.et_hours) parts.push(`${r.et_hours} extra hrs`);
-    if (r.bonus) parts.push(`bonus ${exact(r.bonus)}`);
     if (r.advance) parts.push(`advance ${exact(r.advance)}`);
     return parts.join(" · ");
 };
@@ -413,6 +412,7 @@ function PersonRow({ row, editable, onOpen, refresh }: { row: Row; editable: boo
                 <button type="button" onClick={onOpen} className="min-w-0 flex-1 basis-52 text-left">
                     <span className="block text-sm font-semibold">{row.name}</span>
                     <span className="block text-xs text-white/45">{summary(row)}</span>
+                    {row.bonus > 0 && <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#22c55e]/15 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-[#4ade80]">Bonus {exact(row.bonus)}</span>}
                 </button>
                 {editable ? (
                     <button type="button" aria-expanded={asking} className={badgeClass} onClick={() => { setDays(row.leave_days ? String(row.leave_days) : ""); setAsking(!asking); }}>{badge}</button>

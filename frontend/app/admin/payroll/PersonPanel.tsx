@@ -2,7 +2,7 @@
 /** One person's pay for one month, laid out like the business's pay slip. */
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { FileText, Loader2, Trash2, UserX } from "lucide-react";
+import { FileText, Gift, Loader2, Trash2, UserX } from "lucide-react";
 import toast from "react-hot-toast";
 import { payrollApi } from "@/lib/api";
 import { downloadBlob } from "@/lib/file-export";
@@ -81,6 +81,17 @@ function PayForm({ values, set, setMany }: { values: Values; set: (k: string, v:
             </div>
         </div>
     );
+    // The bonus stands out in green in both ways of filling in, so nobody misses it.
+    const bonusBox = (
+        <div className="rounded-2xl border-2 border-[#22c55e] bg-[#22c55e]/10 p-3" data-testid="bonus-box">
+            <label className="block">
+                <span className="mb-1 flex items-center gap-1.5 text-sm font-extrabold uppercase tracking-wide text-[#4ade80]"><Gift size={16} aria-hidden /> Bonus</span>
+                <NumInput aria-label="Bonus: amount" placeholder="0" value={values.bonus ?? ""} onValue={(v) => set("bonus", v)}
+                    className={`${field} min-w-0 !border-[#22c55e]/60 !px-2 text-right font-semibold tabular-nums`} />
+            </label>
+            <p className="mt-1 text-[11px] leading-relaxed text-[#86efac]">A bonus for this month only. It is added to the gross pay and is not carried to the next month.</p>
+        </div>
+    );
     const choice = (value: "direct" | "calc", title: string, text: string) => (
         <button type="button" role="radio" aria-checked={mode === value} onClick={() => pick(value)}
             className={`min-w-0 rounded-2xl border-2 p-3 text-left transition ${mode === value ? "border-[#4ee6b0] bg-[#4ee6b0]/10" : "border-white/10 hover:bg-white/5"}`}>
@@ -113,7 +124,6 @@ function PayForm({ values, set, setMany }: { values: Values; set: (k: string, v:
                         {direct("ot", "Overtime (O.T)", "Sunday work and other overtime are both O.T. Type the total of both here.")}
                         {direct("et", "Extra time (E.T)", "Pay for extra hours worked.")}
                         {direct("fare", "Fare", "Transport money, for example 400.")}
-                        {direct("bonus", "Bonus", "A bonus for this month only. It is not carried to the next month.")}
                     </>
                 ) : (
                     <>
@@ -139,10 +149,11 @@ function PayForm({ values, set, setMany }: { values: Values; set: (k: string, v:
                         </div>
                         {line("Extra-time hours × hour rate = E.T", "et", "et_hours", "Hours", input("hour_rate", "Hour rate", "Rate"))}
                         {line("Fare days × fare rate = fare", "fare", "fare_days", "Fare days", input("fare_rate", "Fare rate", "Rate"))}
-                        {direct("bonus", "Bonus", "A bonus for this month only. It is not carried to the next month.")}
                     </>
                 )}
+                {bonusBox}
                 <p className="flex justify-between border-t border-white/10 pt-2 text-sm font-semibold"><span>Gross</span><span className="tabular-nums">{exact(w.total)}</span></p>
+                {w.amount.bonus > 0 && <p className="flex justify-between text-sm font-bold text-[#4ade80]"><span className="flex items-center gap-1.5"><Gift size={14} aria-hidden /> Bonus included in the gross</span><span className="tabular-nums">{exact(w.amount.bonus)}</span></p>}
             </fieldset>            <fieldset>
                 <legend className={legend}>What comes off</legend>
                 <div className="grid grid-cols-3 gap-2">
@@ -220,7 +231,7 @@ export default function PersonPanel({ row, locked, canEdit, position, onClose, o
             <div className="space-y-4" data-testid="payroll-person">
                 <p className="text-xs text-white/50">{monthName(row.period)} · {position}</p>
                 <div className="flex items-end justify-between gap-3 rounded-2xl bg-white/[.06] px-4 py-3">
-                    <span className="text-xs text-white/60">Gross {ksh(totals.total)}<br />Taken off {ksh(totals.less)}</span>
+                    <span className="text-xs text-white/60">Gross {ksh(totals.total)}<br />Taken off {ksh(totals.less)}{(editable ? work(values).amount.bonus : row.bonus) > 0 && <b className="mt-0.5 flex items-center gap-1 text-[#4ade80]"><Gift size={12} aria-hidden /> Bonus {ksh(editable ? work(values).amount.bonus : row.bonus)}</b>}</span>
                     <span className="text-right"><span className="block text-[11px] text-white/50">Take-home pay</span><b className="text-2xl tabular-nums" style={{ color: GREEN }}>{ksh(totals.due)}</b></span>
                 </div>
 
@@ -282,7 +293,7 @@ export default function PersonPanel({ row, locked, canEdit, position, onClose, o
                         {row.leave_days > 0 && <p className="rounded-xl bg-[#ffb648]/10 px-3 py-2 text-sm font-semibold text-[#ffcf80]">On leave: {plural(row.leave_days, "day")}</p>}
                         <dl className="text-sm">
                             {MONEY.map(([k, l]) => (
-                                <div key={k} className="flex items-baseline justify-between gap-3 border-b border-white/[.07] py-1.5">
+                                <div key={k} className={`flex items-baseline justify-between gap-3 border-b border-white/[.07] py-1.5 ${k === "bonus" && row.bonus > 0 ? "rounded-lg bg-[#22c55e]/10 px-2 font-bold text-[#4ade80]" : ""}`}>
                                     <dt className="min-w-0 text-white/55">{l}{workings(row)[k] && <span className="block text-[11px] text-white/35">{workings(row)[k]}</span>}</dt>
                                     <dd className="shrink-0 tabular-nums">{cell(row[k])}</dd>
                                 </div>

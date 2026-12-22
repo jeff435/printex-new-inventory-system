@@ -27,7 +27,7 @@ export default function Preview({ saved, rows, totals }: { saved: Saved; rows: R
                                 <th className={`${th} text-left`}>Name</th>
                                 <th className={`${th} text-left`}>Phone</th>
                                 <th className={th}>Leave days</th>
-                                {EARNINGS.map(([k, l]) => <th key={k} className={th}>{l}</th>)}
+                                {EARNINGS.map(([k, l]) => <th key={k} className={`${th} ${k === "bonus" ? "!text-[#4ade80] font-extrabold" : ""}`}>{l}</th>)}
                                 <th className={th}>Total</th>
                                 {DEDUCTIONS.map(([k, l]) => <th key={k} className={th}>{l}</th>)}
                                 <th className={th}>Amount due</th>
@@ -39,7 +39,7 @@ export default function Preview({ saved, rows, totals }: { saved: Saved; rows: R
                                     <td className={`${td} whitespace-nowrap text-left`}>{r.name}</td>
                                     <td className={`${td} text-left`}>{r.phone}</td>
                                     <td className={td}>{r.leave_days || "-"}</td>
-                                    {EARNINGS.map(([k]) => <td key={k} className={td}>{cell(r[k])}</td>)}
+                                    {EARNINGS.map(([k]) => <td key={k} className={`${td} ${k === "bonus" && r[k] ? "font-bold text-[#4ade80]" : ""}`}>{cell(r[k])}</td>)}
                                     <td className={td}>{cell(r.total)}</td>
                                     {DEDUCTIONS.map(([k]) => <td key={k} className={td}>{cell(r[k])}</td>)}
                                     <td className={`${td} font-bold`}>{cell(r.amount_due)}</td>
@@ -51,7 +51,7 @@ export default function Preview({ saved, rows, totals }: { saved: Saved; rows: R
                                 <td className={`${td} text-left`}>TOTAL</td>
                                 <td className={td} />
                                 <td className={td}>{totals.leave_days || "-"}</td>
-                                {EARNINGS.map(([k]) => <td key={k} className={td}>{cell(totals[k])}</td>)}
+                                {EARNINGS.map(([k]) => <td key={k} className={`${td} ${k === "bonus" && totals[k] ? "font-bold text-[#4ade80]" : ""}`}>{cell(totals[k])}</td>)}
                                 <td className={td}>{cell(totals.total)}</td>
                                 {DEDUCTIONS.map(([k]) => <td key={k} className={td}>{cell(totals[k])}</td>)}
                                 <td className={td}>{cell(totals.amount_due)}</td>

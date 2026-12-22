@@ -424,6 +424,9 @@ export const payrollApi = {
   // scope: one month ({ period: "2026-01" }) or one year ({ year: "2026" }); empty means every month.
   ledgerPdf: (kind: "loan" | "savings" | "advance", employee_id?: string, scope?: { period?: string; year?: string }) => api.get("/payroll/ledger/pdf", { params: { kind, employee_id, ...scope }, responseType: "blob" }),
   ledgerExcel: (kind: "loan" | "savings" | "advance", employee_id?: string, scope?: { period?: string; year?: string }) => api.get("/payroll/ledger/excel", { params: { kind, employee_id, ...scope }, responseType: "blob" }),
+  // Welfare: the year's loans and savings together, January to December.
+  welfarePdf: (year: string) => api.get("/payroll/welfare/pdf", { params: { year }, responseType: "blob" }),
+  welfareExcel: (year: string) => api.get("/payroll/welfare/excel", { params: { year }, responseType: "blob" }),
 };
 
 export const purchasesApi = {

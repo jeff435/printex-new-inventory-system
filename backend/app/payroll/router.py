@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.core.deps import require_secretary
 from app.database import get_db
-from app.payroll import exports, ledger, timesheet
+from app.payroll import exports, ledger, timesheet, welfare
 from app.payroll.models import (FARE_RATE, HOUR_RATE, MONEY_FIELDS, OT_RATE, QUANTITIES, RATES, RURAL_RATE,
                                 PayrollEmployee, PayrollEntry, PayrollRun, calculate, figures)
 
@@ -430,6 +430,21 @@ async def ledger_excel(kind: str = Query(..., pattern=KIND), employee_id: Option
                        period: Optional[str] = Query(None, pattern=PERIOD), year: Optional[str] = Query(None, pattern=YEAR),
                        db: AsyncSession = Depends(get_db), _: User = Depends(require_secretary)):
     return await _ledger_file(db, kind, employee_id, False, period, year)
+
+
+@router.get("/welfare/pdf")
+async def welfare_pdf(year: str = Query(..., pattern=YEAR), db: AsyncSession = Depends(get_db),
+                      _: User = Depends(require_secretary)):
+    """The year's loans and savings, January to December, with each person."""
+    data = await _ledger(db, "loan", None, year), await _ledger(db, "savings", None, year)
+    return _file(welfare.render_pdf(year, *data), "application/pdf", f"printex-welfare-{year}.pdf")
+
+
+@router.get("/welfare/excel")
+async def welfare_excel(year: str = Query(..., pattern=YEAR), db: AsyncSession = Depends(get_db),
+                        _: User = Depends(require_secretary)):
+    data = await _ledger(db, "loan", None, year), await _ledger(db, "savings", None, year)
+    return _file(welfare.render_excel(year, *data), XLSX, f"printex-welfare-{year}.xlsx")
 
 
 class EtLine(BaseModel):

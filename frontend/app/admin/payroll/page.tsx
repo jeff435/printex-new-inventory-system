@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     ArrowLeft, BarChart3, CalendarCheck2, CalendarDays, CheckCheck, CheckCircle2, ChevronRight, Eye, FileSpreadsheet, FileText, Loader2, Lock,
-    Banknote, HandCoins, LockOpen, PiggyBank, Plus, Printer, RotateCcw, Search, Trash2, UserPlus, Users, Wallet,
+    Banknote, HandCoins, HeartHandshake, LockOpen, PiggyBank, Plus, Printer, RotateCcw, Search, Trash2, UserPlus, Users, Wallet,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { payrollApi } from "@/lib/api";
@@ -18,6 +18,7 @@ import { downloadBlob, printPdfBlob } from "@/lib/file-export";
 import { useAuthStore } from "@/stores";
 import SharePdfButton from "@/components/admin/SharePdfButton";
 import LedgerPage from "./Ledger";
+import Welfare from "./Welfare";
 import PersonPanel from "./PersonPanel";
 import TimesheetPage from "./TimesheetPage";
 import Preview from "./Preview";
@@ -38,13 +39,13 @@ const SHOW_TIMESHEET = false;
 const asView = (v: string | null): View => ((SHOW_TIMESHEET && v === "timesheet") || v === "statistics" || v === "preview" ? v : "people");
 
 // The payroll area has four pages of its own. The page stays in the address (?section=).
-type Section = "payroll" | "timesheet" | "advances" | "loans" | "savings";
-const SECTIONS = [["payroll", "Payroll", Wallet], ["timesheet", "Timesheet", CalendarCheck2], ["advances", "Advances", Banknote], ["loans", "Loans", HandCoins], ["savings", "Savings", PiggyBank]] as const;
-const asSection = (v: string | null): Section => (v === "timesheet" || v === "advances" || v === "loans" || v === "savings" ? v : "payroll");
+type Section = "payroll" | "timesheet" | "advances" | "loans" | "savings" | "welfare";
+const SECTIONS = [["payroll", "Payroll", Wallet], ["timesheet", "Timesheet", CalendarCheck2], ["advances", "Advances", Banknote], ["loans", "Loans", HandCoins], ["savings", "Savings", PiggyBank], ["welfare", "Welfare", HeartHandshake]] as const;
+const asSection = (v: string | null): Section => (v === "timesheet" || v === "advances" || v === "loans" || v === "savings" || v === "welfare" ? v : "payroll");
 
 function SectionNav({ section, onPick }: { section: Section; onPick: (s: Section) => void }) {
     return (
-        <nav aria-label="Payroll pages" className="grid grid-cols-5 gap-1 rounded-2xl bg-white/[.06] p-1 text-sm font-semibold sm:flex sm:w-fit sm:rounded-full">
+        <nav aria-label="Payroll pages" className="grid grid-cols-6 gap-1 rounded-2xl bg-white/[.06] p-1 text-sm font-semibold sm:flex sm:w-fit sm:rounded-full">
             {SECTIONS.map(([key, label, Icon]) => (
                 <button key={key} type="button" onClick={() => onPick(key)} aria-current={section === key ? "page" : undefined}
                     className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-1 py-1.5 text-[11px] sm:min-h-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-4 sm:text-sm ${section === key ? "border-[#4ee6b0] bg-white text-black" : "border-transparent text-white/70"}`}>
@@ -102,6 +103,7 @@ export default function PayrollPage() {
     const nav = <SectionNav section={section} onPick={goSection} />;
 
     // Loans and Savings read their own figures, so they do not wait for the month list.
+    if (section === "welfare") return <div className={shell} data-testid="payroll">{nav}<Welfare /></div>;
     if (section === "advances" || section === "loans" || section === "savings") {
         const kind = section === "advances" ? "advance" : section === "loans" ? "loan" : "savings";
         return <div className={shell} data-testid="payroll">{nav}<LedgerPage key={section} kind={kind} /></div>;

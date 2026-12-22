@@ -19,12 +19,12 @@ import SharePdfButton from "@/components/admin/SharePdfButton";
 import { card, exact, ksh, monthName, pill, plural } from "./pay";
 
 export type LedgerKind = "loan" | "savings" | "advance";
-type Person = {
+export type Person = {
     employee_id: string; name: string; phone: string | null; months: Record<string, number>;
     final: number; draft: number; total: number; active_months: number;
     first: string; last: string; latest: number;
 };
-type Ledger = {
+export type Ledger = {
     kind: LedgerKind; periods: { period: string; status: "draft" | "final" }[]; people: Person[];
     by_month: Record<string, number>;
     totals: { final: number; draft: number; total: number; people: number; paying_now: number; newest: string | null };
@@ -41,7 +41,7 @@ const SURFACE = "#141415";
 const SLICES = ["#4ee6b0", "#c98500", "#9085e9", "#e0608f", "#4aa8ff", "#8a8d94"];
 const axis = { tick: { fill: "#9a9ca2", fontSize: 10 }, tickLine: false, axisLine: false } as const;
 const compact = (n: number) => new Intl.NumberFormat("en-KE", { notation: "compact", maximumFractionDigits: 1 }).format(n);
-const short = (p: string) => new Date(Number(p.slice(0, 4)), Number(p.slice(5, 7)) - 1, 1).toLocaleDateString("en-GB", { month: "short", year: "2-digit" });
+export const short = (p: string) => new Date(Number(p.slice(0, 4)), Number(p.slice(5, 7)) - 1, 1).toLocaleDateString("en-GB", { month: "short", year: "2-digit" });
 
 function Tip({ active, payload, label }: any) {
     if (!active || !payload?.length) return null;

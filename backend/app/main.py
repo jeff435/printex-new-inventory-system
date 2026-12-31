@@ -337,7 +337,9 @@ app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 
 @app.get("/health", tags=["Health"])
 async def health():
-    return {"status": "ok", "env": settings.APP_ENV, "version": "1.0.0"}
+    from app.database import MIGRATION_PROBLEMS
+    return {"status": "ok", "env": settings.APP_ENV, "version": "1.0.0",
+            **({"migration_problems": list(MIGRATION_PROBLEMS)} if MIGRATION_PROBLEMS else {})}
 
 
 @app.get("/health/ai", tags=["Health"])

@@ -126,6 +126,11 @@ async def create_tables():
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
 
 
+# Migration files that the database refused on the last run (file name and the reason). One bad file must not stop
+# the files after it, and /health shows this list so a problem can be seen without opening the host's logs.
+MIGRATION_PROBLEMS: list = []
+
+
 async def apply_sql_migrations():
     """Run every backend/migrations/*.sql file, in order, against the live DB."""
     if not MIGRATIONS_DIR.exists():
@@ -134,6 +139,7 @@ async def apply_sql_migrations():
     sql_files = sorted(MIGRATIONS_DIR.glob("*.sql"))
     if not sql_files:
         return
+    MIGRATION_PROBLEMS.clear()
 
     # Each file runs on its own AUTOCOMMIT connection, NOT inside one shared
     # engine.begin() transaction as this used to.
@@ -160,7 +166,18 @@ async def apply_sql_migrations():
             # raw driver connection) allows multi-statement scripts, the
             # same way `psql < file.sql` does.
             raw_connection = await conn.get_raw_connection()
-            await raw_connection.driver_connection.execute(sql)
+            try:
+                await raw_connection.driver_connection.execute(sql)
+            except Exception as exc:  # noqa: BLE001
+                import asyncpg
+                # The database answered and said no to this file: note it and carry on with the next file.
+                # Anything else (the database is unreachable) still stops here, so setup is retried later.
+                refused = isinstance(exc, asyncpg.PostgresError) and not isinstance(
+                    exc, (asyncpg.PostgresConnectionError, asyncpg.CannotConnectNowError))
+                if not refused:
+                    raise
+                MIGRATION_PROBLEMS.append(f"{path.name}: {type(exc).__name__}: {str(exc)[:160]}")
+                logger.error("Migration %s was refused by the database: %s", path.name, exc)
 
     logger.info("✅ %d migration file(s) applied (idempotent — re-run is a no-op)", len(sql_files))
 

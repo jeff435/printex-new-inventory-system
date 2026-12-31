@@ -15,6 +15,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bike, CheckCircle2, ChevronRight, Copy, Loader2, LocateFixed, LogOut, MapPin, Navigation, Package, Phone, WifiOff } from "lucide-react";
 import { API_BASE_URL } from "@/lib/api";
+import LiveMap, { type MapLine, type MapMarker } from "../admin/web-orders/LiveMap";
+import { cachedPoint, findAddress, type Pt } from "../admin/web-orders/riderData";
 
 type Step = "waiting" | "collect" | "on_the_way" | "arrived" | "done";
 type Job = {
@@ -43,6 +45,53 @@ const ME_NAME = "printex-rider-me";
 const tel = (p: string) => `tel:${p.replace(/[^\d+]/g, "")}`;
 const detail = (r: Reply, fallback: string) => (typeof r.data?.detail === "string" ? r.data.detail : fallback);
 
+/** The map on the rider's home screen: where the rider is, and every delivery given to them. Tap a pin to open it. */
+function DeliveriesMap({ jobs, here, onOpen }: {
+    jobs: { id: string; reference: string; customer_name: string; address: string | null; dest_lat?: number | null; dest_lng?: number | null }[];
+    here: { lat: number; lng: number } | null;
+    onOpen: (id: string) => void;
+}) {
+    const [found, setFound] = useState<Record<string, Pt>>({});
+    const need = jobs.filter((j) => !(typeof j.dest_lat === "number" && typeof j.dest_lng === "number") && j.address && j.address.trim());
+    const needKey = need.map((j) => `${j.id}:${j.address}`).join("|");
+
+    // Customers who did not share a map point: find their address on the map, one at a time (free).
+    useEffect(() => {
+        let stop = false;
+        (async () => {
+            for (const j of need) {
+                const addr = (j.address as string).trim();
+                const hit = cachedPoint(addr) ?? (await findAddress(addr));
+                if (stop) return;
+                if (hit) setFound((prev) => (prev[j.id] ? prev : { ...prev, [j.id]: hit }));
+            }
+        })();
+        return () => { stop = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [needKey]);
+
+    const markers: MapMarker[] = [];
+    const lines: MapLine[] = [];
+    if (here) markers.push({ id: "me", lat: here.lat, lng: here.lng, label: "You", kind: "rider" });
+    let placed = 0;
+    for (const j of jobs) {
+        const pt: Pt | undefined = typeof j.dest_lat === "number" && typeof j.dest_lng === "number"
+            ? { lat: j.dest_lat, lng: j.dest_lng } : found[j.id] ?? undefined;
+        if (!pt) continue;
+        placed++;
+        markers.push({ id: `d-${j.id}`, lat: pt.lat, lng: pt.lng, label: j.reference, sub: j.customer_name, kind: "dest" });
+        if (here) lines.push({ id: `l-${j.id}`, from: here, to: pt });
+    }
+    if (markers.length === 0) return null;
+    return (
+        <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm" aria-label="Map of my deliveries">
+            <LiveMap markers={markers} lines={lines} className="h-64" onSelect={(id) => { if (id.startsWith("d-")) onOpen(id.slice(2)); }} />
+            <p className="px-3 py-2 text-xs text-gray-500">
+                {placed === 0 ? "Finding your deliveries on the map…" : placed < jobs.length ? `${placed} of ${jobs.length} deliveries on the map. The rest have no place we can find. Open them to see the address.` : "Orange pins are where you are taking each delivery. Tap a pin to open it."}
+            </p>
+        </section>
+    );
+}
 export default function RidersPage() {
     const [ready, setReady] = useState(false);
     const [key, setKey] = useState<string | null>(null);
@@ -474,6 +523,7 @@ export default function RidersPage() {
                 {note && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700" role="alert">{note}</p>}
 
                 <h1 className="px-1 pt-1 text-xl font-extrabold">My deliveries</h1>
+                <DeliveriesMap jobs={active} here={fix} onOpen={(id) => { setOpenId(id); setFresh(""); setConfirming(false); setNote(""); }} />
                 {active.length === 0 ? (
                     <section className={`${card} text-center`} data-testid="no-work">
                         <Package className="mx-auto text-gray-400" size={36} aria-hidden />

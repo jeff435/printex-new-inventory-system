@@ -479,7 +479,7 @@ export const productsApi = {
 // ── Uploads ───────────────────────────────────────────────────────────────────
 
 export const uploadsApi = {
-  image: (file: File, folder: "products" | "categories" | "brands" | "avatars" = "products") => {
+  image: (file: File, folder: "products" | "categories" | "brands" | "avatars" | "services" = "products") => {
     const formData = new FormData();
     formData.append("file", file);
     return api.post<{ url: string; key: string }>(

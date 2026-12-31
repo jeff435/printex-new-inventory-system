@@ -24,7 +24,7 @@ ALLOWED_IMAGE_TYPES = {
     "image/webp": ("webp", "WEBP"),
 }
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-ALLOWED_FOLDERS = {"products", "categories", "brands", "avatars"}
+ALLOWED_FOLDERS = {"products", "categories", "brands", "avatars", "services"}
 MAX_DIMENSION = 2000
 
 

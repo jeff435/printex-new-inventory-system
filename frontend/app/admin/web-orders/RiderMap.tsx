@@ -22,7 +22,7 @@ export default function RiderMap() {
 
     const located = useMemo(() => all.filter((r) => r.lat !== null && r.lng !== null), [all]);
     const addresses = useMemo(
-        () => Array.from(new Set(located.flatMap((r) => (r.deliveries ?? [])).filter((d) => d.step !== "done" && d.address && d.address.trim()).map((d) => d.address!.trim()))),
+        () => Array.from(new Set(located.flatMap((r) => (r.deliveries ?? [])).filter((d) => d.step !== "done" && d.address && d.address.trim() && typeof d.dest_lat !== "number").map((d) => d.address!.trim()))),
         [located],
     );
     const spots = useMemo(() => located.map((r) => ({ lat: r.lat as number, lng: r.lng as number })), [located]);
@@ -64,8 +64,9 @@ export default function RiderMap() {
         const here: Pt = { lat: r.lat as number, lng: r.lng as number };
         markers.push({ id: `r-${r.id}`, lat: here.lat, lng: here.lng, label: r.name.split(" ")[0], sub: r.online ? "online" : `last seen ${ago(r.seconds_ago)}`, kind: r.online ? "rider" : "rider-off" });
         for (const d of (r.deliveries ?? [])) {
-            if (d.step === "done" || !d.address) continue;
-            const pt = cachedPoint(d.address.trim());
+            const pinned = typeof d.dest_lat === "number" && typeof d.dest_lng === "number";
+            if (d.step === "done" || (!d.address && !pinned)) continue;
+            const pt = pinned ? { lat: d.dest_lat as number, lng: d.dest_lng as number } : cachedPoint((d.address as string).trim());
             if (!pt) continue;
             const close = r.online && metres(here, pt) <= NEAR_METRES;
             if (close) near.add(d.id);

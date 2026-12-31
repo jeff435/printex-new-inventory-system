@@ -20,6 +20,7 @@ type Step = "waiting" | "collect" | "on_the_way" | "arrived" | "done";
 type Job = {
     id: string; reference: string; step: Step; status: string;
     customer_name: string; company: string | null; phone: string; address: string | null;
+    county?: string | null; city?: string | null; area?: string | null; landmark?: string | null; dest_lat?: number | null; dest_lng?: number | null;
     notes: string | null; rider_note: string | null;
     items: { name: string; part_number: string | null; quantity: number }[];
 };
@@ -520,11 +521,14 @@ export default function RidersPage() {
     const at = STEPS.findIndex((s) => s.id === step);
     const address = job.address?.trim() || "";
     const customer = [job.customer_name, job.company].filter(Boolean).join(" · ");
-    const mapsLink = address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}&travelmode=driving` : "";
+    const hasPin = typeof job.dest_lat === "number" && typeof job.dest_lng === "number";
+    const dest = hasPin ? `${job.dest_lat},${job.dest_lng}` : address;   // the exact map point the customer shared beats a typed address
+    const mapsLink = dest ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&travelmode=driving` : "";
+    const placeLine = [job.area, job.city, job.county].filter(Boolean).join(", ");
     const mp = mapPos ?? fix;
     // The route from where the rider is to the customer's address; just the rider's spot when there is no address.
-    const mapSrc = address
-        ? `https://maps.google.com/maps?saddr=${mp.lat.toFixed(4)},${mp.lng.toFixed(4)}&daddr=${encodeURIComponent(address)}&output=embed`
+    const mapSrc = dest
+        ? `https://maps.google.com/maps?saddr=${mp.lat.toFixed(4)},${mp.lng.toFixed(4)}&daddr=${encodeURIComponent(dest)}&output=embed`
         : `https://maps.google.com/maps?q=${mp.lat.toFixed(5)},${mp.lng.toFixed(5)}&z=16&output=embed`;
 
     const action = step === "collect" ? { label: "I have collected the parcel", run: () => act(job, "picked_up") }
@@ -572,9 +576,14 @@ export default function RidersPage() {
                         )}
                         <div className="mt-3 flex items-start gap-2 text-base">
                             <MapPin className="mt-0.5 shrink-0 text-[#ff3d00]" size={18} aria-hidden />
-                            <p className="min-w-0 flex-1 break-words font-semibold">{address || "No address given. Call the customer."}</p>
+                            <div className="min-w-0 flex-1 break-words">
+                                <p className="font-semibold">{address || "No address given. Call the customer."}</p>
+                                {placeLine && placeLine !== address && <p className="text-sm text-gray-600">{placeLine}</p>}
+                                {job.landmark && <p className="text-sm text-gray-600">Near: {job.landmark}</p>}
+                                {hasPin && <p className="text-xs font-semibold text-green-700">The customer shared the exact spot on the map.</p>}
+                            </div>
                         </div>
-                        {address && (
+                        {dest && (
                             <div className="mt-3 grid grid-cols-2 gap-2">
                                 <a href={mapsLink} target="_blank" rel="noopener noreferrer" className={`${big} min-h-[48px] bg-[#ff3d00] text-sm text-white`}><Navigation size={18} aria-hidden /> Navigate</a>
                                 <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(address); setCopied(true); window.setTimeout(() => setCopied(false), 2000); } catch { /* not allowed */ } }}
@@ -598,7 +607,7 @@ export default function RidersPage() {
                     </section>
 
                     <section className={card}>
-                        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-gray-500"><LocateFixed size={14} aria-hidden /> {address ? "Map: you to the customer" : "You are here"}</p>
+                        <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-gray-500"><LocateFixed size={14} aria-hidden /> {dest ? "Map: you to the customer" : "You are here"}</p>
                         <iframe title="Map of your delivery" src={mapSrc} loading="lazy" referrerPolicy="no-referrer" className="mt-2 h-64 w-full rounded-xl border border-gray-200" />
                         {fix.accuracy !== null && <p className="mt-1 text-xs text-gray-500">Accurate to about {Math.round(fix.accuracy)} m</p>}
                     </section>

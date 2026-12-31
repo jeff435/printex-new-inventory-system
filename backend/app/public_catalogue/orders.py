@@ -22,7 +22,7 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -55,6 +55,12 @@ class OrderIn(BaseModel):
     email: Optional[str] = Field(None, max_length=200)
     company: Optional[str] = Field(None, max_length=160)
     delivery: Optional[str] = Field(None, max_length=300)
+    delivery_county: Optional[str] = Field(None, max_length=60)      # for example Nairobi, Kiambu
+    delivery_city: Optional[str] = Field(None, max_length=80)        # town or city
+    delivery_area: Optional[str] = Field(None, max_length=120)       # estate or neighbourhood
+    delivery_landmark: Optional[str] = Field(None, max_length=200)   # near ...
+    delivery_lat: Optional[float] = Field(None, ge=-90, le=90)
+    delivery_lng: Optional[float] = Field(None, ge=-180, le=180)
     notes: Optional[str] = Field(None, max_length=1000)
     delivery_method: Optional[Literal["pickup", "bike"]] = "pickup"
     items: List[OrderLineIn] = Field(..., min_length=1, max_length=MAX_LINES)
@@ -77,6 +83,12 @@ class OrderReceipt(BaseModel):
     delivery: Optional[str] = None
     notes: Optional[str] = None
     items: List[OrderLineOut]
+    delivery_county: Optional[str] = None
+    delivery_city: Optional[str] = None
+    delivery_area: Optional[str] = None
+    delivery_landmark: Optional[str] = None
+    delivery_lat: Optional[float] = None
+    delivery_lng: Optional[float] = None
 
 
 class WebOrderOut(OrderReceipt):
@@ -124,7 +136,8 @@ def _receipt_html(r: OrderReceipt, heading: str) -> str:
         f"<p style='margin:4px 0'><strong>{label}:</strong> {e(val)}</p>"
         for label, val in (
             ("Name", r.customer_name), ("Phone", r.phone), ("Email", r.email),
-            ("Company", r.company), ("Delivery", r.delivery), ("Notes", r.notes),
+            ("Company", r.company), ("County", r.delivery_county), ("Town / city", r.delivery_city),
+            ("Area", r.delivery_area), ("Landmark", r.delivery_landmark), ("Delivery", r.delivery), ("Notes", r.notes),
         ) if val
     )
     return (
@@ -197,19 +210,44 @@ async def place_order(body: OrderIn, db: AsyncSession = Depends(get_db)):
         for p in products
     ]
 
+    county, city = _clean(body.delivery_county), _clean(body.delivery_city)
+    area, landmark = _clean(body.delivery_area), _clean(body.delivery_landmark)
+    lat, lng = body.delivery_lat, body.delivery_lng
+    if (lat is None) != (lng is None):
+        lat = lng = None
+    street = _clean(body.delivery)
+    # One readable line for the office, the receipt and old screens: street, area, city, county.
+    parts = []
+    for piece in (street, area, city, county):
+        if piece and piece.lower() not in [p.lower() for p in parts]:
+            parts.append(piece)
+    delivery_line = (", ".join(parts))[:300] or None
+    base = {"name": name, "phone": phone, "email": email, "company": _clean(body.company),
+            "delivery": delivery_line, "notes": _clean(body.notes), "items": json.dumps(items),
+            "method": body.delivery_method or "pickup"}
+    extra = {"county": county, "city": city, "area": area, "landmark": landmark, "lat": lat, "lng": lng}
+
     row = None
     for _ in range(5):                       # a clash on the random tail is astronomically rare
         reference = _reference()
         try:
-            row = (await db.execute(
-                text("INSERT INTO web_orders (reference, customer_name, phone, email, company, delivery, notes, items, delivery_method) "
-                     "VALUES (:ref, :name, :phone, :email, :company, :delivery, :notes, CAST(:items AS jsonb), :method) "
-                     "RETURNING created_at"),
-                {"ref": reference, "name": name, "phone": phone, "email": email,
-                 "company": _clean(body.company), "delivery": _clean(body.delivery),
-                 "notes": _clean(body.notes), "items": json.dumps(items),
-                 "method": body.delivery_method or "pickup"},
-            )).first()
+            try:
+                row = (await db.execute(
+                    text("INSERT INTO web_orders (reference, customer_name, phone, email, company, delivery, notes, items, "
+                         "delivery_method, delivery_county, delivery_city, delivery_area, delivery_landmark, delivery_lat, delivery_lng) "
+                         "VALUES (:ref, :name, :phone, :email, :company, :delivery, :notes, CAST(:items AS jsonb), :method, "
+                         ":county, :city, :area, :landmark, :lat, :lng) RETURNING created_at"),
+                    {"ref": reference, **base, **extra},
+                )).first()
+            except ProgrammingError:
+                # The new columns are not there yet (the database is still updating): save without them.
+                await db.rollback()
+                row = (await db.execute(
+                    text("INSERT INTO web_orders (reference, customer_name, phone, email, company, delivery, notes, items, delivery_method) "
+                         "VALUES (:ref, :name, :phone, :email, :company, :delivery, :notes, CAST(:items AS jsonb), :method) "
+                         "RETURNING created_at"),
+                    {"ref": reference, **base},
+                )).first()
             await db.commit()
             break
         except IntegrityError:
@@ -220,8 +258,10 @@ async def place_order(body: OrderIn, db: AsyncSession = Depends(get_db)):
     receipt = OrderReceipt(
         reference=reference, created_at=row[0].isoformat(),
         customer_name=name, phone=phone, email=email,
-        company=_clean(body.company), delivery=_clean(body.delivery), notes=_clean(body.notes),
+        company=_clean(body.company), delivery=delivery_line, notes=_clean(body.notes),
         items=[OrderLineOut(name=i["name"], part_number=i["part_number"], quantity=i["quantity"]) for i in items],
+        delivery_county=county, delivery_city=city, delivery_area=area, delivery_landmark=landmark,
+        delivery_lat=lat, delivery_lng=lng,
     )
     asyncio.create_task(_notify(receipt))
     return receipt
@@ -288,6 +328,9 @@ def _out(row) -> WebOrderOut:
         delivery=m["delivery"], notes=m["notes"],
         items=[OrderLineOut(name=i.get("name", ""), part_number=i.get("part_number"),
                             quantity=int(i.get("quantity", 1))) for i in items],
+        delivery_county=m.get("delivery_county"), delivery_city=m.get("delivery_city"),
+        delivery_area=m.get("delivery_area"), delivery_landmark=m.get("delivery_landmark"),
+        delivery_lat=m.get("delivery_lat"), delivery_lng=m.get("delivery_lng"),
     )
 
 

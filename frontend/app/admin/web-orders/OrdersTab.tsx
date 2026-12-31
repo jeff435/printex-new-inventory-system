@@ -139,6 +139,9 @@ export default function OrdersTab({ orders, loading, error, retry }: { orders: W
                                     {o.email && <a href={`mailto:${o.email}`} className="inline-flex items-center gap-1 text-blue-600 hover:underline"><Mail size={13} aria-hidden /> {o.email}</a>}
                                 </p>
                                 {o.delivery && <p><span className="text-gray-500">Deliver to:</span> {o.delivery}</p>}
+                                {(o.delivery_county || o.delivery_city || o.delivery_area) && <p><span className="text-gray-500">Place:</span> {[o.delivery_area, o.delivery_city, o.delivery_county].filter(Boolean).join(", ")}</p>}
+                                {o.delivery_landmark && <p><span className="text-gray-500">Near:</span> {o.delivery_landmark}</p>}
+                                {typeof o.delivery_lat === "number" && typeof o.delivery_lng === "number" && <p><span className="text-gray-500">Map point:</span> <a href={`https://www.google.com/maps?q=${o.delivery_lat},${o.delivery_lng}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Open the exact spot on the map</a></p>}
                                 {o.notes && <p className="rounded-lg bg-gray-50 p-2.5"><span className="text-gray-500">Notes:</span> {o.notes}</p>}
                             </div>
 

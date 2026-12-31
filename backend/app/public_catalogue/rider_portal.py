@@ -217,7 +217,9 @@ def _job(m) -> dict:
     return {
         "id": str(m["id"]), "reference": m["reference"], "step": _step(m), "status": m["status"],
         "customer_name": m["customer_name"], "company": m["company"], "phone": m["phone"],
-        "address": m["delivery"], "notes": m["notes"], "rider_note": m["rider_note"],
+        "address": m["delivery"], "county": m.get("delivery_county"), "city": m.get("delivery_city"),
+        "area": m.get("delivery_area"), "landmark": m.get("delivery_landmark"),
+        "dest_lat": m.get("delivery_lat"), "dest_lng": m.get("delivery_lng"), "notes": m["notes"], "rider_note": m["rider_note"],
         "items": [{"name": i.get("name", ""), "part_number": i.get("part_number"), "quantity": int(i.get("quantity", 1))} for i in _items(m)],
         "assigned_at": _iso(m.get("updated_at")), "dispatched_at": _iso(m["dispatched_at"]),
         "arrived_at": _iso(m["rider_arrived_at"]), "delivered_at": _iso(m["delivered_at"]),
@@ -401,6 +403,8 @@ async def rider_status(db: AsyncSession = Depends(get_db), _user=Depends(require
         m = o._mapping
         busy.setdefault(_digits(m["rider_phone"]), []).append({
             "id": str(m["id"]), "reference": m["reference"], "step": _step(m), "customer_name": m["customer_name"], "address": m["delivery"],
+            "county": m.get("delivery_county"), "city": m.get("delivery_city"), "area": m.get("delivery_area"),
+            "landmark": m.get("delivery_landmark"), "dest_lat": m.get("delivery_lat"), "dest_lng": m.get("delivery_lng"),
         })
     now, out = _now(), []
     for row in riders:

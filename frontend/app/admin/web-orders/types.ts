@@ -12,6 +12,12 @@ export type WebOrder = {
     email: string | null;
     company: string | null;
     delivery: string | null;
+    delivery_county?: string | null;
+    delivery_city?: string | null;
+    delivery_area?: string | null;
+    delivery_landmark?: string | null;
+    delivery_lat?: number | null;
+    delivery_lng?: number | null;
     notes: string | null;
     delivery_method: "pickup" | "bike";
     claimed_by: string | null;

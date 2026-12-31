@@ -8,7 +8,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
-export type RiderDelivery = { id: string; reference: string; step: "waiting" | "collect" | "on_the_way" | "arrived" | "done"; customer_name: string; address: string | null };
+export type RiderDelivery = { id: string; reference: string; step: "waiting" | "collect" | "on_the_way" | "arrived" | "done"; customer_name: string; address: string | null; dest_lat?: number | null; dest_lng?: number | null };
 export type RiderStatus = {
     id: string; name: string; phone: string; registered: boolean; registered_at: string | null;
     seen_at: string | null; seconds_ago: number | null; online: boolean; lat: number | null; lng: number | null; accuracy: number | null;

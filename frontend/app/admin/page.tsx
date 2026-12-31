@@ -15,6 +15,7 @@ import SharePdfButton from "@/components/admin/SharePdfButton";
 import { useAuthStore } from "@/stores";
 import PartThumb from "@/components/admin/PartThumb";
 import OverviewSections from "@/components/admin/OverviewSections";
+import RiderPortalBanner from "@/components/admin/RiderPortalBanner";
 import SwipeFigure, { type Slide } from "@/components/admin/SwipeFigure";
 import { kshFromUsd, useUsdRate } from "@/lib/usdRate";
 
@@ -237,6 +238,8 @@ export default function AdminOverviewPage() {
                     <FileText size={15} /> New proforma invoice
                 </Link>
             </div>
+
+            <RiderPortalBanner />
 
             <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
                 {/* ───────────── left column ───────────── */}

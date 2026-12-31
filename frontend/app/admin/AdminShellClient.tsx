@@ -14,7 +14,7 @@ import Link from "next/link";
 import { PieChart,
     LayoutDashboard, ClipboardList, Package, Tags,
     Warehouse, Users, GitBranch, LogOut, Menu, X,
-    UserCog, Contact, FileText, Settings, Receipt, BarChart3, Search, ShoppingCart, Wallet, HandCoins, Globe,
+    UserCog, Contact, FileText, Settings, Receipt, BarChart3, Search, ShoppingCart, Wallet, HandCoins, Globe, Bike,
 } from "lucide-react";
 
 // Printex is a staff-only inventory system for exactly three roles.
@@ -33,6 +33,8 @@ const NAV: NavItem[] = [
     { href: "/admin/purchases", label: "Purchases & Expenses", icon: Receipt, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/payroll", label: "Payroll", icon: Wallet, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/web-orders", label: "Sales website", icon: Globe, roles: ["super_admin", "director", "secretary"] },
+    // The Riders portal: QR codes for riders and live tracking. Every role (administrator, director, secretary).
+    { href: "/admin/riders", label: "Riders portal", icon: Bike, roles: ["super_admin", "director", "secretary"] },
     { href: "/admin/orders", label: "Orders", icon: ClipboardList, roles: ["super_admin", "director"] },
     { href: "/admin/categories", label: "Categories", icon: Tags, roles: ["super_admin", "director", "secretary"] },
     // Directors manage staff too now (secretaries specifically — the backend
@@ -233,7 +235,9 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
                                 aria-current={active ? "page" : undefined}
                                 className={`group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-all ${active
                                     ? "bg-[#14151a] text-white shadow-lg shadow-black/20"
-                                    : "text-[#6b7078] hover:bg-[#f1f2f4] hover:text-[#14151a]"}`}
+                                    : href === "/admin/riders"
+                                        ? "bg-orange-50 text-[#ff3d00] hover:bg-orange-100"
+                                        : "text-[#6b7078] hover:bg-[#f1f2f4] hover:text-[#14151a]"}`}
                             >
                                 <Icon size={19} strokeWidth={active ? 2.2 : 1.8} />
                                 {href === "/admin/web-orders" && newWebOrders > 0 && (
@@ -275,7 +279,7 @@ export default function AdminShellClient({ children }: { children: React.ReactNo
                                     key={href}
                                     href={href}
                                     onClick={() => setDrawerOpen(false)}
-                                    className={`flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium ${isActive(href) ? "bg-[#14151a] text-white" : "text-[#4b5058] hover:bg-[#f1f2f4]"}`}
+                                    className={`flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium ${isActive(href) ? "bg-[#14151a] text-white" : href === "/admin/riders" ? "bg-orange-50 text-[#ff3d00]" : "text-[#4b5058] hover:bg-[#f1f2f4]"}`}
                                 >
                                     <Icon size={18} /> {label}
                                     {href === "/admin/web-orders" && newWebOrders > 0 && (

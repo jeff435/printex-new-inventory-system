@@ -13,6 +13,7 @@ import CustomersTab from "./CustomersTab";
 import PromosTab from "./PromosTab";
 import RidersTab from "./RidersTab";
 import AnalyticsTab from "./AnalyticsTab";
+import RiderPortalBanner from "@/components/admin/RiderPortalBanner";
 
 const SALES_URL = process.env.NEXT_PUBLIC_SALES_URL || "https://printex-sales-system.vercel.app";
 
@@ -100,6 +101,8 @@ export default function SalesWebsitePage() {
                     <button onClick={() => refetch()} disabled={isFetching} className="glass-btn text-sm"><RefreshCw size={14} className={isFetching ? "animate-spin" : ""} aria-hidden /> Refresh</button>
                 </div>
             </div>
+
+            <RiderPortalBanner />
 
             <div className="grid items-start gap-4 lg:grid-cols-[13rem_1fr]">
                 <nav className="flex gap-1 overflow-x-auto rounded-3xl bg-white p-2 shadow-sm lg:flex-col lg:overflow-visible lg:p-3" aria-label="Sales website sections">

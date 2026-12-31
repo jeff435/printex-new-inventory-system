@@ -16,6 +16,10 @@ export type WebOrder = {
     delivery_city?: string | null;
     delivery_area?: string | null;
     delivery_landmark?: string | null;
+    paid_amount?: number | null;
+    paid_method?: string | null;
+    paid_note?: string | null;
+    paid_at?: string | null;
     delivery_lat?: number | null;
     delivery_lng?: number | null;
     notes: string | null;

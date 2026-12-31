@@ -22,7 +22,7 @@ type Step = "waiting" | "collect" | "on_the_way" | "arrived" | "done";
 type Job = {
     id: string; reference: string; step: Step; status: string;
     customer_name: string; company: string | null; phone: string; address: string | null;
-    county?: string | null; city?: string | null; area?: string | null; landmark?: string | null; dest_lat?: number | null; dest_lng?: number | null;
+    county?: string | null; city?: string | null; area?: string | null; landmark?: string | null; dest_lat?: number | null; dest_lng?: number | null; paid_amount?: number | null; paid_method?: string | null;
     notes: string | null; rider_note: string | null;
     items: { name: string; part_number: string | null; quantity: number }[];
 };
@@ -124,6 +124,9 @@ export default function RidersPage() {
 
     const [busy, setBusy] = useState(false);
     const [confirming, setConfirming] = useState(false);
+    const [payMethod, setPayMethod] = useState<"" | "cash" | "mpesa" | "not_paid">("");
+    const [payAmount, setPayAmount] = useState("");
+    const [payNote, setPayNote] = useState("");
     const [copied, setCopied] = useState(false);
 
     // Values the timers read, so they never act on stale state.
@@ -372,9 +375,13 @@ export default function RidersPage() {
     async function act(job: Job, action: "picked_up" | "arrived" | "delivered") {
         setBusy(true); setNote("");
         try {
-            const r = await call(`/jobs/${job.id}/action`, { method: "POST", body: { action } });
+            const pay = action === "delivered" && payMethod
+                ? { method: payMethod, amount_kes: payMethod === "not_paid" ? undefined : Number(payAmount.replace(/,/g, "")), pay_note: payNote.trim() || undefined }
+                : {};
+            const r = await call(`/jobs/${job.id}/action`, { method: "POST", body: { action, ...pay } });
             if (r.status === 401) signOut("You were signed out. Please sign in again.");
             else if (r.status !== 200) setNote(detail(r, "Could not save that. Try again."));
+            else if (action === "delivered") { setPayMethod(""); setPayAmount(""); setPayNote(""); }
             await load();
         } catch { setNote("No internet connection. Try again when you have signal."); }
         finally { setBusy(false); setConfirming(false); }
@@ -583,7 +590,13 @@ export default function RidersPage() {
 
     const action = step === "collect" ? { label: "I have collected the parcel", run: () => act(job, "picked_up") }
         : step === "on_the_way" ? { label: "I have arrived", run: () => act(job, "arrived") }
-        : step === "arrived" ? { label: confirming ? "Tap again to confirm delivery" : "Parcel handed over", run: () => { if (!confirming) { setConfirming(true); window.setTimeout(() => setConfirming(false), 6000); } else void act(job, "delivered"); } }
+        : step === "arrived" ? { label: confirming ? "Tap again to confirm delivery" : "Parcel handed over", run: () => {
+            const amount = Number(payAmount.replace(/,/g, ""));
+            if (!payMethod) { setNote("First choose how the customer paid: Cash, M-Pesa, or Not paid."); return; }
+            if (payMethod !== "not_paid" && !(amount > 0)) { setNote("Type the amount the customer paid, for example 1500."); return; }
+            if (payMethod === "not_paid" && !payNote.trim()) { setNote("Write why it was not paid, for example the customer will pay tomorrow."); return; }
+            setNote("");
+            if (!confirming) { setConfirming(true); window.setTimeout(() => setConfirming(false), 6000); } else void act(job, "delivered"); } }
         : null;
 
     const bar = step === "done" ? undefined : action ? (
@@ -614,6 +627,7 @@ export default function RidersPage() {
                 <section className={`${card} text-center`}>
                     <CheckCircle2 className="mx-auto text-green-600" size={44} aria-hidden />
                     <h1 className="mt-2 text-2xl font-extrabold">Delivered. Thank you, {me.rider.name}!</h1>
+                    {typeof job.paid_amount === "number" && <p className="mt-1 font-bold">Payment recorded: KES {(job.paid_amount / 100).toLocaleString("en-KE")} ({job.paid_method === "mpesa" ? "M-Pesa" : "cash"})</p>}
                     <p className="mt-1 text-gray-600">{job.reference} is done. Go back to see your other deliveries.</p>
                 </section>
             ) : (
@@ -641,6 +655,30 @@ export default function RidersPage() {
                             </div>
                         )}
                     </section>
+
+                    {step === "arrived" && (
+                        <section className={`${card} border-2 border-green-600`} aria-label="Payment">
+                            <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Payment on delivery</p>
+                            <p className="mt-1 text-sm text-gray-600">Nothing is paid online. Collect the money, or call the customer to confirm they have paid, then record it here.</p>
+                            <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="How did the customer pay?">
+                                {([["cash", "Cash"], ["mpesa", "M-Pesa"], ["not_paid", "Not paid"]] as const).map(([v, l]) => (
+                                    <button key={v} type="button" onClick={() => setPayMethod(v)} aria-pressed={payMethod === v}
+                                        className={`min-h-[48px] rounded-xl border-2 text-sm font-extrabold ${payMethod === v ? "border-[#ff3d00] bg-[#ff3d00] text-white" : "border-gray-300 bg-white"}`}>{l}</button>
+                                ))}
+                            </div>
+                            {payMethod && payMethod !== "not_paid" && (
+                                <label className="mt-3 block text-sm font-bold">Amount paid (KES)
+                                    <input inputMode="decimal" value={payAmount} onChange={(e) => setPayAmount(e.target.value.replace(/[^0-9.,]/g, "").slice(0, 12))} placeholder="for example 1500"
+                                        className="mt-1 block min-h-[48px] w-full rounded-xl border-2 border-gray-300 px-3 text-lg font-extrabold" />
+                                </label>
+                            )}
+                            {payMethod && (
+                                <label className="mt-3 block text-sm font-bold">{payMethod === "not_paid" ? "Why was it not paid?" : payMethod === "mpesa" ? "M-Pesa code (optional)" : "Note (optional)"}
+                                    <input value={payNote} onChange={(e) => setPayNote(e.target.value.slice(0, 300))} className="mt-1 block min-h-[48px] w-full rounded-xl border-2 border-gray-300 px-3" />
+                                </label>
+                            )}
+                        </section>
+                    )}
 
                     <section className={card}>
                         <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-gray-500"><Package size={14} aria-hidden /> Parcel</p>

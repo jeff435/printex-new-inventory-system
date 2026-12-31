@@ -38,6 +38,15 @@ class Settings(BaseSettings):
     AT_API_KEY: str = ""
     AT_SENDER_ID: str = "PRINTEX"
 
+    # Gmail: orders and receipts are sent from this mailbox (for example printexengineers@gmail.com).
+    # Option 1 (works on any host): the Gmail API over https. Needs the three GMAIL_ values below.
+    # Option 2: a Gmail App Password over SMTP (some free hosts block SMTP, then use option 1).
+    GMAIL_USER: str = ""
+    GMAIL_CLIENT_ID: str = ""
+    GMAIL_CLIENT_SECRET: str = ""
+    GMAIL_REFRESH_TOKEN: str = ""
+    GMAIL_APP_PASSWORD: str = ""
+
     # Resend
     RESEND_API_KEY: str = ""
     EMAIL_FROM: str = "noreply@printexengineers.co.ke"

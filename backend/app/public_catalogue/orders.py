@@ -19,7 +19,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
@@ -30,6 +30,7 @@ from app.core.deps import require_staff
 from app.core.exceptions import NotFoundError, ValidationError, AppException
 from app.database import get_db
 from app.notifications.service import send_email
+from app.public_catalogue.customer_accounts import customer_for
 from app.products.models import Product, ProductStatus
 from sqlalchemy import select
 
@@ -101,6 +102,10 @@ class WebOrderOut(OrderReceipt):
     rider_note: Optional[str] = None
     dispatched_at: Optional[str] = None
     delivered_at: Optional[str] = None
+    paid_amount: Optional[int] = None          # cents, as the rider recorded it
+    paid_method: Optional[str] = None
+    paid_note: Optional[str] = None
+    paid_at: Optional[str] = None
 
 
 class StatusIn(BaseModel):
@@ -123,7 +128,7 @@ def _reference() -> str:
     return f"WEB-{datetime.now(timezone.utc):%y%m%d}-{tail}"
 
 
-def _receipt_html(r: OrderReceipt, heading: str) -> str:
+def _receipt_html(r: OrderReceipt, heading: str, method: str = "pickup", for_customer: bool = False) -> str:
     """The order as an HTML email. Every customer-supplied value is escaped."""
     e = html.escape
     rows = "".join(
@@ -149,27 +154,41 @@ def _receipt_html(r: OrderReceipt, heading: str) -> str:
         "<tr><th style='text-align:left;padding:6px 8px;border-bottom:2px solid #222'>Part</th>"
         "<th style='text-align:right;padding:6px 8px;border-bottom:2px solid #222'>Qty</th></tr>"
         f"{rows}</table>"
+        f"{_pay_note(method) if for_customer else ''}"
         "<p style='color:#888;font-size:12px;margin-top:20px'>This is an order request, not an invoice. "
         "Printex Engineers will confirm availability and send a priced proforma invoice.</p></div>"
     )
 
 
-async def _notify(r: OrderReceipt) -> None:
+def _pay_note(method: str) -> str:
+    """What the customer needs to know about paying: there is no online payment, they pay on delivery."""
+    how = ("Pay the rider when the parcel reaches you, in cash or by M-Pesa. The rider will confirm on their phone the amount you paid."
+           if method == "bike" else "Pay when you collect your parts from Printex Engineers.")
+    return (
+        "<div style='background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:12px 14px;margin-top:16px;font-size:14px;color:#7c2d12'>"
+        "<strong>How payment works</strong><br>"
+        "Your products are handed over once the payment is made. We do not ask for any money online. "
+        f"{html.escape(how)}</div>"
+    )
+
+
+async def _notify(r: OrderReceipt, method: str = "pickup") -> None:
     """Email staff (and the customer, if they gave an address). Never raises: the order
     is already saved, and a mail hiccup must not turn into a failed order."""
     try:
         if settings.ORDER_NOTIFY_EMAIL:
             await send_email(settings.ORDER_NOTIFY_EMAIL, f"New website order {r.reference}",
-                             _receipt_html(r, "New website order"))
+                             _receipt_html(r, "New website order", method))
         if r.email:
-            await send_email(r.email, f"Your Printex order {r.reference}",
-                             _receipt_html(r, "We have received your order"))
+            await send_email(r.email, f"Your Printex order {r.reference} (proforma)",
+                             _receipt_html(r, "We have received your order", method, for_customer=True))
     except Exception as exc:  # noqa: BLE001
         print(f"[web-orders] email failed for {r.reference}: {type(exc).__name__}")
 
 
 @public_router.post("/orders", response_model=OrderReceipt, status_code=201)
-async def place_order(body: OrderIn, db: AsyncSession = Depends(get_db)):
+async def place_order(body: OrderIn, x_customer_key: Optional[str] = Header(None, max_length=100),
+                      db: AsyncSession = Depends(get_db)):
     # A bot filled the hidden field a person never sees. Store nothing.
     if body.website:
         raise AppException(400, "Could not place the order.", "REJECTED")
@@ -177,6 +196,14 @@ async def place_order(body: OrderIn, db: AsyncSession = Depends(get_db)):
     name = _clean(body.customer_name)
     phone = _clean(body.phone)
     email = _clean(body.email)
+    signed_in = None
+    if x_customer_key:
+        try:
+            signed_in = await customer_for(db, x_customer_key)
+        except Exception:  # noqa: BLE001 - accounts not ready yet: the order is taken as a guest order
+            await db.rollback()
+    if signed_in is not None and not email:
+        email = signed_in["email"]
     if not name or len(name) < 2:
         raise ValidationError("Please enter your name.")
     if not phone or not _PHONE_OK.match(phone):
@@ -263,9 +290,42 @@ async def place_order(body: OrderIn, db: AsyncSession = Depends(get_db)):
         delivery_county=county, delivery_city=city, delivery_area=area, delivery_landmark=landmark,
         delivery_lat=lat, delivery_lng=lng,
     )
-    asyncio.create_task(_notify(receipt))
+    if signed_in is not None:                # remember whose order it is (best effort: never fails the order)
+        try:
+            await db.execute(text("UPDATE web_orders SET customer_id = :c WHERE reference = :r"),
+                             {"c": signed_in["id"], "r": reference})
+            await db.commit()
+        except Exception:  # noqa: BLE001
+            await db.rollback()
+    asyncio.create_task(_notify(receipt, body.delivery_method or "pickup"))
     return receipt
 
+
+async def send_payment_receipt(order: dict) -> None:
+    """After the rider hands the parcel over: tell the customer what was paid. Never raises."""
+    try:
+        email = order.get("email")
+        if not email:
+            return
+        e = html.escape
+        cents = order.get("paid_amount")
+        method = {"cash": "Cash", "mpesa": "M-Pesa", "not_paid": "Not paid yet"}.get(order.get("paid_method") or "", "")
+        if cents is None:
+            paid_line = "Your parcel was delivered."
+        elif order.get("paid_method") == "not_paid":
+            paid_line = "Your parcel was delivered. No payment has been recorded yet. Please call us to settle it."
+        else:
+            paid_line = f"Payment received: <strong>KES {cents / 100:,.2f}</strong> ({e(method)})."
+        body = (
+            "<div style='font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px'>"
+            "<h2 style='color:#ff3d00;margin:0 0 4px'>Thank you for your order</h2>"
+            f"<p style='margin:0 0 12px;color:#555'>Order reference <strong>{e(order['reference'])}</strong></p>"
+            f"<p style='font-size:15px'>{paid_line}</p>"
+            "<p style='color:#888;font-size:12px;margin-top:20px'>Printex Engineers. If anything looks wrong, reply to this email or call us.</p></div>"
+        )
+        await send_email(email, f"Receipt for your Printex order {order['reference']}", body)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[web-orders] receipt email failed: {type(exc).__name__}")
 
 class TrackIn(BaseModel):
     reference: str = Field(..., min_length=6, max_length=30)
@@ -331,6 +391,8 @@ def _out(row) -> WebOrderOut:
         delivery_county=m.get("delivery_county"), delivery_city=m.get("delivery_city"),
         delivery_area=m.get("delivery_area"), delivery_landmark=m.get("delivery_landmark"),
         delivery_lat=m.get("delivery_lat"), delivery_lng=m.get("delivery_lng"),
+        paid_amount=m.get("paid_amount"), paid_method=m.get("paid_method"), paid_note=m.get("paid_note"),
+        paid_at=m["paid_at"].isoformat() if m.get("paid_at") else None,
     )
 
 

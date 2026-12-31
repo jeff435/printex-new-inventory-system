@@ -18,6 +18,7 @@ Privacy: the QR code only opens a sign-in page. Customer names, phone numbers an
 signed-in rider and only for deliveries assigned to that rider. The rider's key is stored hashed; the PIN is stored
 salted and slow-hashed; five wrong PINs lock sign-in for 15 minutes.
 """
+import asyncio
 import hashlib
 import hmac
 import json
@@ -29,12 +30,13 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import require_staff
 from app.core.exceptions import AppException, NotFoundError, ValidationError
 from app.database import get_db
+from app.public_catalogue.orders import send_payment_receipt
 
 public_router = APIRouter(prefix="/public/riders", tags=["Riders portal"])
 staff_router = APIRouter(prefix="/web-orders", tags=["Riders portal"])
@@ -176,6 +178,10 @@ class LocationIn(BaseModel):
 
 class ActionIn(BaseModel):
     action: Literal["picked_up", "arrived", "delivered"]
+    # What the customer paid the rider on delivery (payment is on delivery, nothing is paid online).
+    amount_kes: Optional[float] = Field(None, ge=0, le=100_000_000)
+    method: Optional[Literal["cash", "mpesa", "not_paid"]] = None
+    pay_note: Optional[str] = Field(None, max_length=300)
 
 
 def _valid_phone(phone: str) -> str:
@@ -223,6 +229,7 @@ def _job(m) -> dict:
         "items": [{"name": i.get("name", ""), "part_number": i.get("part_number"), "quantity": int(i.get("quantity", 1))} for i in _items(m)],
         "assigned_at": _iso(m.get("updated_at")), "dispatched_at": _iso(m["dispatched_at"]),
         "arrived_at": _iso(m["rider_arrived_at"]), "delivered_at": _iso(m["delivered_at"]),
+        "paid_amount": m.get("paid_amount"), "paid_method": m.get("paid_method"),
     }
 
 
@@ -362,8 +369,29 @@ async def rider_action(order_id: str, body: ActionIn, x_rider_key: Optional[str]
             return {"ok": True}
         if status != "dispatched":
             raise AppException(409, "Tap \"I have the parcel\" first.", "NOT_COLLECTED")
-        await db.execute(text("UPDATE web_orders SET status = 'delivered', delivered_at = now(), updated_at = now() "
-                              "WHERE id = :id AND status = 'dispatched'"), {"id": m["id"]})
+        if body.method in ("cash", "mpesa") and not body.amount_kes:
+            raise ValidationError("Type the amount the customer paid.")
+        if body.method == "not_paid" and not _clean(body.pay_note):
+            raise ValidationError("Write why it was not paid, for example the customer will pay tomorrow.")
+        cents = int(round(body.amount_kes * 100)) if body.amount_kes is not None and body.method != "not_paid" else None
+        done = False
+        if body.method:
+            try:
+                await db.execute(text("UPDATE web_orders SET status = 'delivered', delivered_at = now(), updated_at = now(), "
+                                      "paid_amount = :amt, paid_method = :meth, paid_note = :note, paid_at = now() "
+                                      "WHERE id = :id AND status = 'dispatched'"),
+                                 {"id": m["id"], "amt": cents, "meth": body.method, "note": _clean(body.pay_note)})
+                done = True
+            except ProgrammingError:          # the payment columns are not there yet: still record the delivery
+                await db.rollback()
+        if not done:
+            await db.execute(text("UPDATE web_orders SET status = 'delivered', delivered_at = now(), updated_at = now() "
+                                  "WHERE id = :id AND status = 'dispatched'"), {"id": m["id"]})
+        await db.commit()
+        if body.method and m.get("email"):
+            asyncio.create_task(send_payment_receipt({"reference": m["reference"], "email": m["email"],
+                                                      "paid_amount": cents, "paid_method": body.method}))
+        return {"ok": True}
     await db.commit()
     return {"ok": True}
 

@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { Bike, Check, Mail, Phone, Store } from "lucide-react";
 import { type WebOrder, nextAction, stage, stageLabels, when } from "./types";
 import RiderFields from "./RiderFields";
+import RiderTracker from "./RiderTracker";
 
 type Filter = "all" | "waiting" | "active" | "done" | "cancelled";
 
@@ -161,6 +162,8 @@ export default function OrdersTab({ orders, loading, error, retry }: { orders: W
                             </table>
 
                             {needsRider && <RiderFields value={rider} onChange={setRider} />}
+
+                            {o.delivery_method === "bike" && stage(o.status) >= 1 && stage(o.status) <= 3 && <RiderTracker order={o} />}
 
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="flex flex-wrap items-center gap-3">

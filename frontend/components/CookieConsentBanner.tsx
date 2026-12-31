@@ -40,7 +40,8 @@ export default function CookieConsentBanner() {
         setVisible(false);
     };
 
-    if (!visible) return null;
+    // Riders open a private link on their phone; the banner would sit on top of their buttons.
+    if (!visible || pathname?.startsWith("/rider")) return null;
 
     return (
         <div className="fixed bottom-0 inset-x-0 z-[100] px-4 pb-4">

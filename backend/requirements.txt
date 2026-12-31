@@ -50,6 +50,9 @@ shortuuid==1.0.13
 reportlab==4.2.2
 openpyxl==3.1.5
 
+# QR codes (the rider portal link shown to staff)
+segno==1.6.1
+
 # Testing
 pytest==8.2.0
 pytest-asyncio==0.23.7

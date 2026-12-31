@@ -17,7 +17,8 @@ export default function ConditionalShell({ children }: { children: React.ReactNo
   const isAuthShell = pathname.startsWith("/login");
 
   // The cookie page is for everyone, signed in or not.
-  const isOpenPage = pathname === "/privacy";
+  // The rider page is opened by delivery riders from a private link (QR code), with no staff sign-in.
+  const isOpenPage = pathname === "/privacy" || pathname.startsWith("/rider/");
 
   useEffect(() => {
     if (!_hasHydrated || isOpenPage) return;

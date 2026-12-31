@@ -22,7 +22,7 @@ const COLORS = {
 // The admin shell mounts its own, more capable assistant (AdminAIWidget) in
 // the bottom-left corner. This widget now lives in that same corner, so
 // rendering both on /admin would stack one launcher on top of the other.
-const HIDDEN_ON = ["/admin"];
+const HIDDEN_ON = ["/admin", "/rider"];
 
 export default function ChatWidget() {
     const pathname = usePathname();

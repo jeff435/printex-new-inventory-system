@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { Bike, MessageCircle, Phone, Plus, Printer, Trash2 } from "lucide-react";
 import { type WebOrder, stage, waNumber, when } from "./types";
 import RiderFields, { useRiders } from "./RiderFields";
+import RiderTracker from "./RiderTracker";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 const tel = (p: string) => `tel:${p.replace(/[^\d+]/g, "")}`;
@@ -133,6 +134,7 @@ export default function RidersTab({ orders }: { orders: WebOrder[] }) {
                             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${sent ? "bg-blue-50 text-blue-700" : "bg-gray-100 text-gray-700"}`}>{sent ? "On the road" : "Waiting to go out"}</span>
                         </div>
                         <RiderFields value={e} onChange={set} />
+                        <RiderTracker order={o} />
                         <div className="flex flex-wrap items-center gap-2">
                             <button onClick={() => save.mutate({ id: o.id, body: { rider_name: e.name, rider_phone: e.phone, rider_note: e.note } })} disabled={save.isPending || !chosen} title={!chosen ? "Choose the rider first" : undefined} className="glass-btn text-sm disabled:opacity-50">
                                 Save rider

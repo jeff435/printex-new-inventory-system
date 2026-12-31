@@ -48,3 +48,6 @@ security.log*
 
 # Customer documents
 Printex_Proforma_Invoices.zip
+
+# One-off data loads with customer balances and payroll: kept on this computer only
+backend/scripts/

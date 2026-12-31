@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 /**
  * The riders' page. Every rider scans the same QR code (or opens the same link), creates an account once
  * (name, phone number and a 4-digit PIN) and allows their location. From then on the page lists the
@@ -49,7 +49,7 @@ export default function RidersPage() {
     const [openId, setOpenId] = useState<string | null>(null);
     const [offline, setOffline] = useState(false);
     const [note, setNote] = useState("");                  // a message shown above the form or the list
-    const [fresh, setFresh] = useState("");                // "New delivery: WEB-â€¦"
+    const [fresh, setFresh] = useState("");                // "New delivery: WEB-…"
 
     const [mode, setMode] = useState<"register" | "signin">("register");
     const [name, setName] = useState("");
@@ -66,6 +66,10 @@ export default function RidersPage() {
     const [mapPos, setMapPos] = useState<{ lat: number; lng: number } | null>(null);
     const [, setTick] = useState(0);
     const [device, setDevice] = useState<"phone" | "computer" | null>(null);
+    const [inApp, setInApp] = useState(false);              // opened inside a chat or scanner app, which often blocks location
+    const [siteBlocked, setSiteBlocked] = useState(false);  // the browser says this website is blocked from using location
+    const [geoMsg, setGeoMsg] = useState("");               // what the phone said, shown small for the office to read out
+    const highAcc = useRef(true);
 
     const [busy, setBusy] = useState(false);
     const [confirming, setConfirming] = useState(false);
@@ -84,8 +88,8 @@ export default function RidersPage() {
     const mapAt = useRef(0);
     const known = useRef<Set<string> | null>(null);       // the deliveries already seen, to spot a new one
 
-    const call = useCallback(async (path: string, init: { method?: string; body?: unknown } = {}): Promise<Reply> => {
-        const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const call = useCallback(async (path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<Reply> => {
+        const headers: Record<string, string> = { "Content-Type": "application/json", ...(init.headers ?? {}) };
         if (keyRef.current) headers["X-Rider-Key"] = keyRef.current;
         const res = await fetch(`${API_BASE_URL}/public/riders${path}`, {
             method: init.method ?? "GET", headers, cache: "no-store",
@@ -102,7 +106,7 @@ export default function RidersPage() {
         setKey(null); setMe(null); setOpenId(null); setConfirming(false); setPin(""); setNote(message); setMode("signin");
     }, []);
 
-    // â”€â”€ Keeping the screen awake â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Keeping the screen awake ───────────────────────────────────────────
     const holdScreen = useCallback(async () => {
         try {
             const api = (navigator as unknown as { wakeLock?: { request: (t: "screen") => Promise<NonNullable<typeof wake.current>> } }).wakeLock;
@@ -115,7 +119,7 @@ export default function RidersPage() {
     }, []);
     const releaseScreen = useCallback(() => { wake.current?.release().catch(() => {}); wake.current = null; setAwake(false); }, []);
 
-    // â”€â”€ Location â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Location ───────────────────────────────────────────────────────────
     const stopWatch = useCallback(() => {
         if (watchId.current !== null) { navigator.geolocation.clearWatch(watchId.current); watchId.current = null; }
         if (retry.current !== null) { window.clearTimeout(retry.current); retry.current = null; }
@@ -153,20 +157,24 @@ export default function RidersPage() {
             },
             (err) => {
                 stopWatch();
+                setGeoMsg(`${err.code === err.PERMISSION_DENIED ? "denied" : err.code === err.POSITION_UNAVAILABLE ? "no position" : "timed out"}${err.message ? `: ${err.message}` : ""}`.slice(0, 140));
                 if (err.code === err.PERMISSION_DENIED) { setPerm("denied"); return; }
                 // No signal for a moment (or a timeout). Some phones do not retry by themselves, so start again shortly.
+                // After a failure, accept a rougher position (mobile network / wifi) rather than waiting for GPS only.
+                highAcc.current = false;
                 setGpsWait(true);
                 retry.current = window.setTimeout(() => { retry.current = null; startWatch(); }, 4000);
             },
-            { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
+            { enableHighAccuracy: highAcc.current, maximumAge: 5000, timeout: 20000 },
         );
     }, [send, stopWatch]);
 
-    // â”€â”€ Loading the deliveries â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-    const load = useCallback(async () => {
+    // ── Loading the deliveries ─────────────────────────────────────────────
+    const load = useCallback(async (opened = false) => {
         if (!keyRef.current) return;
         try {
-            const r = await call("/me");
+            // "opened" tells the office this rider has come back to the page with the phone still signed in.
+            const r = await call("/me", opened ? { headers: { "X-Rider-Open": "1" } } : {});
             setOffline(false);
             if (r.status === 401) { signOut("You were signed out. Please sign in again."); return; }
             if (r.status !== 200) return;
@@ -191,6 +199,7 @@ export default function RidersPage() {
         try {
             const touch = navigator.maxTouchPoints > 0 && window.matchMedia("(pointer: coarse)").matches;
             setDevice(/Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(navigator.userAgent) || touch ? "phone" : "computer");
+            setInApp(/FBAN|FBAV|Instagram|MicroMessenger|Snapchat|TikTok|GSA\/|; wv\)|Line\//i.test(navigator.userAgent));
         } catch { setDevice("phone"); }
         let saved: string | null = null;
         try {
@@ -200,7 +209,7 @@ export default function RidersPage() {
             if (mine?.phone) { setPhone(String(mine.phone)); setMode("signin"); }
         } catch { /* private mode */ }
         keyRef.current = saved; setKey(saved); setReady(true);
-        if (saved) void load();
+        if (saved) void load(true);
     }, [load]);
 
     const signedIn = Boolean(key && me);
@@ -220,6 +229,7 @@ export default function RidersPage() {
         const apply = () => {
             const status = watcher.s;
             if (!status) return;
+            setSiteBlocked(status.state === "denied");
             if (status.state === "granted") { setPerm("granted"); startWatch(); void holdScreen(); }
             else if (status.state === "denied") { setPerm("denied"); stopWatch(); }
             else setPerm("prompt");
@@ -248,7 +258,7 @@ export default function RidersPage() {
     // Leaving the page: stop the GPS and let the screen sleep again.
     useEffect(() => () => { stopWatch(); releaseScreen(); }, [stopWatch, releaseScreen]);
 
-    // â”€â”€ Actions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Actions ────────────────────────────────────────────────────────────
     async function submit(e: React.FormEvent) {
         e.preventDefault();
         const n = name.replace(/\s+/g, " ").trim(), p = phone.trim();
@@ -285,7 +295,7 @@ export default function RidersPage() {
         finally { setBusy(false); setConfirming(false); }
     }
 
-    // â”€â”€ What is on screen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── What is on screen ──────────────────────────────────────────────────
     const shell = (body: React.ReactNode, bar?: React.ReactNode) => (
         <div className="min-h-[100dvh] bg-[#f4f5f9] text-[#14151a]" data-testid="rider-page">
             <header className="sticky top-0 z-10 bg-[#14151a] px-4 py-3 text-white">
@@ -295,7 +305,7 @@ export default function RidersPage() {
                 </div>
             </header>
             {offline && (
-                <p className="bg-amber-100 px-4 py-2 text-center text-sm font-semibold text-amber-900" role="status"><WifiOff size={14} className="mr-1 inline" aria-hidden /> No internet. Still tryingâ€¦</p>
+                <p className="bg-amber-100 px-4 py-2 text-center text-sm font-semibold text-amber-900" role="status"><WifiOff size={14} className="mr-1 inline" aria-hidden /> No internet. Still trying…</p>
             )}
             <main className={`mx-auto max-w-md space-y-3 px-4 pt-4 ${bar ? "pb-32" : "pb-10"}`}>{body}</main>
             {bar && <div className="fixed inset-x-0 bottom-0 z-10 border-t border-gray-200 bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_24px_rgba(0,0,0,.08)]"><div className="mx-auto max-w-md">{bar}</div></div>}
@@ -306,7 +316,7 @@ export default function RidersPage() {
     const field = "mt-1 block min-h-[52px] w-full rounded-xl border-2 border-gray-300 px-3 text-lg font-normal focus:border-[#ff3d00] focus:outline-none";
 
     if (!ready || (key && !me && !note)) {
-        return shell(<div className="flex flex-col items-center gap-2 py-20 text-gray-500"><Loader2 className="animate-spin" aria-label="Loading" /> <span>Opening your pageâ€¦ this can take a few seconds.</span></div>);
+        return shell(<div className="flex flex-col items-center gap-2 py-20 text-gray-500"><Loader2 className="animate-spin" aria-label="Loading" /> <span>Opening your page… this can take a few seconds.</span></div>);
     }
 
     // 1. Create an account or sign in.
@@ -330,7 +340,7 @@ export default function RidersPage() {
                         </label>
                         <label className="block text-sm font-bold">{register ? "Choose a 4-digit PIN" : "Your 4-digit PIN"}
                             <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))} type="password" inputMode="numeric" maxLength={4}
-                                autoComplete={register ? "new-password" : "current-password"} placeholder="â€¢â€¢â€¢â€¢" className={`${field} tracking-[0.5em]`} />
+                                autoComplete={register ? "new-password" : "current-password"} placeholder="••••" className={`${field} tracking-[0.5em]`} />
                             {register && <span className="mt-1 block text-xs font-normal text-gray-500">Pick 4 numbers you will remember. You need them to sign in on another phone.</span>}
                         </label>
                         {note && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700" role="alert">{note}</p>}
@@ -356,15 +366,17 @@ export default function RidersPage() {
         return shell(
             <section className={`${card} mt-4 text-center`} data-testid="location-gate">
                 <LocateFixed className="mx-auto text-[#ff3d00]" size={40} aria-hidden />
-                <h1 className="mt-2 text-2xl font-extrabold">{denied ? "Location is turned off" : unsupported ? "This phone cannot share location" : perm === "granted" ? "Finding your locationâ€¦" : "Share your location"}</h1>
+                <h1 className="mt-2 text-2xl font-extrabold">{denied ? "Location is turned off" : unsupported ? "This phone cannot share location" : perm === "granted" ? "Finding your location…" : "Share your location"}</h1>
                 {unsupported ? (
                     <p className="mt-2 text-gray-600">This browser cannot share a location. Open this link in Chrome (Android) or Safari (iPhone), or call the office.</p>
                 ) : denied ? (
                     <div className="mt-2 space-y-2 text-left text-gray-700">
-                        <p>You need to allow it so the office can follow your deliveries. Then try again.</p>
-                        <p><b>Android (Chrome):</b> tap the padlock next to the address, then <b>Permissions</b> â†’ <b>Location</b> â†’ <b>Allow</b>.</p>
-                        <p><b>iPhone (Safari):</b> open <b>Settings</b> â†’ <b>Privacy &amp; Security</b> â†’ <b>Location Services</b> â†’ <b>Safari Websites</b> â†’ <b>While Using the App</b>.</p>
-                        <p>Also make sure your phone&apos;s location (GPS) is switched on.</p>
+                        <p>You need to allow it so the office can follow your deliveries. Do these in order, then tap the orange button.</p>
+                        {inApp && <p className="rounded-xl bg-amber-50 p-3 font-semibold text-amber-900">You opened this inside another app (a scanner, chat or social app). Those often block location. Tap the menu (⋮) and choose <b>Open in Chrome</b> (or Safari), then try again.</p>}
+                        <p><b>1. Phone location:</b> swipe down from the top of the screen and switch <b>Location</b> on.</p>
+                        <p><b>2. The browser app:</b> <b>Android:</b> Settings → Apps → Chrome → Permissions → Location → <b>Allow</b> (choose <b>Precise</b>). <b>iPhone:</b> Settings → Privacy &amp; Security → Location Services → Safari Websites → <b>While Using the App</b>.</p>
+                        <p><b>3. This website:</b> {siteBlocked ? <>your browser has blocked it. </> : null}Tap the padlock next to the address → <b>Permissions</b> → <b>Location</b> → <b>Allow</b>. If it says <b>Reset permissions</b>, tap that.</p>
+                        {geoMsg && <p className="text-xs text-gray-400">Your phone said: {geoMsg}</p>}
                     </div>
                 ) : perm === "granted" ? (
                     <p className="mt-2 text-gray-600">{gpsWait ? "Waiting for a GPS signal. Step outside or near a window if you are indoors." : "This takes a few seconds."}</p>
@@ -391,7 +403,7 @@ export default function RidersPage() {
     const statusPill = (
         <div className={`flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-bold ${sendFailed ? "bg-red-100 text-red-800" : live ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-900"}`} role="status" data-testid="live-status">
             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${sendFailed ? "bg-red-600" : live ? "animate-pulse bg-green-600" : "bg-amber-500"}`} aria-hidden />
-            {sendFailed ? "Cannot reach the office. Trying againâ€¦" : live ? `Online Â· the office can see you Â· sent ${seconds} s ago` : "Getting your location to the officeâ€¦"}
+            {sendFailed ? "Cannot reach the office. Trying again…" : live ? `Online · the office can see you · sent ${seconds} s ago` : "Getting your location to the office…"}
         </div>
     );
     const keepOpen = (
@@ -471,7 +483,7 @@ export default function RidersPage() {
     const step = job.step;
     const at = STEPS.findIndex((s) => s.id === step);
     const address = job.address?.trim() || "";
-    const customer = [job.customer_name, job.company].filter(Boolean).join(" Â· ");
+    const customer = [job.customer_name, job.company].filter(Boolean).join(" · ");
     const mapsLink = address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}&travelmode=driving` : "";
     const mp = mapPos ?? fix;
     // The route from where the rider is to the customer's address; just the rider's spot when there is no address.
@@ -502,7 +514,7 @@ export default function RidersPage() {
             <ol className="flex items-start justify-between gap-1 px-1" aria-label="Delivery progress">
                 {STEPS.map((s, i) => (
                     <li key={s.id} className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center" aria-current={i === at ? "step" : undefined}>
-                        <span className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold ${i < at || step === "done" ? "bg-green-600 text-white" : i === at ? "bg-[#ff3d00] text-white" : "bg-gray-200 text-gray-500"}`}>{i < at || step === "done" ? "âœ“" : i + 1}</span>
+                        <span className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold ${i < at || step === "done" ? "bg-green-600 text-white" : i === at ? "bg-[#ff3d00] text-white" : "bg-gray-200 text-gray-500"}`}>{i < at || step === "done" ? "✓" : i + 1}</span>
                         <span className={`text-[11px] leading-tight ${i === at ? "font-extrabold" : "text-gray-500"}`}>{s.label}</span>
                     </li>
                 ))}
@@ -517,7 +529,7 @@ export default function RidersPage() {
             ) : (
                 <>
                     <section className={card}>
-                        <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Deliver to Â· {job.reference}</p>
+                        <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Deliver to · {job.reference}</p>
                         <h1 className="text-xl font-extrabold">{customer || "Customer"}</h1>
                         {job.phone && (
                             <a href={tel(job.phone)} className={`${big} mt-3 bg-[#14151a] text-white`}><Phone size={20} aria-hidden /> Call {job.phone}</a>
@@ -541,7 +553,7 @@ export default function RidersPage() {
                             {job.items.map((i, n) => (
                                 <li key={`${i.name}-${n}`} className="flex items-start justify-between gap-3 py-2">
                                     <span className="min-w-0"><span className="font-semibold">{i.name}</span>{i.part_number && <span className="block text-xs text-gray-500">{i.part_number}</span>}</span>
-                                    <span className="shrink-0 rounded-lg bg-gray-100 px-2.5 py-1 text-sm font-extrabold">Ã— {i.quantity}</span>
+                                    <span className="shrink-0 rounded-lg bg-gray-100 px-2.5 py-1 text-sm font-extrabold">× {i.quantity}</span>
                                 </li>
                             ))}
                         </ul>

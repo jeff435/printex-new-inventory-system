@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Bike, QrCode } from "lucide-react";
+import { ArrowRight, Bike, Map as MapIcon, QrCode } from "lucide-react";
 import { api } from "@/lib/api";
 import { stage } from "@/app/admin/web-orders/types";
 import type { WebOrder } from "@/app/admin/web-orders/types";
@@ -23,14 +23,11 @@ export default function RiderPortalBanner() {
     const toSend = bikes.filter((o) => stage(o.status) >= 1 && stage(o.status) <= 2).length;
     const onRoad = bikes.filter((o) => stage(o.status) === 3).length;
     return (
-        <Link
-            href="/admin/riders"
-            className="group flex flex-wrap items-center gap-4 rounded-3xl bg-gradient-to-r from-[#14151a] to-[#2a2c33] p-4 text-white shadow-lg shadow-black/10 transition hover:shadow-xl sm:p-5"
-        >
+        <div className="flex flex-wrap items-center gap-4 rounded-3xl bg-gradient-to-r from-[#14151a] to-[#2a2c33] p-4 text-white shadow-lg shadow-black/10 sm:p-5">
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#ff3d00] shadow-lg shadow-[#ff3d00]/30">
                 <Bike size={28} aria-hidden />
             </span>
-            <span className="min-w-0 flex-1">
+            <span className="min-w-0 flex-1 basis-60">
                 <span className="flex items-center gap-2 text-lg font-bold leading-tight">
                     Riders portal <QrCode size={18} className="text-[#ff9a7a]" aria-hidden />
                 </span>
@@ -44,9 +41,14 @@ export default function RiderPortalBanner() {
                     </span>
                 )}
             </span>
-            <span className="inline-flex items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-sm font-bold text-[#14151a] transition group-hover:bg-[#ff3d00] group-hover:text-white">
-                Open the Riders portal <ArrowRight size={15} aria-hidden />
+            <span className="flex flex-wrap gap-2">
+                <Link href="/admin/riders?view=map" className="inline-flex items-center gap-2 rounded-2xl bg-[#ff3d00] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#e03600]">
+                    <MapIcon size={15} aria-hidden /> Live map
+                </Link>
+                <Link href="/admin/riders" className="inline-flex items-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-sm font-bold text-[#14151a] transition hover:bg-gray-100">
+                    Open the Riders portal <ArrowRight size={15} aria-hidden />
+                </Link>
             </span>
-        </Link>
+        </div>
     );
 }

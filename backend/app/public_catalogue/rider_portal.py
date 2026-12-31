@@ -51,6 +51,8 @@ ONLINE_WITHIN = 90                    # seconds since the last position for "onl
 MAX_FAILS = 5
 LOCK_FOR = timedelta(minutes=15)
 SIGNUPS_PER_HOUR = 40                 # a stranger cannot fill the riders list with accounts
+OPENED_EVERY = timedelta(minutes=30)  # "came back" is written to the access record at most this often per rider
+LOG_KEPT = timedelta(days=90)
 PIN_ROUNDS = 60_000
 
 
@@ -79,6 +81,57 @@ def _pin_ok(pin: str, stored: Optional[str]) -> bool:
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _agent(ua: Optional[str]) -> dict:
+    """What the rider is using, from the browser's own description: a phone, a tablet or a computer."""
+    ua = (ua or "")[:500]
+    tablet = "iPad" in ua or ("Android" in ua and "Mobile" not in ua)
+    phone = not tablet and bool(re.search(r"iPhone|iPod|Android|Mobile|Windows Phone", ua))
+    device = "unknown" if not ua else "tablet" if tablet else "phone" if phone else "computer"
+    if "Android" in ua:
+        platform = "Android"
+    elif re.search(r"iPhone|iPad|iPod", ua):
+        platform = "iPhone/iPad"
+    elif "Windows" in ua:
+        platform = "Windows"
+    elif "Macintosh" in ua:
+        platform = "Mac"
+    elif "CrOS" in ua:
+        platform = "ChromeOS"
+    elif "Linux" in ua:
+        platform = "Linux"
+    else:
+        platform = "Unknown"
+    if re.search(r"Edg/|EdgA/|EdgiOS/", ua):
+        browser = "Edge"
+    elif "OPR/" in ua or "Opera" in ua:
+        browser = "Opera"
+    elif "SamsungBrowser" in ua:
+        browser = "Samsung Internet"
+    elif re.search(r"Firefox|FxiOS", ua):
+        browser = "Firefox"
+    elif re.search(r"Chrome|CriOS", ua):
+        browser = "Chrome"
+    elif "Safari" in ua:
+        browser = "Safari"
+    else:
+        browser = "Other"
+    in_app = bool(re.search(r"FBAN|FBAV|Instagram|MicroMessenger|Snapchat|TikTok|GSA/|; wv\)|Line/", ua))
+    return {"device": device, "platform": platform, "browser": browser, "in_app": in_app}
+
+
+async def _log(db: AsyncSession, ua: Optional[str], event: str, *, rider_id=None, name: Optional[str] = None, phone: Optional[str] = None) -> None:
+    """One line in the access record. The caller commits."""
+    a = _agent(ua)
+    await db.execute(
+        text("INSERT INTO rider_access_log (rider_id, rider_name, rider_phone, event, device, platform, browser, in_app) "
+             "VALUES (:rid, :n, :p, :e, :d, :pl, :b, :ia)"),
+        {"rid": rider_id, "n": name, "p": phone, "e": event, "d": a["device"], "pl": a["platform"], "b": a["browser"], "ia": a["in_app"]})
+    if rider_id is not None and event in ("registered", "signed_in", "opened"):
+        await db.execute(
+            text("UPDATE riders SET last_device = :d, last_platform = :pl, last_browser = :b, last_signin_at = now() WHERE id = :id"),
+            {"d": a["device"], "pl": a["platform"], "b": a["browser"], "id": rider_id})
 
 
 def _iso(value) -> Optional[str]:
@@ -185,7 +238,7 @@ async def _issue_key(db: AsyncSession, rider_id, pin: str, phone_key: str, *, re
 
 
 @public_router.post("/register")
-async def rider_register(body: RegisterIn, db: AsyncSession = Depends(get_db)):
+async def rider_register(body: RegisterIn, user_agent: Optional[str] = Header(None, max_length=500), db: AsyncSession = Depends(get_db)):
     """Create the rider's account. A rider the office already saved (same phone number) is claimed, not copied."""
     name, phone, pin = _clean(body.name), _valid_phone(body.phone), _valid_pin(body.pin)
     if len(name) < 2:
@@ -197,7 +250,7 @@ async def rider_register(body: RegisterIn, db: AsyncSession = Depends(get_db)):
     recent = (await db.execute(text("SELECT count(*) FROM riders WHERE registered_at > :since"), {"since": _now() - timedelta(hours=1)})).scalar()
     if (recent or 0) >= SIGNUPS_PER_HOUR:
         raise AppException(429, "Too many sign-ups right now. Please try again in a little while or call the office.", "BUSY")
-    saved = (await db.execute(text("SELECT id, phone FROM riders WHERE registered_at IS NULL ORDER BY created_at LIMIT 500"))).all()
+    saved = (await db.execute(text("SELECT id, name, phone FROM riders WHERE registered_at IS NULL ORDER BY created_at LIMIT 500"))).all()
     mine = next((r._mapping for r in saved if _digits(r._mapping["phone"]) == pk), None)
     try:
         if mine is not None:
@@ -206,6 +259,7 @@ async def rider_register(body: RegisterIn, db: AsyncSession = Depends(get_db)):
             rider_id = (await db.execute(
                 text("INSERT INTO riders (name, phone) VALUES (:name, :phone) RETURNING id"), {"name": name, "phone": phone})).scalar()
         key = await _issue_key(db, rider_id, pin, pk, registering=True)
+        await _log(db, user_agent, "registered", rider_id=rider_id, name=(mine["name"] if mine is not None and "name" in mine else name), phone=phone)
         await db.commit()
     except IntegrityError:                        # two sign-ups with the same phone at the same moment
         await db.rollback()
@@ -214,7 +268,7 @@ async def rider_register(body: RegisterIn, db: AsyncSession = Depends(get_db)):
 
 
 @public_router.post("/signin")
-async def rider_signin(body: SignInIn, db: AsyncSession = Depends(get_db)):
+async def rider_signin(body: SignInIn, user_agent: Optional[str] = Header(None, max_length=500), db: AsyncSession = Depends(get_db)):
     phone, pin = _valid_phone(body.phone), _valid_pin(body.pin)
     pk = _digits(phone)
     row = (await db.execute(text("SELECT * FROM riders WHERE registered_at IS NOT NULL AND phone_key = :pk"), {"pk": pk})).first()
@@ -230,16 +284,24 @@ async def rider_signin(body: SignInIn, db: AsyncSession = Depends(get_db)):
         locked = fails >= MAX_FAILS
         await db.execute(text("UPDATE riders SET pin_fails = :n, locked_until = :until WHERE id = :id"),
                          {"n": 0 if locked else fails, "until": _now() + LOCK_FOR if locked else None, "id": r["id"]})
+        await _log(db, user_agent, "bad_pin", rider_id=r["id"], name=r["name"], phone=r["phone"])
         await db.commit()
         raise wrong
     key = await _issue_key(db, r["id"], pin, pk, registering=False)
+    await _log(db, user_agent, "signed_in", rider_id=r["id"], name=r["name"], phone=r["phone"])
     await db.commit()
     return {"key": key}
 
 
 @public_router.get("/me")
-async def rider_me(x_rider_key: Optional[str] = Header(None, max_length=100), db: AsyncSession = Depends(get_db)):
+async def rider_me(x_rider_key: Optional[str] = Header(None, max_length=100), x_rider_open: Optional[str] = Header(None, max_length=4),
+                   user_agent: Optional[str] = Header(None, max_length=500), db: AsyncSession = Depends(get_db)):
     r = await _rider(db, x_rider_key)
+    # The page sends X-Rider-Open on its first load only: the rider came back with their phone still signed in.
+    # Recorded at most once every 30 minutes, so the record stays readable.
+    if x_rider_open == "1" and (r["last_signin_at"] is None or _now() - r["last_signin_at"] > OPENED_EVERY):
+        await _log(db, user_agent, "opened", rider_id=r["id"], name=r["name"], phone=r["phone"])
+        await db.commit()
     jobs = await _jobs_for(db, r["phone"])
     return {"rider": {"name": r["name"], "phone": r["phone"]}, "jobs": [_job(m) for m in jobs]}
 
@@ -268,6 +330,7 @@ async def rider_location(body: LocationIn, x_rider_key: Optional[str] = Header(N
                              {"id": m["id"], "lat": body.lat, "lng": body.lng, "acc": body.accuracy})
     if secrets.randbelow(50) == 0:               # now and then, forget trails older than a month
         await db.execute(text("DELETE FROM rider_locations WHERE recorded_at < :old"), {"old": now - timedelta(days=30)})
+        await db.execute(text("DELETE FROM rider_access_log WHERE at < :old"), {"old": now - LOG_KEPT})
     await db.commit()
     return {"ok": True}
 
@@ -331,24 +394,40 @@ async def rider_portal_link(base: str = Query(..., max_length=140), _user=Depend
 async def rider_status(db: AsyncSession = Depends(get_db), _user=Depends(require_staff)):
     riders = (await db.execute(text("SELECT * FROM riders ORDER BY lower(name) LIMIT 200"))).all()
     live = (await db.execute(
-        text("SELECT rider_phone, status FROM web_orders WHERE delivery_method = 'bike' AND rider_phone IS NOT NULL "
-             "AND status IN ('created', 'contacted', 'quoted', 'packaging', 'dispatched') LIMIT 500"))).all()
+        text("SELECT * FROM web_orders WHERE delivery_method = 'bike' AND rider_phone IS NOT NULL "
+             "AND status IN ('created', 'contacted', 'quoted', 'packaging', 'dispatched') ORDER BY created_at LIMIT 500"))).all()
     busy: dict = {}
     for o in live:
-        k = _digits(o._mapping["rider_phone"])
-        busy[k] = busy.get(k, 0) + 1
+        m = o._mapping
+        busy.setdefault(_digits(m["rider_phone"]), []).append({
+            "id": str(m["id"]), "reference": m["reference"], "step": _step(m), "customer_name": m["customer_name"], "address": m["delivery"],
+        })
     now, out = _now(), []
     for row in riders:
         r = row._mapping
         seen = r["seen_at"]
         ago = max(0, int((now - seen).total_seconds())) if seen else None
+        mine = busy.get(_digits(r["phone"]), [])
         out.append({
             "id": str(r["id"]), "name": r["name"], "phone": r["phone"], "registered": r["registered_at"] is not None,
             "registered_at": _iso(r["registered_at"]), "seen_at": _iso(seen), "seconds_ago": ago,
             "online": ago is not None and ago <= ONLINE_WITHIN, "lat": r["last_lat"], "lng": r["last_lng"],
-            "accuracy": r["last_accuracy"], "jobs": busy.get(_digits(r["phone"]), 0),
+            "accuracy": r["last_accuracy"], "jobs": len(mine), "deliveries": mine,
+            "device": r["last_device"], "platform": r["last_platform"], "browser": r["last_browser"], "last_signin_at": _iso(r["last_signin_at"]),
         })
     return out
+
+
+@staff_router.get("/riders/activity")
+async def rider_activity(limit: int = Query(80, ge=1, le=300), db: AsyncSession = Depends(get_db), _user=Depends(require_staff)):
+    """Who has been into the riders' page, newest first: when, what they did, and from a phone, tablet or computer."""
+    rows = (await db.execute(text("SELECT * FROM rider_access_log ORDER BY at DESC LIMIT :n"), {"n": limit})).all()
+    return [{
+        "id": r._mapping["id"], "rider_id": str(r._mapping["rider_id"]) if r._mapping["rider_id"] else None,
+        "name": r._mapping["rider_name"], "phone": r._mapping["rider_phone"], "event": r._mapping["event"],
+        "device": r._mapping["device"], "platform": r._mapping["platform"], "browser": r._mapping["browser"],
+        "in_app": bool(r._mapping["in_app"]), "at": _iso(r._mapping["at"]),
+    } for r in rows]
 
 
 @staff_router.post("/riders/{rider_id}/reset-access")

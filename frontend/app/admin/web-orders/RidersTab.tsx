@@ -1,13 +1,14 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
-import { Bike, CheckCircle2, KeyRound, MapPin, Package, Phone, Plus, Printer, Radio, Trash2, Users } from "lucide-react";
+import { Bike, CheckCircle2, KeyRound, Laptop, MapPin, Package, Phone, Plus, Printer, Radio, Smartphone, Tablet, Trash2, Users } from "lucide-react";
 import { type WebOrder, stage, when } from "./types";
 import RiderFields from "./RiderFields";
 import RiderTracker from "./RiderTracker";
 import RiderPortalCard from "./RiderPortalCard";
+import { ago, deviceLabel, useRiderStatus } from "./riderData";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 const tel = (p: string) => `tel:${p.replace(/[^\d+]/g, "")}`;
@@ -33,18 +34,6 @@ ${o.notes ? `<div class="box"><div>Customer notes</div><div>${esc(o.notes)}</div
 <script>window.onload=function(){window.print()}</script></body></html>`);
     w.document.close();
 }
-
-type RiderStatus = {
-    id: string; name: string; phone: string; registered: boolean; registered_at: string | null;
-    seen_at: string | null; seconds_ago: number | null; online: boolean; lat: number | null; lng: number | null; jobs: number;
-};
-function useRiderStatus() {
-    return useQuery<RiderStatus[]>({
-        queryKey: ["rider-status"], refetchInterval: 10_000, refetchOnWindowFocus: true,
-        queryFn: () => api.get("/web-orders/riders/status").then((r) => r.data),
-    });
-}
-const ago = (s: number | null) => (s === null ? "never" : s < 5 ? "just now" : s < 60 ? `${s} s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`);
 
 function Tile({ icon: Icon, label, value, tone }: { icon: React.ElementType; label: string; value: number; tone: string }) {
     return (
@@ -84,7 +73,7 @@ function Roster() {
     });
     const remove = useMutation({
         mutationFn: (id: string) => api.delete(`/web-orders/riders/${id}`),
-        onSuccess: () => { refresh(); toast.success("Rider removed"); },
+        onSuccess: () => { refresh(); toast.success("Rider deleted"); },
         onError: (err: any) => toast.error(err.response?.data?.detail || "Could not remove the rider. Try again."),
     });
     const reset = useMutation({
@@ -127,6 +116,12 @@ function Roster() {
                                         <span className="rounded-full bg-gray-100 px-2 py-0.5 font-semibold text-gray-600">Offline · last seen {ago(r.seconds_ago)}</span>
                                     )}
                                     {r.jobs > 0 && <span className="rounded-full bg-blue-100 px-2 py-0.5 font-semibold text-blue-800">{r.jobs} {r.jobs === 1 ? "delivery" : "deliveries"}</span>}
+                                    {r.registered && r.device && (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 font-semibold text-gray-700">
+                                            {r.device === "computer" ? <Laptop size={11} aria-hidden /> : r.device === "tablet" ? <Tablet size={11} aria-hidden /> : <Smartphone size={11} aria-hidden />}
+                                            {deviceLabel(r.device)}{r.platform ? ` · ${r.platform}` : ""}
+                                        </span>
+                                    )}
                                 </span>
                             </span>
                             <span className="flex flex-wrap items-center gap-1">
@@ -141,9 +136,9 @@ function Roster() {
                                     ><KeyRound size={12} aria-hidden /> Reset access</button>
                                 )}
                                 <button
-                                    onClick={() => { if (window.confirm(`Remove ${r.name} from the riders list? Past deliveries keep their name.`)) remove.mutate(r.id); }}
-                                    aria-label={`Remove ${r.name}`} className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600"
-                                ><Trash2 size={14} aria-hidden /></button>
+                                    onClick={() => { if (window.confirm(`Delete ${r.name}? They are removed from the riders list and signed out on their phone. Past deliveries keep their name.`)) remove.mutate(r.id); }}
+                                    aria-label={`Delete ${r.name}`} disabled={remove.isPending} className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                                ><Trash2 size={12} aria-hidden /> Delete</button>
                             </span>
                         </li>
                     ))}

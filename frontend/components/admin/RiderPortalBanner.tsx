@@ -35,7 +35,7 @@ export default function RiderPortalBanner() {
                     Riders portal <QrCode size={18} className="text-[#ff9a7a]" aria-hidden />
                 </span>
                 <span className="mt-0.5 block text-sm text-white/80">
-                    Give each rider a QR code or link, then watch where they are until the parcel is delivered.
+                    Riders scan one QR code to sign up. Give them deliveries and watch them on a map until they arrive.
                 </span>
                 {(toSend > 0 || onRoad > 0) && (
                     <span className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">

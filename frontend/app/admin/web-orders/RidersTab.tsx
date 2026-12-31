@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
-import { Bike, MessageCircle, Phone, Plus, Printer, Trash2 } from "lucide-react";
-import { type WebOrder, stage, waNumber, when } from "./types";
-import RiderFields, { useRiders } from "./RiderFields";
+import { Bike, CheckCircle2, KeyRound, MapPin, Package, Phone, Plus, Printer, Radio, Trash2, Users } from "lucide-react";
+import { type WebOrder, stage, when } from "./types";
+import RiderFields from "./RiderFields";
 import RiderTracker from "./RiderTracker";
+import RiderPortalCard from "./RiderPortalCard";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 const tel = (p: string) => `tel:${p.replace(/[^\d+]/g, "")}`;
@@ -33,26 +34,63 @@ ${o.notes ? `<div class="box"><div>Customer notes</div><div>${esc(o.notes)}</div
     w.document.close();
 }
 
-/** The same job as text, ready to send to the rider on WhatsApp. */
-function jobText(o: WebOrder, note: string): string {
-    const parts = o.items.map((i) => `- ${i.quantity} x ${i.name}${i.part_number ? ` (${i.part_number})` : ""}`).join("\n");
-    return `Printex delivery ${o.reference}\nCustomer: ${o.customer_name}${o.company ? `, ${o.company}` : ""}\nCall: ${o.phone}\nAddress: ${o.delivery || "not given, call the customer"}\n${note ? `Note: ${note}\n` : ""}Parcel:\n${parts}`;
+type RiderStatus = {
+    id: string; name: string; phone: string; registered: boolean; registered_at: string | null;
+    seen_at: string | null; seconds_ago: number | null; online: boolean; lat: number | null; lng: number | null; jobs: number;
+};
+function useRiderStatus() {
+    return useQuery<RiderStatus[]>({
+        queryKey: ["rider-status"], refetchInterval: 10_000, refetchOnWindowFocus: true,
+        queryFn: () => api.get("/web-orders/riders/status").then((r) => r.data),
+    });
+}
+const ago = (s: number | null) => (s === null ? "never" : s < 5 ? "just now" : s < 60 ? `${s} s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`);
+
+function Tile({ icon: Icon, label, value, tone }: { icon: React.ElementType; label: string; value: number; tone: string }) {
+    return (
+        <div className="flex items-center gap-3 rounded-3xl bg-white p-4 shadow-sm">
+            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${tone}`}><Icon size={20} aria-hidden /></span>
+            <span><span className="block text-2xl font-extrabold leading-none text-gray-900">{value}</span><span className="text-xs font-semibold text-gray-500">{label}</span></span>
+        </div>
+    );
+}
+
+/** The numbers at the top: riders signed up, online right now, deliveries waiting for a rider, on the road, delivered today. */
+function Tiles({ orders }: { orders: WebOrder[] }) {
+    const { data: riders = [] } = useRiderStatus();
+    const bikes = orders.filter((o) => o.delivery_method === "bike");
+    const today = new Date().toDateString();
+    return (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5" data-testid="rider-tiles">
+            <Tile icon={Users} label="Riders signed up" value={riders.filter((r) => r.registered).length} tone="bg-gray-100 text-gray-700" />
+            <Tile icon={Radio} label="Online now" value={riders.filter((r) => r.online).length} tone="bg-green-100 text-green-700" />
+            <Tile icon={Package} label="To send out" value={bikes.filter((o) => stage(o.status) >= 1 && stage(o.status) <= 2).length} tone="bg-amber-100 text-amber-700" />
+            <Tile icon={Bike} label="On the road" value={bikes.filter((o) => stage(o.status) === 3).length} tone="bg-blue-100 text-blue-700" />
+            <Tile icon={CheckCircle2} label="Delivered today" value={bikes.filter((o) => stage(o.status) === 4 && o.delivered_at && new Date(o.delivered_at).toDateString() === today).length} tone="bg-emerald-100 text-emerald-700" />
+        </div>
+    );
 }
 
 function Roster() {
     const queryClient = useQueryClient();
-    const { data: riders = [], isLoading } = useRiders();
+    const { data: riders = [], isLoading } = useRiderStatus();
     const [name, setName] = useState("");
     const [phone, setPhone] = useState("");
+    const refresh = () => { queryClient.invalidateQueries({ queryKey: ["web-riders"] }); queryClient.invalidateQueries({ queryKey: ["rider-status"] }); };
     const add = useMutation({
         mutationFn: () => api.post("/web-orders/riders", { name: name.trim(), phone: phone.trim() }),
-        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["web-riders"] }); setName(""); setPhone(""); toast.success("Rider saved"); },
+        onSuccess: () => { refresh(); setName(""); setPhone(""); toast.success("Rider saved"); },
         onError: (err: any) => toast.error(err.response?.data?.detail || "Could not save the rider. Check the name and phone."),
     });
     const remove = useMutation({
         mutationFn: (id: string) => api.delete(`/web-orders/riders/${id}`),
-        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["web-riders"] }); toast.success("Rider removed"); },
+        onSuccess: () => { refresh(); toast.success("Rider removed"); },
         onError: (err: any) => toast.error(err.response?.data?.detail || "Could not remove the rider. Try again."),
+    });
+    const reset = useMutation({
+        mutationFn: (id: string) => api.post(`/web-orders/riders/${id}/reset-access`),
+        onSuccess: () => { refresh(); toast.success("Access reset. The rider can create the account again."); },
+        onError: (err: any) => toast.error(err.response?.data?.detail || "Could not reset the access. Try again."),
     });
     const why = name.trim().length < 2 ? "Enter the rider's name" : phone.replace(/\D/g, "").length < 7 ? "Enter the rider's phone number" : "";
 
@@ -60,7 +98,7 @@ function Roster() {
         <section className="admin-card space-y-3 p-5" aria-labelledby="riders-h">
             <div>
                 <h2 id="riders-h" className="font-bold text-gray-900">Our riders</h2>
-                <p className="text-sm text-gray-500">Save each rider once. Then pick them from the list on any order, print their note, or send them the job on WhatsApp.</p>
+                <p className="text-sm text-gray-500">Riders appear here by themselves when they scan the QR code and sign up. You can also save a rider yourself. Then pick them on any order and the delivery shows on their phone.</p>
             </div>
             <form onSubmit={(e) => { e.preventDefault(); if (!why) add.mutate(); }} className="flex flex-wrap items-end gap-2">
                 <label className="text-xs font-semibold text-gray-600">Name
@@ -73,14 +111,35 @@ function Roster() {
                 {why && <span className="pb-2 text-xs text-gray-500">{why}.</span>}
             </form>
             {isLoading ? <p className="text-sm text-gray-500">Loading riders…</p> : riders.length === 0 ? (
-                <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600">No riders saved yet. Add your first rider above.</p>
+                <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600">No riders yet. Show the QR code above to your first rider, or add one with the form.</p>
             ) : (
                 <ul className="divide-y divide-gray-100 text-sm">
                     {riders.map((r) => (
-                        <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                            <span><span className="font-semibold text-gray-900">{r.name}</span> <span className="text-gray-500">· {r.phone}</span></span>
-                            <span className="flex items-center gap-1">
+                        <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                            <span className="min-w-0">
+                                <span className="font-semibold text-gray-900">{r.name}</span> <span className="text-gray-500">· {r.phone}</span>
+                                <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                                    {!r.registered ? (
+                                        <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">Has not signed up on a phone yet</span>
+                                    ) : r.online ? (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 font-semibold text-green-800"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-green-600" aria-hidden /> Online</span>
+                                    ) : (
+                                        <span className="rounded-full bg-gray-100 px-2 py-0.5 font-semibold text-gray-600">Offline · last seen {ago(r.seconds_ago)}</span>
+                                    )}
+                                    {r.jobs > 0 && <span className="rounded-full bg-blue-100 px-2 py-0.5 font-semibold text-blue-800">{r.jobs} {r.jobs === 1 ? "delivery" : "deliveries"}</span>}
+                                </span>
+                            </span>
+                            <span className="flex flex-wrap items-center gap-1">
+                                {r.lat !== null && r.lng !== null && (
+                                    <a href={`https://www.google.com/maps?q=${r.lat},${r.lng}`} target="_blank" rel="noopener noreferrer" className="glass-btn text-xs"><MapPin size={12} aria-hidden /> Where is {r.name.split(" ")[0]}?</a>
+                                )}
                                 <a href={tel(r.phone)} className="glass-btn text-xs"><Phone size={12} aria-hidden /> Call</a>
+                                {r.registered && (
+                                    <button
+                                        onClick={() => { if (window.confirm(`Reset ${r.name}'s access? They are signed out and must create the account again (for a forgotten PIN or a lost phone).`)) reset.mutate(r.id); }}
+                                        className="glass-btn text-xs"
+                                    ><KeyRound size={12} aria-hidden /> Reset access</button>
+                                )}
                                 <button
                                     onClick={() => { if (window.confirm(`Remove ${r.name} from the riders list? Past deliveries keep their name.`)) remove.mutate(r.id); }}
                                     aria-label={`Remove ${r.name}`} className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600"
@@ -94,7 +153,8 @@ function Roster() {
     );
 }
 
-// Orders going out by bike: pick a rider, print the rider's note or send the job on WhatsApp, mark sent and received.
+// The riders dashboard: numbers, the QR code every rider scans, the riders (online or not), and the orders going out by bike
+// with a rider chooser and a live map for each one.
 export default function RidersTab({ orders }: { orders: WebOrder[] }) {
     const queryClient = useQueryClient();
     const bikes = orders.filter((o) => o.delivery_method === "bike" && stage(o.status) >= 1 && stage(o.status) <= 3);
@@ -105,6 +165,8 @@ export default function RidersTab({ orders }: { orders: WebOrder[] }) {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["web-orders"] });
             queryClient.invalidateQueries({ queryKey: ["web-orders-summary"] });
+            queryClient.invalidateQueries({ queryKey: ["rider-status"] });
+            queryClient.invalidateQueries({ queryKey: ["rider-tracking"] });
             toast.success("Saved");
         },
         onError: (err: any) => toast.error(err.response?.data?.detail || "Could not save. Try again."),
@@ -112,12 +174,15 @@ export default function RidersTab({ orders }: { orders: WebOrder[] }) {
 
     return (
         <div className="space-y-4">
+            <Tiles orders={orders} />
+            <RiderPortalCard />
             <Roster />
+            <h2 className="px-1 pt-1 text-lg font-bold text-gray-900">Deliveries by bike</h2>
             {bikes.length === 0 ? (
                 <div className="admin-card p-8 text-center">
                     <Bike className="mx-auto text-gray-400" size={28} aria-hidden />
                     <p className="mt-2 font-semibold text-gray-800">No deliveries by bike right now.</p>
-                    <p className="mt-1 text-sm text-gray-500">When a customer picks &ldquo;Send by bike&rdquo; and someone creates the order, it shows up here so you can choose a rider and print the rider&apos;s note.</p>
+                    <p className="mt-1 text-sm text-gray-500">When a customer picks &ldquo;Send by bike&rdquo; and someone creates the order, it shows up here so you can choose a rider. It then appears on the rider&apos;s phone.</p>
                 </div>
             ) : bikes.map((o) => {
                 const e = edits[o.id] ?? { name: o.rider_name ?? "", phone: o.rider_phone ?? "", note: o.rider_note ?? "" };
@@ -134,19 +199,13 @@ export default function RidersTab({ orders }: { orders: WebOrder[] }) {
                             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${sent ? "bg-blue-50 text-blue-700" : "bg-gray-100 text-gray-700"}`}>{sent ? "On the road" : "Waiting to go out"}</span>
                         </div>
                         <RiderFields value={e} onChange={set} />
-                        <RiderTracker order={o} />
                         <div className="flex flex-wrap items-center gap-2">
-                            <button onClick={() => save.mutate({ id: o.id, body: { rider_name: e.name, rider_phone: e.phone, rider_note: e.note } })} disabled={save.isPending || !chosen} title={!chosen ? "Choose the rider first" : undefined} className="glass-btn text-sm disabled:opacity-50">
-                                Save rider
+                            <button onClick={() => save.mutate({ id: o.id, body: { rider_name: e.name, rider_phone: e.phone, rider_note: e.note } })} disabled={save.isPending || !chosen} title={!chosen ? "Choose the rider first" : undefined} className="rounded-xl bg-[#14151a] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+                                Give to this rider
                             </button>
                             <button onClick={() => printRiderNote({ ...o, rider_name: e.name, rider_phone: e.phone, rider_note: e.note })} disabled={!chosen} title={!chosen ? "Choose the rider first" : undefined} className="glass-btn text-sm disabled:opacity-50">
                                 <Printer size={14} aria-hidden /> Print rider&apos;s note
                             </button>
-                            {chosen && e.phone.replace(/\D/g, "").length >= 7 && (
-                                <a href={`https://wa.me/${waNumber(e.phone)}?text=${encodeURIComponent(jobText(o, e.note))}`} target="_blank" rel="noopener noreferrer" className="glass-btn text-sm">
-                                    <MessageCircle size={14} aria-hidden /> Send job on WhatsApp
-                                </a>
-                            )}
                             {!sent ? (
                                 <button
                                     onClick={() => save.mutate({ id: o.id, body: { status: "dispatched", rider_name: e.name, rider_phone: e.phone, rider_note: e.note } })}
@@ -163,6 +222,7 @@ export default function RidersTab({ orders }: { orders: WebOrder[] }) {
                             )}
                         </div>
                         {stage(o.status) < 2 && <p className="text-xs text-gray-500">This order is not packed yet. Start packaging in the Orders tab, then it can go out.</p>}
+                        <RiderTracker order={o} />
                     </div>
                 );
             })}

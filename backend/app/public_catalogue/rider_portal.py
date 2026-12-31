@@ -1,16 +1,22 @@
-"""The rider portal: a secret link (shown to staff as a QR code) for each bike delivery.
+"""The riders portal: one QR code for every rider, a rider account, and the deliveries the office hands out.
 
-  Staff   GET  /web-orders/{id}/rider-link       - the link and its QR code (created on first use)
-          POST /web-orders/{id}/rider-link/reset - a new link; the old one stops working
-          GET  /web-orders/{id}/rider-tracking   - who joined, where they are, the trail for the map
-  Rider   GET  /public/rider/{token}             - the job (full details only with the rider's key)
-          POST /public/rider/{token}/join        - name + phone; returns the key this phone uses from now on
-          POST /public/rider/{token}/location    - the rider's position
-          POST /public/rider/{token}/action      - picked up / arrived / delivered
+  Anyone (the rider)  POST /public/riders/register  - name, phone and a 4-digit PIN: creates the account
+                      POST /public/riders/signin    - phone + PIN (another phone, or after clearing the browser)
+                      GET  /public/riders/me        - the rider and the deliveries assigned to their phone number
+                      POST /public/riders/location  - the rider's position (the office follows it on a map)
+                      POST /public/riders/jobs/{id}/action - collected / arrived / delivered
+  Staff               GET  /web-orders/riders/portal-link  - the address and QR code every rider scans (no order needed)
+                      GET  /web-orders/riders/status       - who has an account, who is online, who is busy
+                      POST /web-orders/riders/{id}/reset-access - forgotten PIN or lost phone: the rider registers again
+                      GET  /web-orders/{id}/rider-tracking - where the rider of one delivery is, and the route so far
 
-The link alone shows nothing about the customer: details, location and actions need the key that the
-rider's phone receives when they join. A second person who photographs the QR cannot read the job or move
-the order along. The link ends 12 hours after delivery, or when the order is cancelled.
+How a job reaches a rider: the secretary picks the rider on the order (that stores the rider's phone on the order).
+The rider's page lists every live bike order whose rider phone matches their account. No order is needed for
+the rider to sign up or to share a location.
+
+Privacy: the QR code only opens a sign-in page. Customer names, phone numbers and addresses are sent only to a
+signed-in rider and only for deliveries assigned to that rider. The rider's key is stored hashed; the PIN is stored
+salted and slow-hashed; five wrong PINs lock sign-in for 15 minutes.
 """
 import hashlib
 import hmac
@@ -23,34 +29,52 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import require_staff
 from app.core.exceptions import AppException, NotFoundError, ValidationError
 from app.database import get_db
 
-public_router = APIRouter(prefix="/public/rider", tags=["Rider portal"])
-staff_router = APIRouter(prefix="/web-orders", tags=["Rider portal"])
+public_router = APIRouter(prefix="/public/riders", tags=["Riders portal"])
+staff_router = APIRouter(prefix="/web-orders", tags=["Riders portal"])
 
-TOKEN_OK = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
 BASE_OK = re.compile(r"^https?://[A-Za-z0-9.\-]{1,120}(:\d{1,5})?$")
 PHONE_OK = re.compile(r"^[0-9+\-()\s]{7,30}$")
-LINK_LIFE = timedelta(hours=12)       # how long the link keeps working after delivery
+PIN_OK = re.compile(r"^\d{4}$")
+LIVE = ("created", "contacted", "quoted", "packaging", "dispatched")   # a delivery the rider still has to do
+DONE_SHOWN = timedelta(hours=12)      # a delivered parcel stays on the rider's list this long
 MIN_GAP = timedelta(seconds=2)        # position updates closer together than this are ignored
 TRAIL_GAP = timedelta(seconds=10)     # one trail point at most this often
 TRAIL_SHOWN = 80
+ONLINE_WITHIN = 90                    # seconds since the last position for "online"
+MAX_FAILS = 5
+LOCK_FOR = timedelta(minutes=15)
+SIGNUPS_PER_HOUR = 40                 # a stranger cannot fill the riders list with accounts
+PIN_ROUNDS = 60_000
 
 
 def _clean(value: Optional[str]) -> str:
     return re.sub(r"\s+", " ", value or "").strip()
 
 
-def _digits(value: str) -> str:
+def _digits(value: Optional[str]) -> str:
+    """The last nine digits of a phone number, so 0712 345 678 and +254 712 345 678 match."""
     return re.sub(r"\D", "", value or "")[-9:]
 
 
 def _hash(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
+
+
+def _pin_hash(pin: str, salt: Optional[str] = None) -> str:
+    salt = salt or secrets.token_hex(8)
+    return f"{salt}${hashlib.pbkdf2_hmac('sha256', pin.encode(), salt.encode(), PIN_ROUNDS).hex()}"
+
+
+def _pin_ok(pin: str, stored: Optional[str]) -> bool:
+    salt = (stored or "").partition("$")[0]
+    return bool(stored) and hmac.compare_digest(_pin_hash(pin, salt or "-"), stored or "")
 
 
 def _now() -> datetime:
@@ -59,29 +83,6 @@ def _now() -> datetime:
 
 def _iso(value) -> Optional[str]:
     return value.isoformat() if value else None
-
-
-async def _order(db: AsyncSession, token: str):
-    """The live bike order behind a link. A wrong, ended or cancelled link all look alike from outside."""
-    if not TOKEN_OK.match(token or ""):
-        raise NotFoundError("Delivery")
-    row = (await db.execute(text("SELECT * FROM web_orders WHERE rider_token = :t"), {"t": token})).first()
-    if row is None:
-        raise NotFoundError("Delivery")
-    m = row._mapping
-    ended = m["status"] == "cancelled" or (m["status"] == "delivered" and m["delivered_at"] and _now() - m["delivered_at"] > LINK_LIFE)
-    if m["delivery_method"] != "bike" or ended:
-        raise AppException(410, "This delivery link has ended.", "LINK_ENDED")
-    return m
-
-
-def _knows(m, key: Optional[str]) -> bool:
-    return bool(key and m["rider_key_hash"] and hmac.compare_digest(_hash(key), m["rider_key_hash"]))
-
-
-def _need_key(m, key: Optional[str]) -> None:
-    if not _knows(m, key):
-        raise AppException(401, "Please sign in again with your name and phone number.", "RIDER_SIGN_IN")
 
 
 def _items(m) -> list:
@@ -103,9 +104,15 @@ def _step(m) -> str:
 
 # ── The rider ────────────────────────────────────────────────────────────────
 
-class JoinIn(BaseModel):
+class RegisterIn(BaseModel):
     name: str = Field(..., min_length=2, max_length=60)
     phone: str = Field(..., min_length=7, max_length=30)
+    pin: str = Field(..., min_length=4, max_length=4)
+
+
+class SignInIn(BaseModel):
+    phone: str = Field(..., min_length=7, max_length=30)
+    pin: str = Field(..., min_length=4, max_length=4)
 
 
 class LocationIn(BaseModel):
@@ -118,78 +125,160 @@ class ActionIn(BaseModel):
     action: Literal["picked_up", "arrived", "delivered"]
 
 
-@public_router.get("/{token}")
-async def rider_job(token: str, x_rider_key: Optional[str] = Header(None, max_length=100), db: AsyncSession = Depends(get_db)):
-    m = await _order(db, token)
-    base = {"reference": m["reference"], "joined": m["rider_joined_at"] is not None}
-    if not _knows(m, x_rider_key):
-        return {**base, "signed_in": False}
+def _valid_phone(phone: str) -> str:
+    phone = _clean(phone)
+    if not PHONE_OK.match(phone) or len(_digits(phone)) < 7:
+        raise ValidationError("Type a phone number we can call, for example 0712 345 678.")
+    return phone
+
+
+def _valid_pin(pin: str) -> str:
+    if not PIN_OK.match(pin or ""):
+        raise ValidationError("The PIN is 4 digits, for example 4821.")
+    return pin
+
+
+async def _rider(db: AsyncSession, key: Optional[str]):
+    """The rider behind a key. Anything wrong looks the same: please sign in again."""
+    if key:
+        row = (await db.execute(text("SELECT * FROM riders WHERE key_hash = :h"), {"h": _hash(key)})).first()
+        if row is not None:
+            return row._mapping
+    raise AppException(401, "Please sign in again.", "RIDER_SIGN_IN")
+
+
+async def _jobs_for(db: AsyncSession, phone: Optional[str]) -> list:
+    """Bike orders assigned to this phone number that are live, plus those delivered in the last 12 hours."""
+    pk = _digits(phone)
+    if len(pk) < 7:
+        return []
+    rows = (await db.execute(
+        text("SELECT * FROM web_orders WHERE delivery_method = 'bike' AND rider_phone IS NOT NULL "
+             "AND (status IN ('created', 'contacted', 'quoted', 'packaging', 'dispatched') "
+             "OR (status = 'delivered' AND delivered_at > :since)) ORDER BY created_at DESC LIMIT 300"),
+        {"since": _now() - DONE_SHOWN})).all()
+    return [r._mapping for r in rows if _digits(r._mapping["rider_phone"]) == pk]
+
+
+def _job(m) -> dict:
     return {
-        **base, "signed_in": True, "step": _step(m), "status": m["status"],
+        "id": str(m["id"]), "reference": m["reference"], "step": _step(m), "status": m["status"],
         "customer_name": m["customer_name"], "company": m["company"], "phone": m["phone"],
         "address": m["delivery"], "notes": m["notes"], "rider_note": m["rider_note"],
-        "rider_name": m["rider_name"], "rider_phone": m["rider_phone"],
         "items": [{"name": i.get("name", ""), "part_number": i.get("part_number"), "quantity": int(i.get("quantity", 1))} for i in _items(m)],
-        "dispatched_at": _iso(m["dispatched_at"]), "arrived_at": _iso(m["rider_arrived_at"]), "delivered_at": _iso(m["delivered_at"]),
+        "assigned_at": _iso(m.get("updated_at")), "dispatched_at": _iso(m["dispatched_at"]),
+        "arrived_at": _iso(m["rider_arrived_at"]), "delivered_at": _iso(m["delivered_at"]),
     }
 
 
-@public_router.post("/{token}/join")
-async def rider_join(token: str, body: JoinIn, db: AsyncSession = Depends(get_db)):
-    """The first rider to join gets the job. The same rider (same phone number) can sign in again on another
-    phone; anyone else is turned away until the office makes a new link."""
-    m = await _order(db, token)
-    name, phone = _clean(body.name), _clean(body.phone)
+async def _issue_key(db: AsyncSession, rider_id, pin: str, phone_key: str, *, registering: bool) -> str:
+    key = secrets.token_urlsafe(32)
+    if registering:
+        await db.execute(
+            text("UPDATE riders SET phone_key = :pk, key_hash = :h, pin_hash = :pin, registered_at = now(), "
+                 "pin_fails = 0, locked_until = NULL WHERE id = :id"),
+            {"pk": phone_key, "h": _hash(key), "pin": _pin_hash(pin), "id": rider_id})
+    else:
+        await db.execute(text("UPDATE riders SET key_hash = :h, pin_fails = 0, locked_until = NULL WHERE id = :id"),
+                         {"h": _hash(key), "id": rider_id})
+    return key
+
+
+@public_router.post("/register")
+async def rider_register(body: RegisterIn, db: AsyncSession = Depends(get_db)):
+    """Create the rider's account. A rider the office already saved (same phone number) is claimed, not copied."""
+    name, phone, pin = _clean(body.name), _valid_phone(body.phone), _valid_pin(body.pin)
     if len(name) < 2:
         raise ValidationError("Please type your name.")
-    if not PHONE_OK.match(phone) or len(_digits(phone)) < 7:
-        raise ValidationError("Type a phone number we can call, for example 0712 345 678.")
-    if m["status"] == "delivered":
-        raise AppException(409, "This parcel has already been delivered.", "DELIVERED")
-    if m["rider_joined_at"] and _digits(m["rider_phone"] or "") != _digits(phone):
-        raise AppException(409, f"This delivery was already taken by {m['rider_name'] or 'another rider'}. "
-                                "Ask the office for a new QR code if that is a mistake.", "TAKEN")
-    key = secrets.token_urlsafe(32)
-    await db.execute(
-        text("UPDATE web_orders SET rider_name = :name, rider_phone = :phone, rider_key_hash = :h, "
-             "rider_joined_at = COALESCE(rider_joined_at, now()), updated_at = now() WHERE id = :id"),
-        {"name": name, "phone": phone, "h": _hash(key), "id": m["id"]},
-    )
+    pk = _digits(phone)
+    taken = (await db.execute(text("SELECT id FROM riders WHERE registered_at IS NOT NULL AND phone_key = :pk"), {"pk": pk})).first()
+    if taken is not None:
+        raise AppException(409, "This phone number already has an account. Use Sign in with your PIN.", "ALREADY_REGISTERED")
+    recent = (await db.execute(text("SELECT count(*) FROM riders WHERE registered_at > :since"), {"since": _now() - timedelta(hours=1)})).scalar()
+    if (recent or 0) >= SIGNUPS_PER_HOUR:
+        raise AppException(429, "Too many sign-ups right now. Please try again in a little while or call the office.", "BUSY")
+    saved = (await db.execute(text("SELECT id, phone FROM riders WHERE registered_at IS NULL ORDER BY created_at LIMIT 500"))).all()
+    mine = next((r._mapping for r in saved if _digits(r._mapping["phone"]) == pk), None)
+    try:
+        if mine is not None:
+            rider_id = mine["id"]
+        else:
+            rider_id = (await db.execute(
+                text("INSERT INTO riders (name, phone) VALUES (:name, :phone) RETURNING id"), {"name": name, "phone": phone})).scalar()
+        key = await _issue_key(db, rider_id, pin, pk, registering=True)
+        await db.commit()
+    except IntegrityError:                        # two sign-ups with the same phone at the same moment
+        await db.rollback()
+        raise AppException(409, "This phone number already has an account. Use Sign in with your PIN.", "ALREADY_REGISTERED")
+    return {"key": key}
+
+
+@public_router.post("/signin")
+async def rider_signin(body: SignInIn, db: AsyncSession = Depends(get_db)):
+    phone, pin = _valid_phone(body.phone), _valid_pin(body.pin)
+    pk = _digits(phone)
+    row = (await db.execute(text("SELECT * FROM riders WHERE registered_at IS NOT NULL AND phone_key = :pk"), {"pk": pk})).first()
+    wrong = AppException(401, "Wrong phone number or PIN.", "BAD_LOGIN")
+    if row is None:
+        _pin_ok(pin, _pin_hash("0000"))          # the same effort as a real check, so timing gives nothing away
+        raise wrong
+    r = row._mapping
+    if r["locked_until"] and r["locked_until"] > _now():
+        raise AppException(429, "Too many wrong tries. Please wait 15 minutes, or ask the office to reset your access.", "LOCKED")
+    if not _pin_ok(pin, r["pin_hash"]):
+        fails = (r["pin_fails"] or 0) + 1
+        locked = fails >= MAX_FAILS
+        await db.execute(text("UPDATE riders SET pin_fails = :n, locked_until = :until WHERE id = :id"),
+                         {"n": 0 if locked else fails, "until": _now() + LOCK_FOR if locked else None, "id": r["id"]})
+        await db.commit()
+        raise wrong
+    key = await _issue_key(db, r["id"], pin, pk, registering=False)
     await db.commit()
     return {"key": key}
 
 
-@public_router.post("/{token}/location")
-async def rider_location(token: str, body: LocationIn, x_rider_key: Optional[str] = Header(None, max_length=100),
+@public_router.get("/me")
+async def rider_me(x_rider_key: Optional[str] = Header(None, max_length=100), db: AsyncSession = Depends(get_db)):
+    r = await _rider(db, x_rider_key)
+    jobs = await _jobs_for(db, r["phone"])
+    return {"rider": {"name": r["name"], "phone": r["phone"]}, "jobs": [_job(m) for m in jobs]}
+
+
+@public_router.post("/location")
+async def rider_location(body: LocationIn, x_rider_key: Optional[str] = Header(None, max_length=100),
                          db: AsyncSession = Depends(get_db)):
-    m = await _order(db, token)
-    _need_key(m, x_rider_key)
-    if m["status"] == "delivered":
-        return {"ok": True, "stopped": True}
+    r = await _rider(db, x_rider_key)
     now = _now()
-    if m["rider_seen_at"] and now - m["rider_seen_at"] < MIN_GAP:
+    if r["seen_at"] and now - r["seen_at"] < MIN_GAP:
         return {"ok": True, "skipped": True}
     await db.execute(
-        text("UPDATE web_orders SET rider_lat = :lat, rider_lng = :lng, rider_accuracy = :acc, rider_seen_at = now() WHERE id = :id"),
-        {"lat": body.lat, "lng": body.lng, "acc": body.accuracy, "id": m["id"]},
-    )
-    last = (await db.execute(text("SELECT max(recorded_at) FROM rider_locations WHERE order_id = :id"), {"id": m["id"]})).scalar()
-    if last is None or now - last >= TRAIL_GAP:
+        text("UPDATE riders SET last_lat = :lat, last_lng = :lng, last_accuracy = :acc, seen_at = now() WHERE id = :id"),
+        {"lat": body.lat, "lng": body.lng, "acc": body.accuracy, "id": r["id"]})
+    for m in await _jobs_for(db, r["phone"]):
+        if m["status"] == "delivered":
+            continue
         await db.execute(
-            text("INSERT INTO rider_locations (order_id, lat, lng, accuracy) VALUES (:id, :lat, :lng, :acc)"),
-            {"id": m["id"], "lat": body.lat, "lng": body.lng, "acc": body.accuracy},
-        )
-        if secrets.randbelow(50) == 0:       # now and then, forget trails older than a month
-            await db.execute(text("DELETE FROM rider_locations WHERE recorded_at < now() - interval '30 days'"))
+            text("UPDATE web_orders SET rider_lat = :lat, rider_lng = :lng, rider_accuracy = :acc, rider_seen_at = now() WHERE id = :id"),
+            {"lat": body.lat, "lng": body.lng, "acc": body.accuracy, "id": m["id"]})
+        if m["status"] != "dispatched":
+            continue                              # the route is drawn once the parcel is on the bike
+        last = (await db.execute(text("SELECT max(recorded_at) FROM rider_locations WHERE order_id = :id"), {"id": m["id"]})).scalar()
+        if last is None or now - last >= TRAIL_GAP:
+            await db.execute(text("INSERT INTO rider_locations (order_id, lat, lng, accuracy) VALUES (:id, :lat, :lng, :acc)"),
+                             {"id": m["id"], "lat": body.lat, "lng": body.lng, "acc": body.accuracy})
+    if secrets.randbelow(50) == 0:               # now and then, forget trails older than a month
+        await db.execute(text("DELETE FROM rider_locations WHERE recorded_at < :old"), {"old": now - timedelta(days=30)})
     await db.commit()
     return {"ok": True}
 
 
-@public_router.post("/{token}/action")
-async def rider_action(token: str, body: ActionIn, x_rider_key: Optional[str] = Header(None, max_length=100),
+@public_router.post("/jobs/{order_id}/action")
+async def rider_action(order_id: str, body: ActionIn, x_rider_key: Optional[str] = Header(None, max_length=100),
                        db: AsyncSession = Depends(get_db)):
-    m = await _order(db, token)
-    _need_key(m, x_rider_key)
+    r = await _rider(db, x_rider_key)
+    m = next((j for j in await _jobs_for(db, r["phone"]) if str(j["id"]) == order_id), None)
+    if m is None:
+        raise NotFoundError("Delivery")           # not assigned to this rider, or finished long ago
     status = m["status"]
     if body.action == "picked_up":
         if status == "dispatched":
@@ -224,6 +313,61 @@ def _qr(url: str) -> dict:
     return {"size": len(rows), "rows": rows}
 
 
+def _check_base(base: str) -> str:
+    base = (base or "").strip().rstrip("/")
+    if not BASE_OK.match(base):
+        raise ValidationError("Could not work out this website's address.")
+    return base
+
+
+@staff_router.get("/riders/portal-link")
+async def rider_portal_link(base: str = Query(..., max_length=140), _user=Depends(require_staff)):
+    """The one address and QR code every rider scans. It does not belong to any order."""
+    url = f"{_check_base(base)}/rider"
+    return {"url": url, "qr": _qr(url)}
+
+
+@staff_router.get("/riders/status")
+async def rider_status(db: AsyncSession = Depends(get_db), _user=Depends(require_staff)):
+    riders = (await db.execute(text("SELECT * FROM riders ORDER BY lower(name) LIMIT 200"))).all()
+    live = (await db.execute(
+        text("SELECT rider_phone, status FROM web_orders WHERE delivery_method = 'bike' AND rider_phone IS NOT NULL "
+             "AND status IN ('created', 'contacted', 'quoted', 'packaging', 'dispatched') LIMIT 500"))).all()
+    busy: dict = {}
+    for o in live:
+        k = _digits(o._mapping["rider_phone"])
+        busy[k] = busy.get(k, 0) + 1
+    now, out = _now(), []
+    for row in riders:
+        r = row._mapping
+        seen = r["seen_at"]
+        ago = max(0, int((now - seen).total_seconds())) if seen else None
+        out.append({
+            "id": str(r["id"]), "name": r["name"], "phone": r["phone"], "registered": r["registered_at"] is not None,
+            "registered_at": _iso(r["registered_at"]), "seen_at": _iso(seen), "seconds_ago": ago,
+            "online": ago is not None and ago <= ONLINE_WITHIN, "lat": r["last_lat"], "lng": r["last_lng"],
+            "accuracy": r["last_accuracy"], "jobs": busy.get(_digits(r["phone"]), 0),
+        })
+    return out
+
+
+@staff_router.post("/riders/{rider_id}/reset-access")
+async def rider_reset_access(rider_id: str, db: AsyncSession = Depends(get_db), _user=Depends(require_staff)):
+    """Forgotten PIN or lost phone: the rider is signed out and registers again. Their saved name and phone stay."""
+    try:
+        done = (await db.execute(
+            text("UPDATE riders SET key_hash = NULL, pin_hash = NULL, phone_key = NULL, registered_at = NULL, pin_fails = 0, "
+                 "locked_until = NULL, last_lat = NULL, last_lng = NULL, last_accuracy = NULL, seen_at = NULL "
+                 "WHERE id = CAST(:id AS uuid) RETURNING id"), {"id": rider_id})).first()
+    except Exception:
+        await db.rollback()
+        raise NotFoundError("Rider")
+    if done is None:
+        raise NotFoundError("Rider")
+    await db.commit()
+    return {"ok": True}
+
+
 async def _bike_order(db: AsyncSession, order_id: str):
     try:
         row = (await db.execute(text("SELECT * FROM web_orders WHERE id = CAST(:id AS uuid)"), {"id": order_id})).first()
@@ -237,49 +381,6 @@ async def _bike_order(db: AsyncSession, order_id: str):
     return row._mapping
 
 
-def _link(token: str, base: str) -> str:
-    return f"{base}/rider/{token}"
-
-
-def _check_base(base: str) -> str:
-    base = (base or "").strip().rstrip("/")
-    if not BASE_OK.match(base):
-        raise ValidationError("Could not work out this website's address.")
-    return base
-
-
-@staff_router.get("/{order_id}/rider-link")
-async def rider_link(order_id: str, base: str = Query(..., max_length=140), db: AsyncSession = Depends(get_db),
-                     _user=Depends(require_staff)):
-    base = _check_base(base)
-    m = await _bike_order(db, order_id)
-    token = m["rider_token"]
-    if not token:
-        token = secrets.token_urlsafe(24)
-        await db.execute(text("UPDATE web_orders SET rider_token = :t WHERE id = :id AND rider_token IS NULL"), {"t": token, "id": m["id"]})
-        await db.commit()
-        token = (await db.execute(text("SELECT rider_token FROM web_orders WHERE id = :id"), {"id": m["id"]})).scalar()
-    url = _link(token, base)
-    return {"url": url, "qr": _qr(url), "joined": m["rider_joined_at"] is not None, "rider_name": m["rider_name"] if m["rider_joined_at"] else None}
-
-
-@staff_router.post("/{order_id}/rider-link/reset")
-async def rider_link_reset(order_id: str, base: str = Query(..., max_length=140), db: AsyncSession = Depends(get_db),
-                           _user=Depends(require_staff)):
-    """A new link and QR code. Whoever had the old one is signed out and their last position is forgotten."""
-    base = _check_base(base)
-    m = await _bike_order(db, order_id)
-    token = secrets.token_urlsafe(24)
-    await db.execute(
-        text("UPDATE web_orders SET rider_token = :t, rider_key_hash = NULL, rider_joined_at = NULL, rider_arrived_at = NULL, "
-             "rider_lat = NULL, rider_lng = NULL, rider_accuracy = NULL, rider_seen_at = NULL, updated_at = now() WHERE id = :id"),
-        {"t": token, "id": m["id"]})
-    await db.execute(text("DELETE FROM rider_locations WHERE order_id = :id"), {"id": m["id"]})
-    await db.commit()
-    url = _link(token, base)
-    return {"url": url, "qr": _qr(url), "joined": False, "rider_name": None}
-
-
 class TrailPoint(BaseModel):
     lat: float
     lng: float
@@ -289,15 +390,21 @@ class TrailPoint(BaseModel):
 @staff_router.get("/{order_id}/rider-tracking")
 async def rider_tracking(order_id: str, db: AsyncSession = Depends(get_db), _user=Depends(require_staff)):
     m = await _bike_order(db, order_id)
+    pk = _digits(m["rider_phone"])
+    account = None
+    if len(pk) >= 7:
+        account = (await db.execute(text("SELECT * FROM riders WHERE registered_at IS NOT NULL AND phone_key = :pk"), {"pk": pk})).first()
     trail = (await db.execute(
         text("SELECT lat, lng, recorded_at FROM rider_locations WHERE order_id = :id ORDER BY recorded_at DESC LIMIT :n"),
         {"id": m["id"], "n": TRAIL_SHOWN})).all()
-    seen = m["rider_seen_at"]
+    seen = (account._mapping["seen_at"] if account is not None else None) or m["rider_seen_at"]
+    lat = account._mapping["last_lat"] if account is not None and account._mapping["last_lat"] is not None else m["rider_lat"]
+    lng = account._mapping["last_lng"] if account is not None and account._mapping["last_lng"] is not None else m["rider_lng"]
     return {
-        "has_link": bool(m["rider_token"]), "joined": m["rider_joined_at"] is not None,
+        "assigned": bool(m["rider_name"] or m["rider_phone"]), "registered": account is not None,
         "rider_name": m["rider_name"], "rider_phone": m["rider_phone"], "step": _step(m), "status": m["status"],
-        "joined_at": _iso(m["rider_joined_at"]), "arrived_at": _iso(m["rider_arrived_at"]),
-        "lat": m["rider_lat"], "lng": m["rider_lng"], "accuracy": m["rider_accuracy"], "seen_at": _iso(seen),
+        "arrived_at": _iso(m["rider_arrived_at"]),
+        "lat": lat, "lng": lng, "accuracy": m["rider_accuracy"], "seen_at": _iso(seen),
         "seconds_ago": max(0, int((_now() - seen).total_seconds())) if seen else None,
         "trail": [TrailPoint(lat=r._mapping["lat"], lng=r._mapping["lng"], at=r._mapping["recorded_at"].isoformat()) for r in reversed(trail)],
     }

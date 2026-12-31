@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
 
-// The rider's page is opened from a private link: keep it out of search results, and never pass the
-// link on to other sites (the map) as a referrer.
+// The riders' page is for riders only: keep it out of search results, and never pass its address on to
+// other sites (the map) as a referrer.
 export const metadata: Metadata = {
-    title: "Printex rider",
+    title: "Printex riders",
     robots: { index: false, follow: false },
     referrer: "no-referrer",
 };

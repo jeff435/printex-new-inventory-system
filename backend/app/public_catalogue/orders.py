@@ -31,6 +31,7 @@ from app.core.exceptions import NotFoundError, ValidationError, AppException
 from app.database import get_db
 from app.notifications.service import send_email
 from app.public_catalogue.customer_accounts import customer_for
+from app.public_catalogue.order_messages import auto_send_ref, schedule_auto, STATUS_KIND
 from app.products.models import Product, ProductStatus
 from sqlalchemy import select
 
@@ -42,6 +43,14 @@ MAX_QTY = 9999
 PER_HOUR = 6                      # orders one phone number or email may place per hour
 STATUSES = ("new", "created", "packaging", "dispatched", "delivered", "cancelled", "contacted", "quoted", "closed")
 _PHONE_OK = re.compile(r"^[0-9+\-()\s]{7,30}$")
+_KE_PHONE = re.compile(r"^(?:\+?254|0)?[17]\d{8}$")
+_INTL_PHONE = re.compile(r"^\+[1-9]\d{7,14}$")
+
+
+def phone_valid(value: str) -> bool:
+    """A real Kenyan mobile number (0712 345 678, +254 712 345 678, 712345678) or an international one starting with +."""
+    p = re.sub(r"[\s\-()]", "", value or "")
+    return bool(_KE_PHONE.match(p) or _INTL_PHONE.match(p))
 _EMAIL_OK = re.compile(r"^[^@\s]{1,100}@[^@\s]{1,100}\.[^@\s]{2,}$")
 
 
@@ -179,9 +188,9 @@ async def _notify(r: OrderReceipt, method: str = "pickup") -> None:
         if settings.ORDER_NOTIFY_EMAIL:
             await send_email(settings.ORDER_NOTIFY_EMAIL, f"New website order {r.reference}",
                              _receipt_html(r, "New website order", method))
+        # The customer's own email ("Order received", with the receipt attached) is sent by order_messages.
         if r.email:
-            await send_email(r.email, f"Your Printex order {r.reference} (proforma)",
-                             _receipt_html(r, "We have received your order", method, for_customer=True))
+            await auto_send_ref(r.reference, "received")
     except Exception as exc:  # noqa: BLE001
         print(f"[web-orders] email failed for {r.reference}: {type(exc).__name__}")
 
@@ -206,8 +215,8 @@ async def place_order(body: OrderIn, x_customer_key: Optional[str] = Header(None
         email = signed_in["email"]
     if not name or len(name) < 2:
         raise ValidationError("Please enter your name.")
-    if not phone or not _PHONE_OK.match(phone):
-        raise ValidationError("Enter a phone number we can call, for example 0712 345 678.")
+    if not phone or not _PHONE_OK.match(phone) or not phone_valid(phone):
+        raise ValidationError("Enter a valid phone number we can call and WhatsApp, for example 0712 345 678.")
     if email and not _EMAIL_OK.match(email):
         raise ValidationError("That email address does not look right. Check it, or leave it blank.")
 
@@ -476,6 +485,8 @@ async def set_web_order_status(
     if row is None:
         raise NotFoundError("Order")
     await db.commit()
+    if body.status and body.status in STATUS_KIND:     # each step emails the customer once, on its own
+        schedule_auto(str(row._mapping["id"]), STATUS_KIND[body.status])
     return _out(row)
 
 

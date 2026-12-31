@@ -30,6 +30,8 @@ from app.public_catalogue.orders import staff_router as web_orders_router
 from app.public_catalogue.rider_portal import public_router as rider_portal_public_router
 from app.public_catalogue.rider_portal import staff_router as rider_portal_staff_router
 from app.public_catalogue.customer_accounts import router as customer_accounts_router
+from app.public_catalogue.order_messages import public_router as order_messages_public_router
+from app.public_catalogue.order_messages import staff_router as order_messages_staff_router
 from app.public_catalogue.services import public_router as services_public_router
 from app.public_catalogue.services import staff_router as services_staff_router
 from app.public_catalogue.promos import public_router as public_promos_router
@@ -311,6 +313,8 @@ app.include_router(web_orders_router, prefix=API_PREFIX)
 app.include_router(rider_portal_public_router, prefix=API_PREFIX)
 app.include_router(rider_portal_staff_router, prefix=API_PREFIX)
 app.include_router(customer_accounts_router, prefix=API_PREFIX)
+app.include_router(order_messages_public_router, prefix=API_PREFIX)
+app.include_router(order_messages_staff_router, prefix=API_PREFIX)
 app.include_router(services_public_router, prefix=API_PREFIX)
 app.include_router(services_staff_router, prefix=API_PREFIX)
 app.include_router(public_promos_router, prefix=API_PREFIX)

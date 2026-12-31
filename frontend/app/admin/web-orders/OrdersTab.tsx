@@ -4,7 +4,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import toast from "react-hot-toast";
 import { Bike, Check, Mail, Phone, Store } from "lucide-react";
-import { type WebOrder, nextAction, stage, stageLabels, when } from "./types";
+import { type WebOrder, PAY_NAMES, isCollectedAndPaid, nextAction, stage, stageLabels, when } from "./types";
+import OrderMessages, { EmailBanner } from "./OrderMessages";
 import RiderFields from "./RiderFields";
 import RiderTracker from "./RiderTracker";
 
@@ -87,6 +88,7 @@ export default function OrdersTab({ orders, loading, error, retry }: { orders: W
 
     return (
         <div className="space-y-4">
+            <EmailBanner />
             <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter orders">
                 {FILTERS.map((f) => (
                     <button
@@ -127,6 +129,11 @@ export default function OrdersTab({ orders, loading, error, retry }: { orders: W
                                     </span>
                                     {o.claimed_by && <span className="rounded-full bg-orange-50 px-2.5 py-1 text-orange-700">Created by {o.claimed_by}</span>}
                                     {stage(o.status) === -1 && <span className="rounded-full bg-gray-200 px-2.5 py-1 text-gray-700">Cancelled</span>}
+                                    {isCollectedAndPaid(o) && (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-1 text-green-700">
+                                            <Check size={13} aria-hidden /> {o.delivery_method === "bike" ? "Received and paid" : "Collected and paid"}
+                                        </span>
+                                    )}
                                 </div>
                             </div>
 
@@ -140,7 +147,7 @@ export default function OrdersTab({ orders, loading, error, retry }: { orders: W
                                 </p>
                                 {o.delivery && <p><span className="text-gray-500">Deliver to:</span> {o.delivery}</p>}
                                 {(o.delivery_county || o.delivery_city || o.delivery_area) && <p><span className="text-gray-500">Place:</span> {[o.delivery_area, o.delivery_city, o.delivery_county].filter(Boolean).join(", ")}</p>}
-                                {o.paid_method && <p><span className="text-gray-500">Payment:</span> <b>{o.paid_method === "not_paid" ? "Not paid yet" : `KES ${((o.paid_amount ?? 0) / 100).toLocaleString("en-KE")} by ${o.paid_method === "mpesa" ? "M-Pesa" : "cash"}`}</b>{o.paid_note ? ` (${o.paid_note})` : ""}{o.rider_name ? `, recorded by ${o.rider_name}` : ""}</p>}
+                                {o.paid_method && <p><span className="text-gray-500">Payment:</span> <b>{o.paid_method === "not_paid" ? "Not paid yet" : `KES ${((o.paid_amount ?? 0) / 100).toLocaleString("en-KE")} by ${PAY_NAMES[o.paid_method] ?? o.paid_method}`}</b>{o.paid_note ? ` (${o.paid_note})` : ""}{o.rider_name ? `, recorded by ${o.rider_name}` : ""}</p>}
                                 {o.delivery_landmark && <p><span className="text-gray-500">Near:</span> {o.delivery_landmark}</p>}
                                 {typeof o.delivery_lat === "number" && typeof o.delivery_lng === "number" && <p><span className="text-gray-500">Map point:</span> <a href={`https://www.google.com/maps?q=${o.delivery_lat},${o.delivery_lng}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Open the exact spot on the map</a></p>}
                                 {o.notes && <p className="rounded-lg bg-gray-50 p-2.5"><span className="text-gray-500">Notes:</span> {o.notes}</p>}
@@ -166,6 +173,8 @@ export default function OrdersTab({ orders, loading, error, retry }: { orders: W
                             </table>
 
                             {needsRider && <RiderFields value={rider} onChange={setRider} />}
+
+                            <OrderMessages order={o} />
 
                             {o.delivery_method === "bike" && stage(o.status) >= 1 && stage(o.status) <= 3 && <RiderTracker order={o} />}
 

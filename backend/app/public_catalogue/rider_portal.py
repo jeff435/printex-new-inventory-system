@@ -36,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.deps import require_staff
 from app.core.exceptions import AppException, NotFoundError, ValidationError
 from app.database import get_db
-from app.public_catalogue.orders import send_payment_receipt
+from app.public_catalogue.order_messages import schedule_auto
 
 public_router = APIRouter(prefix="/public/riders", tags=["Riders portal"])
 staff_router = APIRouter(prefix="/web-orders", tags=["Riders portal"])
@@ -388,11 +388,12 @@ async def rider_action(order_id: str, body: ActionIn, x_rider_key: Optional[str]
             await db.execute(text("UPDATE web_orders SET status = 'delivered', delivered_at = now(), updated_at = now() "
                                   "WHERE id = :id AND status = 'dispatched'"), {"id": m["id"]})
         await db.commit()
-        if body.method and m.get("email"):
-            asyncio.create_task(send_payment_receipt({"reference": m["reference"], "email": m["email"],
-                                                      "paid_amount": cents, "paid_method": body.method}))
+        if m.get("email"):                     # the customer gets the "delivered" or the full "paid" receipt
+            schedule_auto(str(m["id"]), "delivered")
         return {"ok": True}
     await db.commit()
+    if body.action == "picked_up" and m.get("email"):
+        schedule_auto(str(m["id"]), "dispatched")
     return {"ok": True}
 
 

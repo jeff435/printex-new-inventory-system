@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     GMAIL_CLIENT_SECRET: str = ""
     GMAIL_REFRESH_TOKEN: str = ""
     GMAIL_APP_PASSWORD: str = ""
+    # Option 0 (easiest): the Printex website sends the email through Gmail for us (see /api/mail-relay).
+    MAIL_RELAY_URL: str = ""
+    MAIL_RELAY_SECRET: str = ""
 
     # Resend
     RESEND_API_KEY: str = ""

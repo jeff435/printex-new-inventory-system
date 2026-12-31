@@ -61,6 +61,14 @@ export function nextAction(o: WebOrder): { to: Status; label: string } | null {
     return null;
 }
 
+export const PAY_NAMES: Record<string, string> = { cash: "Cash", mpesa: "M-Pesa", bank: "Bank transfer", card: "Card", other: "Other", not_paid: "Not paid yet" };
+
+/** True once the money was received and confirmed (by the rider or by staff). */
+export const isPaid = (o: WebOrder): boolean => !!o.paid_at && !!o.paid_method && o.paid_method !== "not_paid";
+
+/** Finished (collected / received) and paid: shown with a green tick everywhere. */
+export const isCollectedAndPaid = (o: WebOrder): boolean => stage(o.status) === 4 && isPaid(o);
+
 export const when = (iso: string) => new Date(iso).toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" });
 
 /** The last nine digits, so 0712 345 678 and +254 712 345 678 are the same customer. */

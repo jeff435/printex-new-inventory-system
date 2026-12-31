@@ -79,6 +79,20 @@ def _pay_line(m) -> str:
     return "Payment is made on delivery or collection (cash, M-Pesa, bank or card). Your products are handed over once the payment is made."
 
 
+def receipt_token(m) -> str:
+    """A signature only Printex can make, so the receipt link works for this order and cannot be guessed."""
+    import hashlib
+    import hmac
+    key = (getattr(settings, "JWT_SECRET", "") or "change-me").encode()
+    msg = f"receipt|{m['reference']}|{re.sub(r'[^0-9]', '', m['phone'])[-9:]}".encode()
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()[:32]
+
+
+def receipt_link(m) -> str:
+    base = (getattr(settings, "PUBLIC_API_URL", "") or "https://printex-new-inventory-system.onrender.com").rstrip("/")
+    return f"{base}/api/v1/public/orders/receipt/{m['reference']}/{receipt_token(m)}.pdf"
+
+
 def kind_for(m) -> str:
     """The step this order is at, as a message kind (a paid, finished order is 'paid')."""
     k = STATUS_KIND.get(m["status"], "received")
@@ -124,6 +138,7 @@ def build(kind: str, m) -> dict:
     pay = _pay_line(m)
     text_body = "\n".join([
         f"Hello {who},", "", head + f" ({ref}).", intro, "", "Your order:", *lines, "", pay, "",
+        "Open your receipt (PDF):", receipt_link(m), "",
         f"{COMPANY}, {PLACE}",
     ])
 
@@ -154,6 +169,7 @@ def build(kind: str, m) -> dict:
         + (f"<p style='margin:12px 0 0;font-size:14px'><strong>Deliver to:</strong> {e(where)}</p>" if bike and where else "")
         + f"<div style='background:{paid_color[0]};border:1px solid {paid_color[1]};border-radius:10px;padding:12px 14px;margin-top:16px;font-size:14px;color:{paid_color[2]}'>"
         f"<strong>{'Payment received' if _paid(m) else 'Payment'}</strong><br>{e(pay)}</div>"
+        f"<p style='margin-top:16px;font-size:14px'>Your receipt is attached as a PDF. <a href='{e(receipt_link(m))}' style='color:#ff3d00;font-weight:bold'>Open the receipt (PDF)</a></p>"
         f"<p style='color:#888;font-size:12px;margin-top:20px'>{e(COMPANY)}, {e(PLACE)}. Quote {e(ref)} when you contact us.</p></div>"
     )
     return {"subject": subject, "text": text_body, "html": html_body, "badge": badge}
@@ -479,6 +495,18 @@ async def receipt_xlsx_file(order_id: str, db: AsyncSession = Depends(get_db), _
 class ReceiptAsk(BaseModel):
     reference: str = Field(..., min_length=6, max_length=30)
     phone: str = Field(..., min_length=7, max_length=30)
+
+
+@public_router.get("/receipt/{reference}/{token}.pdf")
+async def receipt_public(reference: str, token: str, db: AsyncSession = Depends(get_db)):
+    """The link in the WhatsApp message and the email: opens the receipt PDF straight in the browser."""
+    import hmac
+    row = (await db.execute(text("SELECT * FROM web_orders WHERE reference = :r"), {"r": reference.strip().upper()[:30]})).first()
+    if row is None or not hmac.compare_digest(token, receipt_token(row._mapping)):
+        raise NotFoundError("Receipt")
+    m = row._mapping
+    return Response(content=await asyncio.to_thread(receipt_pdf, m), media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="Printex-{m["reference"]}.pdf"', "Cache-Control": "no-store"})
 
 
 @public_router.post("/receipt-email")

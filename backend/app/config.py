@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     # Option 0 (easiest): the Printex website sends the email through Gmail for us (see /api/mail-relay).
     MAIL_RELAY_URL: str = ""
     MAIL_RELAY_SECRET: str = ""
+    # The address of this server as customers can reach it: used for the receipt link sent on WhatsApp.
+    PUBLIC_API_URL: str = "https://printex-new-inventory-system.onrender.com"
 
     # Resend
     RESEND_API_KEY: str = ""

@@ -211,7 +211,7 @@ export default function OrderMessages({ order }: { order: WebOrder }) {
                                     );
                                 })}
                             </ul>
-                            <p className="text-xs text-gray-500">The email goes out by itself at each step once email is connected. WhatsApp opens with the message ready: press Send there. (Sending without pressing Send needs the WhatsApp Business service.)</p>
+                            <p className="text-xs text-gray-500">The email goes out by itself at each step once email is connected. Every email carries the receipt as a PDF attachment. WhatsApp opens with the message and a link that opens the PDF receipt straight away: press Send there. (Sending without pressing Send needs the WhatsApp Business service.)</p>
                         </>
                     )}
 

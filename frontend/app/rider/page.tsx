@@ -70,6 +70,7 @@ export default function RidersPage() {
     const [siteBlocked, setSiteBlocked] = useState(false);  // the browser says this website is blocked from using location
     const [geoMsg, setGeoMsg] = useState("");               // what the phone said, shown small for the office to read out
     const highAcc = useRef(true);
+    const [attempts, setAttempts] = useState(0);              // how many times the page has asked for the location
 
     const [busy, setBusy] = useState(false);
     const [confirming, setConfirming] = useState(false);
@@ -142,19 +143,22 @@ export default function RidersPage() {
         finally { sending.current = false; }
     }, [call, signOut]);
 
+    // A position has come in (from the continuous watch, or from one of the repeated asks below).
+    const acceptFix = useCallback((p: GeolocationPosition) => {
+        setPerm("granted"); setGpsWait(false); setGeoMsg("");
+        lastPos.current = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Number.isFinite(p.coords.accuracy) ? p.coords.accuracy : null };
+        fixAt.current = Date.now();
+        setFix(lastPos.current);
+        // The little map reloads when it changes, so move it at most every 20 seconds.
+        if (Date.now() - mapAt.current > 20000) { mapAt.current = Date.now(); setMapPos({ lat: p.coords.latitude, lng: p.coords.longitude }); }
+        void send();
+    }, [send]);
+
     const startWatch: () => void = useCallback(() => {
         if (!("geolocation" in navigator)) { setPerm("unsupported"); return; }
         if (watchId.current !== null) return;
         watchId.current = navigator.geolocation.watchPosition(
-            (p) => {
-                setPerm("granted"); setGpsWait(false);
-                lastPos.current = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Number.isFinite(p.coords.accuracy) ? p.coords.accuracy : null };
-                fixAt.current = Date.now();
-                setFix(lastPos.current);
-                // The little map reloads when it changes, so move it at most every 20 seconds.
-                if (Date.now() - mapAt.current > 20000) { mapAt.current = Date.now(); setMapPos({ lat: p.coords.latitude, lng: p.coords.longitude }); }
-                void send();
-            },
+            acceptFix,
             (err) => {
                 stopWatch();
                 setGeoMsg(`${err.code === err.PERMISSION_DENIED ? "denied" : err.code === err.POSITION_UNAVAILABLE ? "no position" : "timed out"}${err.message ? `: ${err.message}` : ""}`.slice(0, 140));
@@ -167,7 +171,26 @@ export default function RidersPage() {
             },
             { enableHighAccuracy: highAcc.current, maximumAge: 5000, timeout: 20000 },
         );
-    }, [send, stopWatch]);
+    }, [acceptFix, stopWatch]);
+
+    // Ask for the location again, as often as it takes. A browser that was told "not now" asks the person again
+    // each time this runs; one that is already allowed answers straight away. Only one question is open at a time.
+    const asking = useRef(false);
+    const askAgain = useCallback(() => {
+        if (!("geolocation" in navigator) || asking.current) return;
+        asking.current = true;
+        setAttempts((n) => n + 1);
+        navigator.geolocation.getCurrentPosition(
+            (p) => { asking.current = false; acceptFix(p); startWatch(); void holdScreen(); },
+            (err) => {
+                asking.current = false;
+                setGeoMsg(`${err.code === err.PERMISSION_DENIED ? "denied" : err.code === err.POSITION_UNAVAILABLE ? "no position" : "timed out"}${err.message ? `: ${err.message}` : ""}`.slice(0, 140));
+                if (err.code === err.PERMISSION_DENIED) setPerm("denied");
+                else { highAcc.current = false; setGpsWait(true); setPerm((p) => (p === "denied" || p === "unknown" ? "prompt" : p)); }
+            },
+            { enableHighAccuracy: false, maximumAge: 0, timeout: 10000 },
+        );
+    }, [acceptFix, startWatch, holdScreen]);
 
     // ── Loading the deliveries ─────────────────────────────────────────────
     const load = useCallback(async (opened = false) => {
@@ -238,6 +261,18 @@ export default function RidersPage() {
         if (!navigator.permissions) setPerm((p) => (p === "unknown" ? "prompt" : p));
         return () => { if (watcher.s) watcher.s.onchange = null; };
     }, [signedIn, startWatch, stopWatch, holdScreen]);
+
+    // Until the location is on: ask again straight away, then every few seconds, and again the moment the rider
+    // comes back to this page (for example after switching Location on in the phone settings).
+    useEffect(() => {
+        if (!signedIn || perm === "unsupported" || (perm === "granted" && fix)) return;
+        askAgain();
+        const id = window.setInterval(askAgain, 4000);
+        const onBack = () => { if (document.visibilityState === "visible") askAgain(); };
+        document.addEventListener("visibilitychange", onBack);
+        window.addEventListener("focus", onBack);
+        return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", onBack); window.removeEventListener("focus", onBack); };
+    }, [signedIn, perm, fix, askAgain]);
 
     // While signed in: send positions, keep the clock for "sent 3 s ago", and look for new deliveries.
     useEffect(() => {
@@ -386,9 +421,10 @@ export default function RidersPage() {
                 {perm === "granted" && <Loader2 className="mx-auto mt-4 animate-spin text-gray-400" aria-hidden />}
                 {!unsupported && perm !== "granted" && (
                     <div className="mt-4 space-y-2">
-                        <button type="button" onClick={() => { setPerm("unknown"); startWatch(); void holdScreen(); }} className={`${big} bg-[#ff3d00] text-white`}>
+                        <button type="button" onClick={() => { highAcc.current = true; startWatch(); void holdScreen(); askAgain(); }} className={`${big} bg-[#ff3d00] text-white`}>
                             <LocateFixed size={20} aria-hidden /> {denied ? "I have allowed it, try again" : "Share my location"}
                         </button>
+                        <p className="flex items-center justify-center gap-2 text-xs font-semibold text-gray-500" role="status"><Loader2 className="animate-spin" size={13} aria-hidden /> Asking again automatically every few seconds{attempts > 1 ? ` (tried ${attempts} times)` : ""}</p>
                         {denied && <button type="button" onClick={() => window.location.reload()} className={`${big} border-2 border-gray-300 text-[#14151a]`}>Reload the page</button>}
                     </div>
                 )}

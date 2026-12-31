@@ -70,7 +70,7 @@ export default function RiderTracker({ order }: { order: WebOrder }) {
     useEffect(() => { if (onRoad) setOpen(true); }, [onRoad]);
 
     const track = useQuery<Tracking>({
-        queryKey: ["rider-tracking", order.id], refetchInterval: 10_000, refetchOnWindowFocus: true, retry: false,
+        queryKey: ["rider-tracking", order.id], refetchInterval: onRoad ? 12_000 : 45_000, refetchOnWindowFocus: true, retry: false,
         queryFn: () => api.get(`/web-orders/${order.id}/rider-tracking`).then((r) => r.data),
     });
     const t = track.data;

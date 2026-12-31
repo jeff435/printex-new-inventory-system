@@ -134,6 +134,20 @@ async def _retry_database_setup():
         delay = min(delay * 2, 300)
 
 
+async def _setup_in_background():
+    """Run the database setup after the API is already up. If the database cannot be reached, keep
+    retrying (see _retry_database_setup). Never lets an error escape and take the server down."""
+    try:
+        if await _database_setup():
+            print("✅ Database setup finished")
+        else:
+            await _retry_database_setup()
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        print(f"⚠️  database setup stopped: {type(exc).__name__}: {exc}")
+
+
 async def _keep_pool_warm():
     """Keeps a few database connections open and exercised, so a request never
     has to wait for a brand-new connection to a remote database (several round
@@ -156,16 +170,17 @@ async def lifespan(app: FastAPI):
     # apply_sql_migrations() in app/database.py. If the database can't be
     # reached don't crash-loop the service: stay up so /health answers and the
     # log says what to fix, and keep retrying in the background.
-    retry_task = None
-    if not await _database_setup():
-        retry_task = asyncio.create_task(_retry_database_setup())
+    # The migrations and one-time imports (dozens of files, each a round trip to the remote database)
+    # used to run HERE, before the API answered anything, so every wake-up or redeploy kept all users
+    # waiting a minute or more. They are idempotent and only add things, so they now run in the
+    # background while the API is already serving: the server is ready in a few seconds.
+    retry_task = asyncio.create_task(_setup_in_background())
     await get_redis()
     warm_task = asyncio.create_task(_keep_pool_warm())
-    print("✅ Ready")
+    print("✅ Ready (database setup continues in the background)")
     yield
     warm_task.cancel()
-    if retry_task:
-        retry_task.cancel()
+    retry_task.cancel()
     await redis_close()
     print("🛑 Shutdown complete")
 

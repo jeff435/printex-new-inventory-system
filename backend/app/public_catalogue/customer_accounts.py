@@ -86,14 +86,14 @@ def _profile(m) -> dict:
 async def _open_session(db: AsyncSession, customer_id) -> str:
     key = secrets.token_urlsafe(32)
     await db.execute(
-        text("INSERT INTO customer_sessions (key_hash, customer_id, expires_at) VALUES (:h, :c, :e)"),
+        text("INSERT INTO shop_account_sessions (key_hash, customer_id, expires_at) VALUES (:h, :c, :e)"),
         {"h": _key_hash(key), "c": customer_id, "e": datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)},
     )
     # Tidy up: this customer's expired sign-ins, and keep only their newest 10.
-    await db.execute(text("DELETE FROM customer_sessions WHERE customer_id = :c AND expires_at < now()"), {"c": customer_id})
+    await db.execute(text("DELETE FROM shop_account_sessions WHERE customer_id = :c AND expires_at < now()"), {"c": customer_id})
     await db.execute(
-        text("DELETE FROM customer_sessions WHERE customer_id = :c AND key_hash NOT IN "
-             "(SELECT key_hash FROM customer_sessions WHERE customer_id = :c ORDER BY created_at DESC LIMIT 10)"),
+        text("DELETE FROM shop_account_sessions WHERE customer_id = :c AND key_hash NOT IN "
+             "(SELECT key_hash FROM shop_account_sessions WHERE customer_id = :c ORDER BY created_at DESC LIMIT 10)"),
         {"c": customer_id},
     )
     return key
@@ -104,7 +104,7 @@ async def customer_for(db: AsyncSession, key: Optional[str]):
     if not key or len(key) > 100:
         return None
     row = (await db.execute(
-        text("SELECT c.* FROM customer_sessions s JOIN customers c ON c.id = s.customer_id "
+        text("SELECT c.* FROM shop_account_sessions s JOIN shop_accounts c ON c.id = s.customer_id "
              "WHERE s.key_hash = :h AND s.expires_at > now()"), {"h": _key_hash(key)},
     )).first()
     return row._mapping if row else None
@@ -154,13 +154,13 @@ async def register(body: RegisterIn, db: AsyncSession = Depends(get_db)):
     if phone and not _PHONE_OK.match(phone):
         raise ValidationError("Enter a phone number we can call, for example 0712 345 678.")
     _check_password(body.password)
-    recent = (await db.execute(text("SELECT count(*) FROM customers WHERE created_at > now() - interval '1 hour'"))).scalar() or 0
+    recent = (await db.execute(text("SELECT count(*) FROM shop_accounts WHERE created_at > now() - interval '1 hour'"))).scalar() or 0
     if recent >= SIGNUPS_PER_HOUR:
         raise AppException(429, "Too many new accounts just now. Please try again in a few minutes.", "RATE_LIMITED")
     pw = await asyncio.to_thread(_hash_password, body.password)
     try:
         row = (await db.execute(
-            text("INSERT INTO customers (email, name, phone, pw_hash, last_login_at) VALUES (:e, :n, :p, :h, now()) RETURNING *"),
+            text("INSERT INTO shop_accounts (email, name, phone, pw_hash, last_login_at) VALUES (:e, :n, :p, :h, now()) RETURNING *"),
             {"e": email, "n": name, "p": phone, "h": pw},
         )).first()
     except IntegrityError:
@@ -174,7 +174,7 @@ async def register(body: RegisterIn, db: AsyncSession = Depends(get_db)):
 @router.post("/login")
 async def login(body: LoginIn, db: AsyncSession = Depends(get_db)):
     email = _email(body.email)
-    row = (await db.execute(text("SELECT * FROM customers WHERE lower(email) = :e"), {"e": email})).first()
+    row = (await db.execute(text("SELECT * FROM shop_accounts WHERE lower(email) = :e"), {"e": email})).first()
     m = row._mapping if row else None
     now = datetime.now(timezone.utc)
     if m is not None and m["locked_until"] and m["locked_until"] > now:
@@ -184,12 +184,12 @@ async def login(body: LoginIn, db: AsyncSession = Depends(get_db)):
         if m is not None:
             fails = (m["pw_fails"] or 0) + 1
             await db.execute(
-                text("UPDATE customers SET pw_fails = :f, locked_until = :l WHERE id = :id"),
+                text("UPDATE shop_accounts SET pw_fails = :f, locked_until = :l WHERE id = :id"),
                 {"f": 0 if fails >= MAX_FAILS else fails, "l": now + LOCK_FOR if fails >= MAX_FAILS else None, "id": m["id"]})
             await db.commit()
         hint = " This account was made with Google: use Continue with Google." if m is not None and not m["pw_hash"] else ""
         raise AppException(401, "That email and password do not match." + hint, "BAD_LOGIN")
-    await db.execute(text("UPDATE customers SET pw_fails = 0, locked_until = NULL, last_login_at = now() WHERE id = :id"), {"id": m["id"]})
+    await db.execute(text("UPDATE shop_accounts SET pw_fails = 0, locked_until = NULL, last_login_at = now() WHERE id = :id"), {"id": m["id"]})
     key = await _open_session(db, m["id"])
     await db.commit()
     return {"key": key, "customer": _profile(m)}
@@ -213,21 +213,21 @@ async def google_sign_in(body: GoogleIn, db: AsyncSession = Depends(get_db)):
     if not sub or not email or info.get("email_verified") is not True:
         raise AppException(401, "Google did not give us a verified email address.", "BAD_GOOGLE")
     name = _name(info.get("name")) or email.split("@")[0]
-    row = (await db.execute(text("SELECT * FROM customers WHERE google_sub = :s"), {"s": sub})).first()
+    row = (await db.execute(text("SELECT * FROM shop_accounts WHERE google_sub = :s"), {"s": sub})).first()
     if row is None:
-        row = (await db.execute(text("SELECT * FROM customers WHERE lower(email) = :e"), {"e": email})).first()
+        row = (await db.execute(text("SELECT * FROM shop_accounts WHERE lower(email) = :e"), {"e": email})).first()
         if row is not None:                      # same verified email: attach this Google sign-in to that account
-            await db.execute(text("UPDATE customers SET google_sub = :s WHERE id = :id AND google_sub IS NULL"), {"s": sub, "id": row._mapping["id"]})
+            await db.execute(text("UPDATE shop_accounts SET google_sub = :s WHERE id = :id AND google_sub IS NULL"), {"s": sub, "id": row._mapping["id"]})
     if row is None:
         try:
             row = (await db.execute(
-                text("INSERT INTO customers (email, name, google_sub, last_login_at) VALUES (:e, :n, :s, now()) RETURNING *"),
+                text("INSERT INTO shop_accounts (email, name, google_sub, last_login_at) VALUES (:e, :n, :s, now()) RETURNING *"),
                 {"e": email, "n": name[:120], "s": sub})).first()
         except IntegrityError:
             await db.rollback()
             raise AppException(409, "Please try again.", "RETRY")
-    await db.execute(text("UPDATE customers SET last_login_at = now() WHERE id = :id"), {"id": row._mapping["id"]})
-    fresh = (await db.execute(text("SELECT * FROM customers WHERE id = :id"), {"id": row._mapping["id"]})).first()
+    await db.execute(text("UPDATE shop_accounts SET last_login_at = now() WHERE id = :id"), {"id": row._mapping["id"]})
+    fresh = (await db.execute(text("SELECT * FROM shop_accounts WHERE id = :id"), {"id": row._mapping["id"]})).first()
     key = await _open_session(db, fresh._mapping["id"])
     await db.commit()
     return {"key": key, "customer": _profile(fresh._mapping)}
@@ -247,7 +247,7 @@ async def update_me(body: ProfileIn, x_customer_key: Optional[str] = Header(None
         raise ValidationError("Please enter your name.")
     if phone and not _PHONE_OK.match(phone):
         raise ValidationError("Enter a phone number we can call, for example 0712 345 678.")
-    row = (await db.execute(text("UPDATE customers SET name = :n, phone = :p WHERE id = :id RETURNING *"),
+    row = (await db.execute(text("UPDATE shop_accounts SET name = :n, phone = :p WHERE id = :id RETURNING *"),
                             {"n": name, "p": phone or None, "id": m["id"]})).first()
     await db.commit()
     return {"customer": _profile(row._mapping)}
@@ -261,7 +261,7 @@ async def set_password(body: PasswordIn, x_customer_key: Optional[str] = Header(
             raise AppException(401, "Your current password is not right.", "BAD_LOGIN")
     _check_password(body.new)
     pw = await asyncio.to_thread(_hash_password, body.new)
-    await db.execute(text("UPDATE customers SET pw_hash = :h, pw_fails = 0, locked_until = NULL WHERE id = :id"), {"h": pw, "id": m["id"]})
+    await db.execute(text("UPDATE shop_accounts SET pw_hash = :h, pw_fails = 0, locked_until = NULL WHERE id = :id"), {"h": pw, "id": m["id"]})
     await db.commit()
     return {"ok": True}
 
@@ -269,7 +269,7 @@ async def set_password(body: PasswordIn, x_customer_key: Optional[str] = Header(
 @router.post("/logout")
 async def logout(x_customer_key: Optional[str] = Header(None, max_length=100), db: AsyncSession = Depends(get_db)):
     if x_customer_key and len(x_customer_key) <= 100:
-        await db.execute(text("DELETE FROM customer_sessions WHERE key_hash = :h"), {"h": _key_hash(x_customer_key)})
+        await db.execute(text("DELETE FROM shop_account_sessions WHERE key_hash = :h"), {"h": _key_hash(x_customer_key)})
         await db.commit()
     return {"ok": True}
 
@@ -279,7 +279,7 @@ async def my_orders(x_customer_key: Optional[str] = Header(None, max_length=100)
     m = await _need(db, x_customer_key)
     rows = (await db.execute(
         text("SELECT reference, status, delivery_method, created_at, phone, delivery, items FROM web_orders "
-             "WHERE customer_id = :c OR lower(email) = :e ORDER BY created_at DESC LIMIT 30"),
+             "WHERE account_id = :c OR lower(email) = :e ORDER BY created_at DESC LIMIT 30"),
         {"c": m["id"], "e": _email(m["email"])},
     )).all()
     out = []

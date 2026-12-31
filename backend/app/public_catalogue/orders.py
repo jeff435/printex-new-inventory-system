@@ -292,7 +292,7 @@ async def place_order(body: OrderIn, x_customer_key: Optional[str] = Header(None
     )
     if signed_in is not None:                # remember whose order it is (best effort: never fails the order)
         try:
-            await db.execute(text("UPDATE web_orders SET customer_id = :c WHERE reference = :r"),
+            await db.execute(text("UPDATE web_orders SET account_id = :c WHERE reference = :r"),
                              {"c": signed_in["id"], "r": reference})
             await db.commit()
         except Exception:  # noqa: BLE001
